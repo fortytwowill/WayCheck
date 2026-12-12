@@ -66,6 +66,8 @@ describe('toHexColour', () => {
     expect(toHexColour('rgb(20, 20, 20)')).toBe('#141414');
     expect(toHexColour('rgba(255, 255, 255, 1)')).toBe('#ffffff');
     expect(toHexColour('rgb(0, 113, 194)')).toBe('#0071c2');
+    expect(toHexColour('#242424')).toBe('#242424');
+    expect(toHexColour('#FFF')).toBe('#ffffff');
   });
 
   it('returns null for a transparent colour', () => {

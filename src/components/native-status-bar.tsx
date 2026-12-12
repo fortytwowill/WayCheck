@@ -16,8 +16,16 @@ interface CapacitorBridge {
   };
 }
 
-/** `rgb(20, 20, 20)` or `rgba(20, 20, 20, 1)` to `#141414`; null otherwise, transparency included. */
+/**
+ * `#242424`, `rgb(20, 20, 20)` or `rgba(20, 20, 20, 1)` to `#141414`; null for
+ * anything else, transparency included.
+ */
 export function toHexColour(value: string): string | null {
+  const hex = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(value.trim());
+  if (hex?.[1]) {
+    const digits = hex[1].length === 3 ? hex[1].replace(/./g, '$&$&') : hex[1];
+    return `#${digits.toLowerCase()}`;
+  }
   const match = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(value.trim());
   if (!match) {
     return null;
@@ -69,8 +77,13 @@ export function NativeStatusBar() {
   const scheme = useComputedColorScheme('light');
 
   useEffect(() => {
-    const body = getComputedStyle(document.body).backgroundColor;
-    applyNativeStatusBar(window, scheme, toHexColour(body));
+    // Mantine keeps the page colour in --mantine-color-body; the body's own
+    // background can still be transparent at this point.
+    const root = getComputedStyle(document.documentElement);
+    const background =
+      toHexColour(root.getPropertyValue('--mantine-color-body')) ??
+      toHexColour(getComputedStyle(document.body).backgroundColor);
+    applyNativeStatusBar(window, scheme, background);
   }, [scheme]);
 
   return null;
