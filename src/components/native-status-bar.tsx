@@ -15,10 +15,13 @@ interface CapacitorBridge {
   };
 }
 
-/** `rgb(20, 20, 20)` or `rgba(20, 20, 20, 1)` to `#141414`; null for anything else. */
+/** `rgb(20, 20, 20)` or `rgba(20, 20, 20, 1)` to `#141414`; null otherwise, transparency included. */
 export function toHexColour(value: string): string | null {
-  const match = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(value.trim());
+  const match = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(value.trim());
   if (!match) {
+    return null;
+  }
+  if (match[4] !== undefined && Number(match[4]) < 1) {
     return null;
   }
   return `#${match

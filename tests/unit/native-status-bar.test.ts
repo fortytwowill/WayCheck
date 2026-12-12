@@ -65,8 +65,10 @@ describe('toHexColour', () => {
     expect(toHexColour('rgb(0, 113, 194)')).toBe('#0071c2');
   });
 
-  it('returns null when the value is not a colour', () => {
+  it('returns null for a transparent colour', () => {
     expect(toHexColour('')).toBeNull();
     expect(toHexColour('transparent')).toBeNull();
+    expect(toHexColour('rgba(0, 0, 0, 0)')).toBeNull();
+    expect(toHexColour('rgba(20, 20, 20, 0.5)')).toBeNull();
   });
 });
