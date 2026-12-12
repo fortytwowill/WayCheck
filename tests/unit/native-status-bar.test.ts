@@ -15,6 +15,7 @@ function androidBridge() {
       StatusBar: {
         setStyle: vi.fn().mockResolvedValue(undefined),
         setBackgroundColor: vi.fn().mockResolvedValue(undefined),
+        setOverlaysWebView: vi.fn().mockResolvedValue(undefined),
       },
     },
   };
@@ -26,6 +27,7 @@ describe('applyNativeStatusBar', () => {
     applyNativeStatusBar(hostWith(bridge), 'dark', '#141414');
     const statusBar = bridge.Plugins.StatusBar;
     expect(statusBar.setStyle).toHaveBeenCalledWith({ style: 'DARK' });
+    expect(statusBar.setOverlaysWebView).toHaveBeenCalledWith({ overlay: false });
     expect(statusBar.setBackgroundColor).toHaveBeenCalledWith({ color: '#141414' });
   });
 
@@ -40,6 +42,7 @@ describe('applyNativeStatusBar', () => {
     bridge.getPlatform = () => 'ios';
     applyNativeStatusBar(hostWith(bridge), 'dark', '#141414');
     expect(bridge.Plugins.StatusBar.setStyle).toHaveBeenCalled();
+    expect(bridge.Plugins.StatusBar.setOverlaysWebView).not.toHaveBeenCalled();
     expect(bridge.Plugins.StatusBar.setBackgroundColor).not.toHaveBeenCalled();
   });
 

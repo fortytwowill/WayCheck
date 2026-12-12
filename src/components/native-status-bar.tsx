@@ -11,6 +11,7 @@ interface CapacitorBridge {
     StatusBar?: {
       setStyle: (options: { style: 'DARK' | 'LIGHT' }) => Promise<void>;
       setBackgroundColor: (options: { color: string }) => Promise<void>;
+      setOverlaysWebView: (options: { overlay: boolean }) => Promise<void>;
     };
   };
 }
@@ -47,9 +48,13 @@ export function applyNativeStatusBar(
   }
   try {
     void statusBar.setStyle({ style: scheme === 'dark' ? 'DARK' : 'LIGHT' }).catch(() => {});
-    // iOS has no status bar background; Android keeps the one set here otherwise.
-    if (bridge.getPlatform?.() === 'android' && background) {
-      void statusBar.setBackgroundColor({ color: background }).catch(() => {});
+    // iOS has no status bar background. Android paints one only when the WebView
+    // does not sit under the bar, so stop the overlay first.
+    if (bridge.getPlatform?.() === 'android') {
+      void statusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
+      if (background) {
+        void statusBar.setBackgroundColor({ color: background }).catch(() => {});
+      }
     }
   } catch {
     // A shell built without the status-bar plugin keeps the system default.
