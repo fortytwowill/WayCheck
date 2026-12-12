@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's own theme colours. Without these the AppTheme in styles.xml
+         resolves them from the Capacitor library module, which is a coupling to
+         another library's internals. Values follow Waycheck's primary blue. -->
+    <color name="colorPrimary">#1971C2</color>
+    <color name="colorPrimaryDark">#1864AB</color>
+    <color name="colorAccent">#228BE6</color>
+</resources>
