@@ -6,17 +6,37 @@ import { useEffect } from 'react';
 /** What the Capacitor bridge puts on `window` inside the mobile shell (mobile/). */
 interface CapacitorBridge {
   isNativePlatform?: () => boolean;
+  getPlatform?: () => string;
   Plugins?: {
-    StatusBar?: { setStyle: (options: { style: 'DARK' | 'LIGHT' }) => Promise<void> };
+    StatusBar?: {
+      setStyle: (options: { style: 'DARK' | 'LIGHT' }) => Promise<void>;
+      setBackgroundColor: (options: { color: string }) => Promise<void>;
+    };
   };
 }
 
+/** `rgb(20, 20, 20)` or `rgba(20, 20, 20, 1)` to `#141414`; null for anything else. */
+export function toHexColour(value: string): string | null {
+  const match = /^rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(value.trim());
+  if (!match) {
+    return null;
+  }
+  return `#${match
+    .slice(1, 4)
+    .map((part) => Number(part).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
 /**
- * Asks the native status bar for glyphs that match the page. A browser has no
- * bridge, so nothing happens there. `Style.Dark` is light text on a dark
- * background; `Style.Light` is dark text on a light background.
+ * Asks the native status bar for glyphs and a background that match the page.
+ * A browser has no bridge, so nothing happens there. `Style.Dark` is light text
+ * on a dark background; `Style.Light` is dark text on a light background.
  */
-export function applyNativeStatusBar(host: Window, scheme: 'light' | 'dark'): void {
+export function applyNativeStatusBar(
+  host: Window,
+  scheme: 'light' | 'dark',
+  background: string | null,
+): void {
   const bridge = (host as Window & { Capacitor?: CapacitorBridge }).Capacitor;
   const statusBar = bridge?.Plugins?.StatusBar;
   if (!bridge?.isNativePlatform?.() || !statusBar) {
@@ -24,6 +44,10 @@ export function applyNativeStatusBar(host: Window, scheme: 'light' | 'dark'): vo
   }
   try {
     void statusBar.setStyle({ style: scheme === 'dark' ? 'DARK' : 'LIGHT' }).catch(() => {});
+    // iOS has no status bar background; Android keeps the one set here otherwise.
+    if (bridge.getPlatform?.() === 'android' && background) {
+      void statusBar.setBackgroundColor({ color: background }).catch(() => {});
+    }
   } catch {
     // A shell built without the status-bar plugin keeps the system default.
   }
@@ -37,7 +61,8 @@ export function NativeStatusBar() {
   const scheme = useComputedColorScheme('light');
 
   useEffect(() => {
-    applyNativeStatusBar(window, scheme);
+    const body = getComputedStyle(document.body).backgroundColor;
+    applyNativeStatusBar(window, scheme, toHexColour(body));
   }, [scheme]);
 
   return null;
