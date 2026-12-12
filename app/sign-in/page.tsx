@@ -17,7 +17,6 @@ import { magicLinkClient } from 'better-auth/client/plugins';
 import NextImage from 'next/image';
 import { useState, type FormEvent } from 'react';
 
-import { StatusBarProbe } from '@/components/status-bar-probe';
 import { ThemeToggle } from '@/components/theme-toggle';
 
 /**
@@ -96,7 +95,6 @@ export default function SignInPage() {
             Journey management by SMS for people who travel by road.
           </Text>
         </Box>
-        <StatusBarProbe />
       </Stack>
     </Container>
   );
