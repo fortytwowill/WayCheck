@@ -24,13 +24,17 @@ export function useSignOut(): { readonly busy: boolean; readonly signOut: () => 
 
   const signOut = async () => {
     setBusy(true);
-    const result = await authClient.signOut();
-    if (result.error) {
-      notifications.show({ color: 'red', message: 'Could not sign out. Try again.' });
-      setBusy(false);
-      return;
+    try {
+      const result = await authClient.signOut();
+      if (!result.error) {
+        router.replace('/sign-in');
+        return;
+      }
+    } catch {
+      // No answer at all: the same message as a refusal.
     }
-    router.replace('/sign-in');
+    notifications.show({ color: 'red', message: 'Could not sign out. Try again.', autoClose: false });
+    setBusy(false);
   };
 
   return { busy, signOut };

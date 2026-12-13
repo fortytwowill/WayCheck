@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 
 import { WATCHDOG_INTERVAL_DEFAULT_SEC } from '../../config';
+import { attentionRank } from '../../domain/live-board';
 import { WATCHDOG_PURPOSES_SQL } from './message-log';
 import { findMessagingHealth } from './messaging-health';
 import { toDate, toDateOrNull, type RawTimestamp } from './raw-timestamp';
@@ -83,6 +84,8 @@ export interface LiveBoard {
 
 /**
  * Every Journey underway with the Check-in state a Monitor needs at a glance.
+ * Ordered by the SQL's `started_at asc`, then by `attentionRank`: the Journeys
+ * a person has to act on come first.
  *
  * One query with correlated subselects rather than several round trips: the
  * board refreshes every 15 seconds per viewer, and a row assembled from four
@@ -196,7 +199,7 @@ export async function readLiveBoard(
   const watchdogIntervalSec = storedIntervalSec ?? WATCHDOG_INTERVAL_DEFAULT_SEC;
 
   return {
-    rows,
+    rows: [...rows].sort((a, b) => attentionRank(a) - attentionRank(b)),
     health: {
       heartbeatAgeSec:
         beatAt === null

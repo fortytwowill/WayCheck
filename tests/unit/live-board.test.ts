@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { BOARD_REFRESH_SEC, BOARD_STALE_AFTER_SEC, WATCHDOG_LATE_GRACE_SEC } from '@/server/config';
 import {
+  attentionRank,
   BOARD_STALE_MESSAGE,
   boardHealth,
   boardStatus,
@@ -131,6 +132,32 @@ describe('boardStatus', () => {
 
   it('is a warning, never ok, when the worker has never beaten', () => {
     expect(boardStatus({ ...base, heartbeatAgeSec: null })).toBe('warning');
+  });
+});
+
+// protects: the board lists the Journey a Monitor has to call about first, so an unanswered flag, an open Incident or an undelivered alert outranks a quiet Journey
+// fails_when: a flagged or unacknowledged Journey ranks below one that needs nothing, or an acknowledged one ranks as if nothing were happening
+// no_claim: does not prove the board is drawn in this order; the integration test covers the ordering of the rows
+describe('attentionRank', () => {
+  const quiet = {
+    flaggedCount: 0,
+    acknowledgedCount: 0,
+    undeliveredAlertCount: 0,
+    incidentOpen: false,
+  } as const;
+
+  it.each([
+    ['a flagged Check-in nobody acknowledged', { ...quiet, flaggedCount: 1 }],
+    ['an open Incident', { ...quiet, incidentOpen: true }],
+    ['an alert that reached nobody', { ...quiet, undeliveredAlertCount: 1 }],
+    ['a flagged Check-in that was also acknowledged', { ...quiet, flaggedCount: 1, acknowledgedCount: 1 }],
+  ] as const)('ranks %s first', (_name, row) => {
+    expect(attentionRank(row)).toBe(0);
+  });
+
+  it('ranks an acknowledged Journey as being called, above a quiet one', () => {
+    expect(attentionRank({ ...quiet, acknowledgedCount: 1 })).toBe(1);
+    expect(attentionRank(quiet)).toBe(2);
   });
 });
 

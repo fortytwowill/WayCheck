@@ -39,7 +39,6 @@
     "@tabler/icons-react": "^3.50.0",
     "better-auth": "1.7.28",
     "drizzle-orm": "0.45.4",
-    "lucide-react": "^1.70.0",
     "next": "16.4.6",
     "nodemailer": "10.6.1",
     "pg-boss": "12.40.0",

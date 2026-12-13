@@ -27,6 +27,8 @@ export const theme = createTheme({
   primaryColor: 'blue',
   // Mantine's default light shade (6) puts white button text at 3.56:1; 8 is 5.02:1.
   primaryShade: { light: 8, dark: 8 },
+  // Mantine ignores the device's "reduce motion" setting unless the theme asks.
+  respectReducedMotion: true,
   fontFamily: FONT_SANS,
   fontFamilyMonospace: FONT_MONO,
   headings: {
@@ -57,6 +59,21 @@ export const theme = createTheme({
     Select: {
       defaultProps: {
         radius: 'md',
+      },
+    },
+    // Both menus hang from the right edge of their button (position="bottom-end"),
+    // so they grow out of that corner. A menu placed elsewhere sets its own transition.
+    Menu: {
+      defaultProps: {
+        transitionProps: { transition: 'pop-top-right', duration: 150, timingFunction: 'ease-out' },
+      },
+    },
+    // A dialog's entrance is the keyframe in app/globals.css, which also plays for
+    // the dialogs that are mounted already open. Mantine's own transition is off
+    // so the two never run together; closing is instant for every dialog.
+    Modal: {
+      defaultProps: {
+        transitionProps: { duration: 0 },
       },
     },
   },

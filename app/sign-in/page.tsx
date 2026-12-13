@@ -36,13 +36,18 @@ export default function SignInPage() {
     event.preventDefault();
     setBusy(true);
     setError(null);
-    const result = await authClient.signIn.magicLink({ email, callbackURL: '/console/live-board' });
-    setBusy(false);
-    if (result.error) {
-      setError(result.error.message ?? 'That email could not be used. Try again.');
-      return;
+    try {
+      const result = await authClient.signIn.magicLink({ email, callbackURL: '/console/live-board' });
+      if (result.error) {
+        setError(result.error.message ?? 'That email could not be used. Try again.');
+        return;
+      }
+      setSent(true);
+    } catch {
+      setError('The sign-in link could not be requested. Check your connection and try again.');
+    } finally {
+      setBusy(false);
     }
-    setSent(true);
   };
 
   return (
@@ -61,17 +66,25 @@ export default function SignInPage() {
           </Stack>
 
           {sent ? (
-            <Alert color="green" title="Check your inbox">
-              A sign-in link is on its way to {email}. It works once and expires
-              shortly.
-            </Alert>
+            <Stack gap="sm">
+              <Alert color="green" title="Check your inbox">
+                A sign-in link is on its way to {email}. It works once and expires
+                shortly.
+              </Alert>
+              <Button variant="subtle" size="compact-sm" onClick={() => setSent(false)}>
+                Use a different email
+              </Button>
+            </Stack>
           ) : (
             <form onSubmit={submit}>
               <Stack gap="sm">
                 <TextInput
                   label="Work email"
+                  name="email"
                   placeholder="morgan@example.com"
                   type="email"
+                  autoComplete="email"
+                  inputMode="email"
                   required
                   value={email}
                   onChange={(event) => setEmail(event.currentTarget.value)}

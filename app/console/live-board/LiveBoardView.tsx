@@ -12,14 +12,15 @@ import {
   Stack,
   Table,
   Text,
+  Title,
   Tooltip,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconReportSearch } from '@tabler/icons-react';
-import { RefreshCw } from 'lucide-react';
+import { IconBellRingingFilled, IconRefresh, IconReportSearch } from '@tabler/icons-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { clockTime } from '@/components/clock-time';
+import { PhoneLink } from '@/components/phone-link';
 import { CloseJourneyDialog } from './CloseJourneyDialog';
 import { ExtendArrivalDialog } from './ExtendArrivalDialog';
 import { JourneyActionsMenu } from './JourneyActionsMenu';
@@ -37,6 +38,7 @@ import {
   WATCHDOG_CHECK_WAIT_SEC,
 } from '@/server/config';
 import {
+  attentionRank,
   BOARD_SIGNED_OUT_MESSAGE,
   BOARD_STALE_MESSAGE,
   boardStatus,
@@ -46,6 +48,8 @@ import {
   watchdogRemaining,
 } from '@/server/domain/live-board';
 import Link from 'next/link';
+
+const NEEDS_ATTENTION = 'Needs attention';
 
 const APPROVAL_BADGE: Readonly<Record<string, { label: string; color: string }>> = {
   pending: { label: 'Approval pending', color: 'yellow' },
@@ -220,6 +224,7 @@ export function LiveBoardView({
         notifications.show({
           color: 'red',
           message: body.error ?? `Could not acknowledge (${String(response.status)}).`,
+          autoClose: false,
         });
         return;
       }
@@ -235,7 +240,11 @@ export function LiveBoardView({
       });
       void refreshRef.current('timed');
     } catch {
-      notifications.show({ color: 'red', message: 'Could not acknowledge. Check your connection and try again.' });
+      notifications.show({
+        color: 'red',
+        message: 'Could not acknowledge. Check your connection and try again.',
+        autoClose: false,
+      });
     }
   };
 
@@ -288,18 +297,11 @@ export function LiveBoardView({
   return (
     <Container size="lg" py="xl">
       <Stack gap="md">
-        <ConsoleHeader
-          title="Live Board"
-          links={[
-            { href: '/console/reports', label: 'Reports' },
-            { href: '/console/travellers', label: 'Travellers' },
-            ...(canManage ? [{ href: '/console/settings', label: 'Settings' }] : []),
-          ]}
-        />
+        <ConsoleHeader title="Live Board" canManage={canManage} />
 
         {/* Health status bar: flag left, worker beat right — same line as the
             countdown under the table. */}
-        <Group justify="space-between" align="center" px="sm">
+        <Group justify="space-between" align="center" px="md">
           <Group gap="xs" align="center" role="status">
             {status ? <BoardStatusIcon status={status} /> : <Skeleton circle height={16} />}
             <Text size="xs" fw={500}>Monitoring Health</Text>
@@ -345,7 +347,7 @@ export function LiveBoardView({
 
         <Card withBorder p="md">
           <Group justify="space-between" align="center" mb="sm">
-            <Text component="h2" fw={500}>Underway Journeys</Text>
+            <Title order={2} size="h4">Underway Journeys</Title>
             <Tooltip label="Refresh now">
               <Button
                 variant="filled"
@@ -356,7 +358,7 @@ export function LiveBoardView({
                 loading={refreshing}
                 onClick={() => void refresh('manual')}
               >
-                <RefreshCw size={14} />
+                <IconRefresh size={14} />
               </Button>
             </Tooltip>
           </Group>
@@ -383,8 +385,20 @@ export function LiveBoardView({
                       <Table.Tr key={row.journeyId}>
                         <Table.Td>
                           <Group gap="xs" justify="space-between" wrap="nowrap">
-                            <Text size="sm">{row.travellerName}</Text>
-                            <Group gap={2} wrap="nowrap">
+                            <Group gap={6} wrap="nowrap">
+                              {attentionRank(row) === 0 && (
+                                <IconBellRingingFilled
+                                  size={16}
+                                  color="var(--mantine-color-red-6)"
+                                  role="img"
+                                  aria-label={NEEDS_ATTENTION}
+                                  title={NEEDS_ATTENTION}
+                                  style={{ flex: 'none' }}
+                                />
+                              )}
+                              <Text size="sm">{row.travellerName}</Text>
+                            </Group>
+                            <Group gap="xs" wrap="nowrap">
                               <Tooltip label="Risk evaluation">
                                 <ActionIcon
                                   variant="subtle"
@@ -414,17 +428,19 @@ export function LiveBoardView({
                             </Group>
                           </Group>
                         </Table.Td>
-                        <Table.Td data-label="Reach them at">{row.travellerPhone}</Table.Td>
+                        <Table.Td data-label="Reach them at" ff="monospace">
+                          <PhoneLink phone={row.travellerPhone} />
+                        </Table.Td>
                         <Table.Td data-label="Journey">
                           {row.startPoint} → {row.destination}
                         </Table.Td>
                         <Table.Td data-label="Risk">
                           <RiskScoreBadge score={row.riskScore} />
                         </Table.Td>
-                        <Table.Td data-label="Started">{clockTime(row.startedAt)}</Table.Td>
+                        <Table.Td data-label="Started" ff="monospace">{clockTime(row.startedAt)}</Table.Td>
                         <Table.Td data-label="Expected">
                           <Group gap={6} wrap="nowrap">
-                            <Text size="sm">{clockTime(row.expectedArrival, timeZone)}</Text>
+                            <Text size="sm" ff="monospace">{clockTime(row.expectedArrival, timeZone)}</Text>
                             {row.extensionCount > 0 && (
                               <Badge size="xs" color="blue" variant="light">
                                 Extended
@@ -437,8 +453,8 @@ export function LiveBoardView({
                             )}
                           </Group>
                         </Table.Td>
-                        <Table.Td data-label="Last check-in">{clockTime(row.lastCheckInAt)}</Table.Td>
-                        <Table.Td data-label="Next due">{clockTime(row.nextCheckInDueAt)}</Table.Td>
+                        <Table.Td data-label="Last check-in" ff="monospace">{clockTime(row.lastCheckInAt)}</Table.Td>
+                        <Table.Td data-label="Next due" ff="monospace">{clockTime(row.nextCheckInDueAt)}</Table.Td>
                         <Table.Td data-label="Flags">
                           <Group gap={6} wrap="nowrap">
                             <Text size="sm" c={row.flaggedCount > 0 ? 'red' : 'dimmed'}>
@@ -529,6 +545,7 @@ export function LiveBoardView({
             key={action.row.journeyId}
             journeyId={action.row.journeyId}
             travellerName={action.row.travellerName}
+            travellerPhone={action.row.travellerPhone}
             onClose={() => setAction(null)}
             onDone={() => {
               setAction(null);

@@ -34,7 +34,7 @@ export function SettingsView() {
       const message = error instanceof Error ? error.message : 'The settings could not load.';
       setRefused(message);
       // A failed reload after a save must not blank a page that already loaded.
-      notifications.show({ color: 'red', message });
+      notifications.show({ color: 'red', message, autoClose: false });
     } finally {
       setLoading(false);
     }
@@ -45,15 +45,7 @@ export function SettingsView() {
     return () => clearTimeout(first);
   }, [load]);
 
-  const header = (
-    <ConsoleHeader
-      title="Settings"
-      links={[
-        { href: '/console/live-board', label: 'Live Board' },
-        { href: '/console/travellers', label: 'Travellers' },
-      ]}
-    />
-  );
+  const header = <ConsoleHeader title="Settings" canManage />;
 
   if (loading || !data) {
     return (

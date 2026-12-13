@@ -1,9 +1,10 @@
 'use client';
 
 import { ActionIcon, Button, Group, Menu, Title, useMantineColorScheme } from '@mantine/core';
-import { IconLogout, IconMenu2 } from '@tabler/icons-react';
+import { IconCheck, IconLogout, IconMenu2 } from '@tabler/icons-react';
 import NextImage from 'next/image';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 import { SignOutButton, useSignOut } from '@/components/sign-out-button';
 import { THEME_OPTIONS, ThemeToggle } from '@/components/theme-toggle';
@@ -11,7 +12,7 @@ import { THEME_OPTIONS, ThemeToggle } from '@/components/theme-toggle';
 /**
  * The Console's page header: logo, page title, links to the other pages, Sign
  * out and the theme choice. Every signed-in page uses it so the shell does not
- * change between pages.
+ * change between pages: the same four links, in the same order, on every page.
  *
  * From Mantine's `sm` breakpoint up, the links, Sign out and the theme toggle
  * sit in a row beside the title. Below it (phones) the same things are in one
@@ -29,18 +30,24 @@ import { THEME_OPTIONS, ThemeToggle } from '@/components/theme-toggle';
  * lines. `textWrap="nowrap"` keeps the title on one line at any width.
  */
 
-export interface ConsoleLink {
-  readonly href: string;
-  readonly label: string;
-}
+/** Every Console page, in the order the header lists them on every page. */
+const PAGES: readonly { readonly href: string; readonly label: string; readonly adminOnly?: true }[] = [
+  { href: '/console/live-board', label: 'Live Board' },
+  { href: '/console/reports', label: 'Reports' },
+  { href: '/console/travellers', label: 'Travellers' },
+  { href: '/console/settings', label: 'Settings', adminOnly: true },
+];
 
 interface ConsoleHeaderProps {
   readonly title: string;
-  /** The other Console pages this page links to, in order. */
-  readonly links: readonly ConsoleLink[];
+  /** Whether Settings is shown. Settings itself gates the page; this only hides the link. */
+  readonly canManage: boolean;
 }
 
-export function ConsoleHeader({ title, links }: ConsoleHeaderProps) {
+export function ConsoleHeader({ title, canManage }: ConsoleHeaderProps) {
+  const pathname = usePathname();
+  const pages = PAGES.filter((page) => canManage || !page.adminOnly);
+
   return (
     <Group justify="space-between" align="center">
       <Group gap="sm" align="center" wrap="nowrap">
@@ -50,21 +57,34 @@ export function ConsoleHeader({ title, links }: ConsoleHeaderProps) {
         </Title>
       </Group>
       <Group gap="sm" wrap="nowrap" ml="auto" visibleFrom="sm">
-        {links.map((link) => (
-          <Button key={link.href} variant="light" size="compact-sm" component={Link} href={link.href}>
-            {link.label}
+        {pages.map((page) => (
+          <Button
+            key={page.href}
+            variant={page.href === pathname ? 'filled' : 'light'}
+            size="compact-sm"
+            component={Link}
+            href={page.href}
+            aria-current={page.href === pathname ? 'page' : undefined}
+          >
+            {page.label}
           </Button>
         ))}
         <SignOutButton />
         <ThemeToggle />
       </Group>
-      <PhoneMenu links={links} />
+      <PhoneMenu pages={pages} pathname={pathname} />
     </Group>
   );
 }
 
 /** The page links, the theme choice and Sign out behind one button. */
-function PhoneMenu({ links }: { readonly links: readonly ConsoleLink[] }) {
+function PhoneMenu({
+  pages,
+  pathname,
+}: {
+  readonly pages: typeof PAGES;
+  readonly pathname: string;
+}) {
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const { busy, signOut } = useSignOut();
 
@@ -77,9 +97,15 @@ function PhoneMenu({ links }: { readonly links: readonly ConsoleLink[] }) {
       </Menu.Target>
       {/* A phone held sideways is about 360px tall, less than the seven entries: the list scrolls instead of running off the screen. */}
       <Menu.Dropdown mah="calc(100dvh - 6rem)" style={{ overflowY: 'auto' }}>
-        {links.map((link) => (
-          <Menu.Item key={link.href} component={Link} href={link.href}>
-            {link.label}
+        {pages.map((page) => (
+          <Menu.Item
+            key={page.href}
+            component={Link}
+            href={page.href}
+            aria-current={page.href === pathname ? 'page' : undefined}
+            rightSection={page.href === pathname ? <IconCheck size={14} /> : undefined}
+          >
+            {page.label}
           </Menu.Item>
         ))}
         <Menu.Divider />

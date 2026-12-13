@@ -19,7 +19,8 @@ export function Providers({ children }: ProvidersProps) {
   return (
     <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="auto">
       <NativeStatusBar />
-      <Notifications />
+      {/* Green and yellow toasts close themselves. Every red one is shown with autoClose: false: a failure that fades is a failure nobody saw. */}
+      <Notifications position="bottom-right" />
       {children}
     </MantineProvider>
   );

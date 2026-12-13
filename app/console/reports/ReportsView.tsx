@@ -74,7 +74,8 @@ interface ReportJson {
 type State =
   | { readonly kind: 'loading' }
   | { readonly kind: 'failed'; readonly message: string }
-  | { readonly kind: 'loaded'; readonly data: ReportJson };
+  // A new period is loading and `data` is still the previous one.
+  | { readonly kind: 'loaded'; readonly data: ReportJson; readonly refreshing: boolean };
 
 const OUTCOME_COLOUR: Record<string, string> = {
   arrived: 'green',
@@ -96,7 +97,7 @@ function Total({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function ReportsView() {
+export function ReportsView({ canManage }: { readonly canManage: boolean }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [state, setState] = useState<State>({ kind: 'loading' });
@@ -109,13 +110,17 @@ export function ReportsView() {
   useEffect(() => {
     let cancelled = false;
     const first = setTimeout(() => {
-      setState({ kind: 'loading' });
+      // Keep the last Report on screen while the next one loads: swapping it for a
+      // placeholder made the page collapse and grow again on every date change.
+      setState((previous) =>
+        previous.kind === 'loaded' ? { ...previous, refreshing: true } : { kind: 'loading' },
+      );
       void (async () => {
         try {
           const response = await fetch(`/api/console/reports?${query}`, { cache: 'no-store' });
           const body = (await response.json()) as ReportJson & { error?: string };
           if (!response.ok) throw new Error(body.error ?? `the Report answered ${String(response.status)}`);
-          if (!cancelled) setState({ kind: 'loaded', data: body });
+          if (!cancelled) setState({ kind: 'loaded', data: body, refreshing: false });
         } catch (error: unknown) {
           const message = error instanceof Error ? error.message : 'the Report could not load';
           if (!cancelled) setState({ kind: 'failed', message });
@@ -134,13 +139,7 @@ export function ReportsView() {
   return (
     <Container size="lg" py="xl">
       <Stack gap="md">
-        <ConsoleHeader
-          title="Reports"
-          links={[
-            { href: '/console/live-board', label: 'Live Board' },
-            { href: '/console/travellers', label: 'Travellers' },
-          ]}
-        />
+        <ConsoleHeader title="Reports" canManage={canManage} />
 
         <Card withBorder p="md">
           <Flex
@@ -206,7 +205,7 @@ export function ReportsView() {
         )}
 
         {state.kind === 'loaded' && (
-          <>
+          <Stack gap="md" opacity={state.refreshing ? 0.5 : undefined} aria-busy={state.refreshing}>
             <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="sm">
               <Total label="Journeys" value={String(state.data.totals.journeys)} />
               <Total label="Arrived" value={String(state.data.totals.arrived)} />
@@ -309,7 +308,7 @@ export function ReportsView() {
                 </Stack>
               )}
             </Card>
-          </>
+          </Stack>
         )}
 
         {timeline && (

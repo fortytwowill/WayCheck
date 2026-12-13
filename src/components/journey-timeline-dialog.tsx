@@ -4,6 +4,7 @@ import { Alert, Badge, Group, Loader, Modal, Stack, Text, Timeline } from '@mant
 import { useEffect, useState } from 'react';
 
 import { clockDateTime } from './clock-time';
+import { PhoneLink } from './phone-link';
 
 /**
  * One Journey's story in time order (`GET /api/console/journeys/:id`): what the
@@ -108,7 +109,9 @@ export function JourneyTimelineDialog({ journeyId, travellerName, onClose }: Pro
 
           {state.data.emergencyContact && (
             <Text size="sm">
-              {`Emergency contact: ${state.data.emergencyContact.name} (${state.data.emergencyContact.relationship}), ${state.data.emergencyContact.phone}`}
+              Emergency contact: {state.data.emergencyContact.name} (
+              {state.data.emergencyContact.relationship}),{' '}
+              <PhoneLink phone={state.data.emergencyContact.phone} />
             </Text>
           )}
 
