@@ -58,12 +58,3 @@ export const ROLE_LABEL: Readonly<Record<PersonRole, string>> = {
   approver: 'Approver',
 };
 
-/** `Name (relationship), phone`, or a dash for a Traveller enrolled before the form existed. */
-export function emergencyContactText(who: {
-  readonly emergencyContactName: string | null;
-  readonly emergencyContactPhone: string | null;
-  readonly emergencyContactRelationship: string | null;
-}): string {
-  if (who.emergencyContactName === null) return '—';
-  return `${who.emergencyContactName} (${who.emergencyContactRelationship ?? ''}), ${who.emergencyContactPhone ?? ''}`;
-}

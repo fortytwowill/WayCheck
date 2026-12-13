@@ -42,3 +42,13 @@ export function parsePhone(input: string): Result<string, PhoneError> {
 
   return ok(`+1${national}`);
 }
+
+/**
+ * How a stored number is shown to a person: `403 555 0101`, the grouping the
+ * forms' own examples use. Anything that is not a +1 E.164 number is returned
+ * as it is.
+ */
+export function formatPhone(e164: string): string {
+  if (!/^\+1\d{10}$/.test(e164)) return e164;
+  return `${e164.slice(2, 5)} ${e164.slice(5, 8)} ${e164.slice(8)}`;
+}

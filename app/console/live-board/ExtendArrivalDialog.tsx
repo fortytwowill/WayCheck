@@ -5,6 +5,8 @@ import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 
 import { clockTime } from '@/components/clock-time';
+import { CallButton } from '@/components/phone-link';
+import { formatPhone } from '@/server/domain/phone';
 import { MONITOR_NOTE_MAX_CHARS } from '@/server/config';
 
 /**
@@ -79,9 +81,10 @@ export function ExtendArrivalDialog({
     <Modal opened title={`Add time to ${travellerName}'s Journey`} onClose={onClose}>
       <Stack gap="md">
         <Text size="sm">
-          Call {travellerName} on {travellerPhone} first and agree a new arrival time. Expected now
-          at {clockTime(expectedArrival, timeZone)}.
+          Call {travellerName} on {formatPhone(travellerPhone)} first and agree a new arrival time.
+          Expected now at {clockTime(expectedArrival, timeZone)}.
         </Text>
+        <CallButton name={travellerName} phone={travellerPhone} />
         <TextInput
           type="time"
           label={`New expected arrival (${timeZone} time)`}

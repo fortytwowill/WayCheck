@@ -47,6 +47,8 @@ export function EditTravellerDialog(props: {
       notifications.show({ color: 'green', message: 'Traveller saved.' });
       props.onClose();
       await props.onSaved();
+    } catch {
+      setError('The Traveller was not saved. Check your connection and try again.');
     } finally {
       setBusy(false);
     }

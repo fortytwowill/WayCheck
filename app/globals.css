@@ -11,6 +11,15 @@ body {
 }
 
 /*
+ * Toasts are fixed to the viewport, so the body padding above does not move
+ * them: on a notched phone they would sit under the home indicator.
+ */
+.mantine-Notifications-root[data-position='bottom-right'] {
+  bottom: calc(var(--mantine-spacing-md) + env(safe-area-inset-bottom, 0px));
+  right: calc(var(--mantine-spacing-md) + env(safe-area-inset-right, 0px));
+}
+
+/*
  * An e-mail address has no spaces: inside an alert it would run past the card
  * at large text sizes instead of wrapping.
  */
@@ -41,14 +50,64 @@ body {
   flex-direction: column;
 }
 
+/*
+ * `respectReducedMotion` in src/theme.ts stops Mantine's transitions for
+ * someone who asked their device for less motion. It does not stop the
+ * Skeleton's pulse, which loops for as long as a page loads.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .mantine-Skeleton-root::after {
+    animation: none;
+  }
+}
+
+/*
+ * How a dialog arrives: one entrance for all of them, 200ms, once. The Modal
+ * entry in src/theme.ts says why this is a keyframe and not a Mantine transition.
+ */
+@keyframes waycheck-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+@keyframes waycheck-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.mantine-Modal-content {
+  animation: waycheck-dialog-in 200ms ease-out;
+}
+
+.mantine-Modal-overlay {
+  animation: waycheck-fade-in 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mantine-Modal-content,
+  .mantine-Modal-overlay {
+    animation: none;
+  }
+}
+
 @media (pointer: coarse) {
   .mantine-Button-root,
   .mantine-ActionIcon-root,
   .mantine-CloseButton-root,
   .mantine-Input-input,
-  .bug-report-link {
+  .bug-report-link,
+  .phone-link {
     min-height: 44px;
     min-width: 44px;
+  }
+
+  /* A phone number is what a Monitor presses most, so its link is a full-height target too. */
+  .phone-link {
+    display: inline-flex;
+    align-items: center;
   }
 
   .bug-report-link {
@@ -192,6 +251,8 @@ body:has(.waycheck-loading-screen) .bug-report-link {
     content: attr(data-label);
     font-size: var(--mantine-font-size-xs);
     color: var(--mantine-color-dimmed);
+    /* A cell set in the mono face keeps its label in the text face. */
+    font-family: var(--mantine-font-family);
   }
 
   .waycheck-rows .mantine-Table-td:first-child:not([data-label]),

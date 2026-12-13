@@ -12,6 +12,7 @@ import {
   journey,
   messageLog,
   messagingHealth,
+  person,
   type Journey,
 } from '@/server/db/schema';
 import { eq } from 'drizzle-orm';
@@ -52,7 +53,7 @@ beforeEach(async () => {
   fixture = await seedFixture(harness.db);
 });
 
-async function underwayJourney(): Promise<Journey> {
+async function underwayJourney(overrides: Partial<typeof journey.$inferInsert> = {}): Promise<Journey> {
   const [row] = await harness.db
     .insert(journey)
     .values({
@@ -66,6 +67,7 @@ async function underwayJourney(): Promise<Journey> {
       expectedArrival: new Date(NOW.getTime() + 120 * MS_PER_MINUTE),
       handsFree: true,
       startedAt: new Date(NOW.getTime() - 30 * MS_PER_MINUTE),
+      ...overrides,
     })
     .returning();
   if (!row) throw new Error('fixture: the Journey insert returned no row');
@@ -92,6 +94,42 @@ describe('the rows', () => {
       undeliveredAlertCount: 0,
     });
     expect(board.readAt).toEqual(NOW);
+  });
+
+  // protects: the Journey a Monitor has to act on is the first row, so a flag or an open Incident never sits below a quiet Journey on a phone
+  // fails_when: the rows keep only the SQL's start order, and the flagged Journey is second
+  // no_claim: does not prove the page renders a bell for it
+  it('lists the Journey that needs a person before the quiet one', async () => {
+    const [other] = await harness.db
+      .insert(person)
+      .values({
+        companyId: fixture.company.id,
+        name: 'Sam Second',
+        phone: '+14035550105',
+        role: 'traveller',
+        consent: 'granted',
+      })
+      .returning();
+    if (!other) throw new Error('fixture: the second Traveller insert returned no row');
+
+    // The quiet Journey started first, so only the rank can move it down.
+    const quiet = await underwayJourney();
+    const urgent = await underwayJourney({
+      travellerId: other.id,
+      startedAt: new Date(NOW.getTime() - 10 * MS_PER_MINUTE),
+    });
+    await harness.db.insert(checkIn).values({
+      journeyId: urgent.id,
+      seq: 1,
+      total: 1,
+      dueAt: new Date(NOW.getTime() - 25 * MS_PER_MINUTE),
+      state: 'flagged',
+      flagAlertedAt: NOW,
+    });
+
+    const board = await readLiveBoard(harness.db, NOW, fixture.company.id);
+
+    expect(board.rows.map((row) => row.journeyId)).toEqual([urgent.id, quiet.id]);
   });
 
   it('lists no Journey that is not underway', async () => {

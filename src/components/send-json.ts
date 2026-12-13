@@ -9,17 +9,25 @@ export interface Sent<T> {
 /**
  * Sends one request to a Console API route and reads the answer. Every route
  * answers JSON, and a failure carries `{ error }` for the caller to show.
+ * It never rejects: a request that gets no answer at all is reported as an
+ * ordinary failure, so each caller shows its own "was not saved" sentence.
  */
 export async function sendJson<T = { error?: string }>(
   url: string,
   method: string,
   json?: unknown,
 ): Promise<Sent<T>> {
-  const response = await fetch(url, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    ...(json === undefined ? {} : { body: JSON.stringify(json) }),
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+    });
+  } catch {
+    // No answer at all (offline, timed out): the caller shows its own sentence.
+    return { ok: false, body: null };
+  }
   return { ok: response.ok, body: (await response.json().catch(() => null)) as T | null };
 }
 
@@ -32,7 +40,7 @@ export async function saveSetting(url: string, json: unknown, saved: string): Pr
   notifications.show(
     ok
       ? { color: 'green', message: saved }
-      : { color: 'red', message: body?.error ?? 'The save failed.' },
+      : { color: 'red', message: body?.error ?? 'The save failed.', autoClose: false },
   );
   return ok;
 }

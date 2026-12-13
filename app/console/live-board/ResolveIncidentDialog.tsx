@@ -4,6 +4,8 @@ import { Alert, Button, Group, Modal, Stack, Text, Textarea } from '@mantine/cor
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 
+import { CallButton } from '@/components/phone-link';
+import { formatPhone } from '@/server/domain/phone';
 import { MONITOR_NOTE_MAX_CHARS } from '@/server/config';
 
 /**
@@ -16,13 +18,20 @@ import { MONITOR_NOTE_MAX_CHARS } from '@/server/config';
 interface Props {
   readonly journeyId: string;
   readonly travellerName: string;
+  readonly travellerPhone: string;
   readonly onClose: () => void;
   readonly onDone: () => void;
 }
 
 type Outcome = 'resume' | 'close';
 
-export function ResolveIncidentDialog({ journeyId, travellerName, onClose, onDone }: Props) {
+export function ResolveIncidentDialog({
+  journeyId,
+  travellerName,
+  travellerPhone,
+  onClose,
+  onDone,
+}: Props) {
   const [note, setNote] = useState('');
   const [sending, setSending] = useState<Outcome | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -63,9 +72,11 @@ export function ResolveIncidentDialog({ journeyId, travellerName, onClose, onDon
     <Modal opened title={`Resolve ${travellerName}'s Incident`} onClose={onClose}>
       <Stack gap="md">
         <Text size="sm">
-          Call {travellerName} first. Resume the Journey once they are safe and carrying on, so
-          Check-ins restart. Close the Journey only if they will not continue.
+          Call {travellerName} on {formatPhone(travellerPhone)} first. Resume the Journey once they
+          are safe and carrying on, so Check-ins restart. Close the Journey only if they will not
+          continue.
         </Text>
+        <CallButton name={travellerName} phone={travellerPhone} />
         <Textarea
           label={`What did ${travellerName} tell you on the call?`}
           required

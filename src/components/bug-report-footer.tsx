@@ -41,7 +41,11 @@ export function BugReportFooter() {
         }
         screenshotBase64 = btoa(binary);
         if (bytes.length > SCREENSHOT_MAX_BYTES) {
-          notifications.show({ color: 'red', message: 'The screenshot is larger than 2 MB.' });
+          notifications.show({
+            color: 'red',
+            message: 'The screenshot is larger than 2 MB.',
+            autoClose: false,
+          });
           setBusy(false);
           return;
         }
@@ -62,6 +66,7 @@ export function BugReportFooter() {
         notifications.show({
           color: 'red',
           message: body?.error ?? 'The report could not be filed. Try again.',
+          autoClose: false,
         });
         setBusy(false);
         return;
@@ -71,6 +76,12 @@ export function BugReportFooter() {
       setDescription('');
       setScreenshot(null);
       setOpened(false);
+    } catch {
+      notifications.show({
+        color: 'red',
+        message: 'The report could not be filed. Check your connection and try again.',
+        autoClose: false,
+      });
     } finally {
       setBusy(false);
     }

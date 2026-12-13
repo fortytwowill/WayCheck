@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 
 import { Alert, Container } from '@mantine/core';
 
+import { isAdmin } from '@/server/console/access';
+
 import { consolePageAccess } from '../page-access';
 import { ReportsView } from './ReportsView';
 
@@ -29,5 +31,5 @@ export default async function ReportsPage() {
     );
   }
 
-  return <ReportsView />;
+  return <ReportsView canManage={isAdmin(access.role)} />;
 }

@@ -21,12 +21,13 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import { clockDateTime } from '@/components/clock-time';
 import { ConsoleHeader } from '@/components/console-header';
+import { PhoneLink } from '@/components/phone-link';
 import { sendJson } from '@/components/send-json';
 import type { PersonRole } from '@/server/db/schema';
+import { formatPhone } from '@/server/domain/phone';
 
 import { EditTravellerDialog } from './EditTravellerDialog';
 import {
-  emergencyContactText,
   ROLE_LABEL,
   type InvitedJson,
   type SubmittedJson,
@@ -37,6 +38,23 @@ import {
 type Body = { error?: string; emailSent?: boolean | null; resent?: boolean };
 
 const EMAIL_WARNING = ' The email could not be sent; check Email settings.';
+
+/** `Name (relationship), phone`, or a dash for a Traveller enrolled before the form existed. One element, as a labelled cell needs. */
+function EmergencyContact({ who }: {
+  readonly who: {
+    readonly emergencyContactName: string | null;
+    readonly emergencyContactPhone: string | null;
+    readonly emergencyContactRelationship: string | null;
+  };
+}) {
+  if (who.emergencyContactName === null) return <span>—</span>;
+  return (
+    <span>
+      {who.emergencyContactName} ({who.emergencyContactRelationship ?? ''}),{' '}
+      {who.emergencyContactPhone && <PhoneLink phone={who.emergencyContactPhone} />}
+    </span>
+  );
+}
 
 /**
  * Travellers page (`GLOSSARY.md` Enrolment): Admins invite a Traveller, Monitor
@@ -53,9 +71,26 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
   const [inviting, setInviting] = useState(false);
   const [role, setRole] = useState<PersonRole>('traveller');
   const [rejecting, setRejecting] = useState<SubmittedJson | null>(null);
+  const [cancelling, setCancelling] = useState<InvitedJson | null>(null);
   const [removing, setRemoving] = useState<TravellerJson | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [editing, setEditing] = useState<TravellerJson | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+
+  /** Runs one row action: its button shows a spinner and the others wait until it ends. */
+  const run = async (key: string, action: () => Promise<void>) => {
+    setPending(key);
+    try {
+      await action();
+    } finally {
+      setPending(null);
+    }
+  };
+
+  const busy = (key: string) => ({
+    loading: pending === key,
+    disabled: pending !== null && pending !== key,
+  });
 
   const load = useCallback(async () => {
     try {
@@ -66,7 +101,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'The Travellers could not load.';
       setFailed(message);
-      notifications.show({ color: 'red', message });
+      notifications.show({ color: 'red', message, autoClose: false });
     } finally {
       setLoading(false);
     }
@@ -87,7 +122,11 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
         email: email.trim(),
       });
       if (!ok) {
-        notifications.show({ color: 'red', message: body?.error ?? 'The link was not sent.' });
+        notifications.show({
+          color: 'red',
+          message: body?.error ?? 'The link was not sent.',
+          autoClose: false,
+        });
         return;
       }
       notifications.show({
@@ -116,14 +155,21 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
             color: 'green',
             message: 'A new enrolment link was sent.' + (body?.emailSent === false ? EMAIL_WARNING : ''),
           }
-        : { color: 'red', message: body?.error ?? 'The link was not sent.' },
+        : { color: 'red', message: body?.error ?? 'The link was not sent.', autoClose: false },
     );
     await load();
   };
 
   const cancel = async (row: InvitedJson) => {
     const { ok, body } = await sendJson<Body>(`/api/console/travellers/enrolments/${row.enrolmentId}`, 'DELETE');
-    if (!ok) notifications.show({ color: 'red', message: body?.error ?? 'The invitation was not cancelled.' });
+    setCancelling(null);
+    if (!ok) {
+      notifications.show({
+        color: 'red',
+        message: body?.error ?? 'The invitation was not cancelled.',
+        autoClose: false,
+      });
+    }
     await load();
   };
 
@@ -132,7 +178,11 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
       decision,
     });
     if (!ok) {
-      notifications.show({ color: 'red', message: body?.error ?? 'The decision was not saved.' });
+      notifications.show({
+        color: 'red',
+        message: body?.error ?? 'The decision was not saved.',
+        autoClose: false,
+      });
     } else if (decision === 'approve') {
       notifications.show({
         color: 'green',
@@ -155,17 +205,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
     await load();
   };
 
-  const header = (
-    <ConsoleHeader
-      title="Travellers"
-      links={[
-        { href: '/console/live-board', label: 'Live Board' },
-        manage
-          ? { href: '/console/settings', label: 'Settings' }
-          : { href: '/console/reports', label: 'Reports' },
-      ]}
-    />
-  );
+  const header = <ConsoleHeader title="Travellers" canManage={manage} />;
 
   if (loading || !data) {
     return (
@@ -209,8 +249,12 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                         {data.travellers.map((who) => (
                           <Table.Tr key={who.personId}>
                             <Table.Td>{who.name}</Table.Td>
-                            <Table.Td data-label="Phone">{who.phone}</Table.Td>
-                            <Table.Td data-label="Emergency contact">{emergencyContactText(who)}</Table.Td>
+                            <Table.Td data-label="Phone">
+                              <PhoneLink phone={who.phone} />
+                            </Table.Td>
+                            <Table.Td data-label="Emergency contact">
+                              <EmergencyContact who={who} />
+                            </Table.Td>
                           </Table.Tr>
                         ))}
                       </Table.Tbody>
@@ -289,16 +333,30 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                         <Table.Tr key={row.enrolmentId}>
                           <Table.Td>{row.name}</Table.Td>
                           <Table.Td data-label="Role">{ROLE_LABEL[row.role]}</Table.Td>
-                          <Table.Td data-label="Phone">{row.phone}</Table.Td>
+                          <Table.Td data-label="Phone">
+                            <PhoneLink phone={row.phone} />
+                          </Table.Td>
                           <Table.Td data-label="Email">{row.email}</Table.Td>
-                          <Table.Td data-label="Emergency contact">{emergencyContactText(row)}</Table.Td>
+                          <Table.Td data-label="Emergency contact">
+                            <EmergencyContact who={row} />
+                          </Table.Td>
                           <Table.Td data-label="Sent">{clockDateTime(row.submittedAt)}</Table.Td>
                           <Table.Td>
                             <Group gap="xs" wrap="nowrap">
-                              <Button size="compact-sm" color="green" onClick={() => void decide(row, 'approve')}>
+                              <Button
+                                size="compact-sm"
+                                color="green"
+                                {...busy(`approve:${row.enrolmentId}`)}
+                                onClick={() => void run(`approve:${row.enrolmentId}`, () => decide(row, 'approve'))}
+                              >
                                 Approve
                               </Button>
-                              <Button size="compact-sm" variant="default" onClick={() => setRejecting(row)}>
+                              <Button
+                                size="compact-sm"
+                                variant="default"
+                                disabled={pending !== null}
+                                onClick={() => setRejecting(row)}
+                              >
                                 Reject
                               </Button>
                             </Group>
@@ -332,7 +390,11 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                     <Table.Tbody>
                       {data.invited.map((row) => (
                         <Table.Tr key={row.enrolmentId}>
-                          <Table.Td>{[row.invitedPhone, row.invitedEmail].filter(Boolean).join(' and ')}</Table.Td>
+                          <Table.Td>
+                            {[row.invitedPhone && formatPhone(row.invitedPhone), row.invitedEmail]
+                              .filter(Boolean)
+                              .join(' and ')}
+                          </Table.Td>
                           <Table.Td data-label="Role">{ROLE_LABEL[row.role]}</Table.Td>
                           <Table.Td data-label="Link sent">{clockDateTime(row.linkSentAt)}</Table.Td>
                           <Table.Td data-label="Expires">
@@ -340,11 +402,21 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                           </Table.Td>
                           <Table.Td>
                             <Group gap="xs" wrap="nowrap">
-                              <Button size="compact-sm" variant="light" onClick={() => void resend(row)}>
+                              <Button
+                                size="compact-sm"
+                                variant="light"
+                                {...busy(`resend:${row.enrolmentId}`)}
+                                onClick={() => void run(`resend:${row.enrolmentId}`, () => resend(row))}
+                              >
                                 Resend link
                               </Button>
-                              <Button size="compact-sm" variant="default" onClick={() => void cancel(row)}>
-                                Cancel
+                              <Button
+                                size="compact-sm"
+                                variant="default"
+                                disabled={pending !== null}
+                                onClick={() => setCancelling(row)}
+                              >
+                                Cancel invitation
                               </Button>
                             </Group>
                           </Table.Td>
@@ -378,18 +450,28 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                       {data.travellers.map((who) => (
                         <Table.Tr key={who.personId}>
                           <Table.Td>{who.name}</Table.Td>
-                          <Table.Td data-label="Phone">{who.phone}</Table.Td>
+                          <Table.Td data-label="Phone">
+                            <PhoneLink phone={who.phone} />
+                          </Table.Td>
                           <Table.Td data-label="Email">{who.email ?? '—'}</Table.Td>
-                          <Table.Td data-label="Emergency contact">{emergencyContactText(who)}</Table.Td>
+                          <Table.Td data-label="Emergency contact">
+                            <EmergencyContact who={who} />
+                          </Table.Td>
                           <Table.Td>
                             <Group gap="xs" wrap="nowrap">
-                              <Button size="compact-sm" variant="light" onClick={() => setEditing(who)}>
+                              <Button
+                                size="compact-sm"
+                                variant="light"
+                                disabled={pending !== null}
+                                onClick={() => setEditing(who)}
+                              >
                                 Edit
                               </Button>
                               <Button
                                 size="compact-sm"
                                 variant="subtle"
                                 color="red"
+                                disabled={pending !== null}
                                 onClick={() => {
                                   setRemoveError(null);
                                   setRemoving(who);
@@ -415,7 +497,15 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
           <Text size="sm">They will not be able to use Waycheck. You can invite them again later.</Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setRejecting(null)}>Cancel</Button>
-            <Button color="red" onClick={() => rejecting && void decide(rejecting, 'reject')}>Reject</Button>
+            <Button
+              color="red"
+              {...busy(`reject:${rejecting?.enrolmentId ?? ''}`)}
+              onClick={() => {
+                if (rejecting) void run(`reject:${rejecting.enrolmentId}`, () => decide(rejecting, 'reject'));
+              }}
+            >
+              Reject
+            </Button>
           </Group>
         </Stack>
       </Modal>
@@ -426,7 +516,46 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
           {removeError && <Alert color="red">{removeError}</Alert>}
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setRemoving(null)}>Cancel</Button>
-            <Button color="red" onClick={() => removing && void remove(removing)}>Remove</Button>
+            <Button
+              color="red"
+              {...busy(`remove:${removing?.personId ?? ''}`)}
+              onClick={() => {
+                if (removing) void run(`remove:${removing.personId}`, () => remove(removing));
+              }}
+            >
+              Remove
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      <Modal
+        opened={cancelling !== null}
+        onClose={() => setCancelling(null)}
+        title="Cancel this invitation?"
+      >
+        <Stack gap="sm">
+          <Text size="sm">
+            {`The link sent to ${[
+              cancelling?.invitedPhone && formatPhone(cancelling.invitedPhone),
+              cancelling?.invitedEmail,
+            ]
+              .filter(Boolean)
+              .join(' and ')} will stop working. You can invite them again later.`}
+          </Text>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={() => setCancelling(null)}>
+              Keep invitation
+            </Button>
+            <Button
+              color="red"
+              {...busy(`cancel:${cancelling?.enrolmentId ?? ''}`)}
+              onClick={() => {
+                if (cancelling) void run(`cancel:${cancelling.enrolmentId}`, () => cancel(cancelling));
+              }}
+            >
+              Cancel invitation
+            </Button>
           </Group>
         </Stack>
       </Modal>

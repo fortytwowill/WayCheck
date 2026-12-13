@@ -100,6 +100,25 @@ export function boardStatus(input: {
   return boardHealth(input) === 'healthy' ? 'ok' : 'warning';
 }
 
+/**
+ * How urgently a Journey on the board needs a person. 0: something is
+ * unanswered (a flagged Check-in nobody has acknowledged, an open Incident,
+ * or an alert that reached nobody). 1: a Monitor has acknowledged and is
+ * calling. 2: nothing to do. The board lists the lowest rank first, so the
+ * Journey to call about is never below the fold.
+ */
+export type AttentionRank = 0 | 1 | 2;
+
+export function attentionRank(row: {
+  readonly flaggedCount: number;
+  readonly acknowledgedCount: number;
+  readonly undeliveredAlertCount: number;
+  readonly incidentOpen: boolean;
+}): AttentionRank {
+  if (row.flaggedCount > 0 || row.incidentOpen || row.undeliveredAlertCount > 0) return 0;
+  return row.acknowledgedCount > 0 ? 1 : 2;
+}
+
 export interface WatchdogCountdown {
   readonly text: string;
   /** True when the Watchdog has not run, or a check is well past due: shown in red. */

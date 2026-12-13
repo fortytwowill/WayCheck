@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePhone } from '@/server/domain/phone';
+import { formatPhone, parsePhone } from '@/server/domain/phone';
 
 /**
  * Criterion 5: `phone` normalises valid input to E.164 and rejects junk.
@@ -70,5 +70,18 @@ describe('parsePhone', () => {
     expect(parsePhone('hello')).toEqual({ ok: false, error: { code: 'not_a_number' } });
     expect(parsePhone('555')).toEqual({ ok: false, error: { code: 'wrong_length' } });
     expect(parsePhone('1035550101')).toEqual({ ok: false, error: { code: 'not_nanp' } });
+  });
+});
+
+describe('formatPhone', () => {
+  // protects: a Monitor reads a number in the grouping the forms' own examples
+  //           use, while the link still dials the stored E.164 number
+  // fails_when: the grouping changes or a number outside +1 is mangled
+  // no_claim: does not check how the number is displayed on any screen
+  it('groups a +1 number for reading, and leaves anything else alone', () => {
+    expect(formatPhone('+14035550101')).toBe('403 555 0101');
+    expect(formatPhone('+442071234567')).toBe('+442071234567');
+    expect(formatPhone('4035550101')).toBe('4035550101');
+    expect(formatPhone('')).toBe('');
   });
 });

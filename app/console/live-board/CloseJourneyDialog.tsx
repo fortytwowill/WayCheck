@@ -4,6 +4,8 @@ import { Alert, Button, Group, Modal, Stack, Text, Textarea } from '@mantine/cor
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 
+import { CallButton } from '@/components/phone-link';
+import { formatPhone } from '@/server/domain/phone';
 import { MONITOR_NOTE_MAX_CHARS } from '@/server/config';
 
 /**
@@ -52,10 +54,11 @@ export function CloseJourneyDialog({ journeyId, travellerName, travellerPhone, o
     <Modal opened title={`Close ${travellerName}'s Journey`} onClose={onClose}>
       <Stack gap="md">
         <Text size="sm">
-          Call {travellerName} on {travellerPhone} first. Close the Journey only once they confirm
-          they have arrived safely. Waycheck then stops watching for them and texts them that the
-          Journey is closed.
+          Call {travellerName} on {formatPhone(travellerPhone)} first. Close the Journey only once
+          they confirm they have arrived safely. Waycheck then stops watching for them and texts
+          them that the Journey is closed.
         </Text>
+        <CallButton name={travellerName} phone={travellerPhone} />
         <Textarea
           label={`What did ${travellerName} tell you on the call?`}
           required
