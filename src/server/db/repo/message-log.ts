@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, lte, notInArray, sql } from 'drizzle-orm';
 
 import type { Executor } from '../client';
+import { companyIdByProviderSid } from './company-scope';
 import type { DeliveryStatus } from '../../domain/delivery';
 import { assertMessageTransition, messageStatusesInto } from '../../domain/transitions';
 import {
@@ -215,11 +216,7 @@ export async function findCompanyIdByProviderSid(
   exec: Executor,
   providerSid: string,
 ): Promise<string | undefined> {
-  const [row] = await exec
-    .select({ companyId: messageLog.companyId })
-    .from(messageLog)
-    .where(eq(messageLog.providerSid, providerSid));
-  return row?.companyId;
+  return companyIdByProviderSid(exec, providerSid);
 }
 
 /**
@@ -381,11 +378,18 @@ const SWEEP_BATCH_LIMIT = 500;
 export async function findPendingOlderThan(
   exec: Executor,
   cutoff: Date,
+  companyId?: string,
 ): Promise<readonly MessageLog[]> {
   return exec
     .select()
     .from(messageLog)
-    .where(and(eq(messageLog.status, 'pending'), lte(messageLog.createdAt, cutoff)))
+    .where(
+      and(
+        eq(messageLog.status, 'pending'),
+        lte(messageLog.createdAt, cutoff),
+        companyId === undefined ? undefined : eq(messageLog.companyId, companyId),
+      ),
+    )
     .limit(SWEEP_BATCH_LIMIT);
 }
 
@@ -400,6 +404,7 @@ export async function recoverStrandedClaims(
   exec: Executor,
   cutoff: Date,
   now: Date,
+  companyId?: string,
 ): Promise<readonly MessageLog[]> {
   return exec
     .update(messageLog)
@@ -410,6 +415,7 @@ export async function recoverStrandedClaims(
         lte(messageLog.updatedAt, cutoff),
         // The Watchdog owns its own rows and does not want them retried later.
         notInArray(messageLog.purpose, [...WATCHDOG_PURPOSES]),
+        companyId === undefined ? undefined : eq(messageLog.companyId, companyId),
       ),
     )
     .returning();

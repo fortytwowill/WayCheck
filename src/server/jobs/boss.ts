@@ -1,4 +1,5 @@
 import { PgBoss } from 'pg-boss';
+import postgres from 'postgres';
 
 import {
   JOB_RETRY_DELAY_SECONDS,
@@ -76,6 +77,22 @@ export interface StartBossOptions {
   readonly log: Logger;
 }
 
+/** Gives `waycheck_app` access to pg-boss's schema after pg-boss creates it. */
+async function grantBossToApp(connectionString: string): Promise<void> {
+  const admin = postgres(connectionString, { max: 1, onnotice: () => {} });
+  try {
+    await admin`grant usage on schema pgboss to "waycheck_app"`;
+    await admin`grant select, insert, update, delete on all tables in schema pgboss to "waycheck_app"`;
+    await admin`grant usage, select on all sequences in schema pgboss to "waycheck_app"`;
+    await admin`grant execute on all functions in schema pgboss to "waycheck_app"`;
+    await admin`alter default privileges in schema pgboss grant select, insert, update, delete on tables to "waycheck_app"`;
+    await admin`alter default privileges in schema pgboss grant usage, select on sequences to "waycheck_app"`;
+    await admin`alter default privileges in schema pgboss grant execute on functions to "waycheck_app"`;
+  } finally {
+    await admin.end({ timeout: 5 });
+  }
+}
+
 /**
  * Connects, migrates pg-boss's own schema and declares every queue.
  *
@@ -93,6 +110,7 @@ export async function startBoss(options: StartBossOptions): Promise<BossHandle> 
   });
 
   await boss.start();
+  await grantBossToApp(options.connectionString);
 
   for (const queue of QUEUE_NAMES) {
     await boss.createQueue(queue, {

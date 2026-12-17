@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { systemClock } from '@/server/clock';
 import { hashEnrolmentToken } from '@/server/crypto/enrolment-token';
+import { setCompanyContext } from '@/server/db/client';
+import { companyIdByEnrolmentTokenHash } from '@/server/db/repo/company-scope';
 import { webContext } from '@/server/web-context';
 import { findEnrolmentByTokenHash } from '@/server/db/repo/enrolment';
 import { findCompanyById } from '@/server/db/repo/person';
@@ -28,7 +30,12 @@ const SUBMITTED =
 export default async function EnrolPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const { db } = webContext();
-  const row = await findEnrolmentByTokenHash(db, hashEnrolmentToken(token));
+  const tokenHash = hashEnrolmentToken(token);
+  const companyId = await companyIdByEnrolmentTokenHash(db, tokenHash);
+  if (companyId) {
+    setCompanyContext(companyId);
+  }
+  const row = companyId ? await findEnrolmentByTokenHash(db, tokenHash) : undefined;
   const company = row ? await findCompanyById(db, row.companyId) : undefined;
 
   let body: React.ReactNode;

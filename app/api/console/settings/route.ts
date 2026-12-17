@@ -16,9 +16,9 @@ import { webContext } from '@/server/web-context';
 import { webDeps } from '@/server/web-deps';
 import { findCredential, upsertCredential } from '@/server/db/repo/credential';
 import { readWatchdogIntervalSec } from '@/server/db/repo/platform-setting';
+import { companyIdBySmsNumber } from '@/server/db/repo/company-scope';
 import {
   findCompanyById,
-  findCompanyBySmsNumber,
   findList,
   setCompanySmsNumber,
 } from '@/server/db/repo/person';
@@ -83,8 +83,8 @@ export async function PUT(request: Request): Promise<Response> {
   // One transaction, so a number taken by another Company between the check
   // and the write cannot both win: the unique sms_number index refuses the second.
   const outcome = await db.transaction(async (tx) => {
-    const holder = await findCompanyBySmsNumber(tx, body.twilioFromNumber);
-    if (holder && holder.id !== access.companyId) return 'taken' as const;
+    const holder = await companyIdBySmsNumber(tx, body.twilioFromNumber);
+    if (holder && holder !== access.companyId) return 'taken' as const;
 
     await upsertCredential(
       tx,

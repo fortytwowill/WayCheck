@@ -2,9 +2,9 @@ import { z } from 'zod';
 
 import { TWILIO_WEBHOOK_MAX_BYTES } from '../config';
 import { openCredential } from '../crypto/credentials';
-import type { Database } from '../db/client';
+import { setCompanyContext, type Database } from '../db/client';
+import { companyIdByMessageId } from '../db/repo/company-scope';
 import { findCredential } from '../db/repo/credential';
-import { findById } from '../db/repo/message-log';
 import { BodyTooLargeError, readBoundedText } from '../http-body';
 import type { Logger } from '../log';
 import type { WebContext } from '../web-context';
@@ -177,6 +177,7 @@ export async function verifyTwilioWebhook(
   if (!companyId) {
     return refuse(log, what, 403, 'no Company matches this request');
   }
+  setCompanyContext(companyId);
 
   const authToken = await savedAuthToken(context, companyId, what);
   if (authToken === undefined) {
@@ -205,7 +206,7 @@ export function companyOfMessageId(db: Database): CompanyOfRequest {
   return async (_params, query) => {
     const messageId = z.uuid().safeParse(query.get('messageId'));
     if (!messageId.success) return undefined;
-    return (await findById(db, messageId.data))?.companyId;
+    return companyIdByMessageId(db, messageId.data);
   };
 }
 

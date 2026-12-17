@@ -46,7 +46,7 @@ afterAll(() => {
 const Created = z.object({ id: z.string() });
 const Rejected = z.object({ error: z.string() });
 
-const db = getDb(testDbUrl()).db;
+const db = getDb(testDbUrl(), { role: 'owner' }).db;
 
 function reportRequest(
   body: unknown,

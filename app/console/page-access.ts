@@ -6,6 +6,7 @@ import {
   resolveBoardAccess,
   sessionTokenFromCookieHeader,
 } from '@/server/console/access';
+import { setCompanyContext } from '@/server/db/client';
 import { webContext } from '@/server/web-context';
 
 /**
@@ -24,6 +25,9 @@ export async function consolePageAccess() {
   const access = await resolveBoardAccess(db, token, clock.now());
   if (!access.allowed && needsSignIn(access)) {
     redirect('/sign-in');
+  }
+  if (access.allowed) {
+    setCompanyContext(access.companyId);
   }
   return { db, access };
 }

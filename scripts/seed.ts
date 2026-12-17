@@ -60,7 +60,7 @@ async function main(): Promise<void> {
     throw new Error('DATABASE_URL is required. Copy .env.example to .env.');
   }
 
-  const { db, close } = getDb(url);
+  const { db, close } = getDb(url, { role: 'owner' });
 
   try {
     const [seededCompany] = await db

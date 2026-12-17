@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { verifyTwilioWebhook } from '@/server/gateway/twilio-webhook';
-import { findCompanyBySmsNumber } from '@/server/db/repo/person';
+import { companyIdBySmsNumber } from '@/server/db/repo/company-scope';
 import { handleInbound } from '@/server/inbound/handle-inbound';
 import { webContext } from '@/server/web-context';
 import { webDeps } from '@/server/web-deps';
@@ -43,7 +43,7 @@ export async function POST(request: Request): Promise<Response> {
     'inbound webhook',
     async (params) => {
       if (!params.To) return undefined;
-      return (await findCompanyBySmsNumber(context.db, params.To))?.id;
+      return companyIdBySmsNumber(context.db, params.To);
     },
   );
   if (verified instanceof Response) return verified;

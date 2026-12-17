@@ -1,5 +1,7 @@
+import { setCompanyContext } from '../db/client';
+import { companyIdBySmsNumber } from '../db/repo/company-scope';
 import { insertInbound } from '../db/repo/message-log';
-import { findCompanyBySmsNumber, findPersonByPhone } from '../db/repo/person';
+import { findCompanyById, findPersonByPhone } from '../db/repo/person';
 import type { Deps } from '../deps';
 import type { PendingJob } from '../jobs/queues';
 import { enqueueAll } from '../outbox';
@@ -41,11 +43,17 @@ const IGNORED = (reason: InboundIgnoredReason): InboundResult => ({ handled: fal
 export async function handleInbound(deps: Deps, msg: InboundText): Promise<InboundResult> {
   const now = deps.clock.now();
 
-  const company = await findCompanyBySmsNumber(deps.db, msg.to);
-  if (!company) {
+  const companyId = await companyIdBySmsNumber(deps.db, msg.to);
+  if (!companyId) {
     // Invariant 8: no reply to a number Waycheck does not serve. Invariant 1:
     // it is still visible, because a misrouted number is an operator problem.
     deps.log.info('inbound text to a number no Company owns', { to: msg.to });
+    return IGNORED('unknown_sender');
+  }
+  setCompanyContext(companyId);
+  const company = await findCompanyById(deps.db, companyId);
+  if (!company) {
+    deps.log.error('inbound text: Company lookup disappeared', { companyId });
     return IGNORED('unknown_sender');
   }
 

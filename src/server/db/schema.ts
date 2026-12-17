@@ -6,6 +6,8 @@ import {
   integer,
   jsonb,
   pgEnum,
+  pgPolicy,
+  pgRole,
   pgTable,
   smallint,
   text,
@@ -166,8 +168,9 @@ export const person = pgTable(
       'person_emergency_contact_complete',
       sql`(${t.emergencyContactName} is null) = (${t.emergencyContactPhone} is null) and (${t.emergencyContactName} is null) = (${t.emergencyContactRelationship} is null)`,
     ),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 export const journey = pgTable(
   'journey',
@@ -265,8 +268,9 @@ export const journey = pgTable(
       .on(t.travellerId)
       .where(sql`${t.state} in ('declaring', 'ready', 'underway')`),
     index('journey_company_state_idx').on(t.companyId, t.state),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 /**
  * Sleep and condition answers are sensitive, so they live apart from the
@@ -299,8 +303,9 @@ export const declaredCondition = pgTable(
       'declared_condition_mental_range',
       sql`${t.mentalCondition} is null or ${t.mentalCondition} between 1 and 3`,
     ),
+    journeyTenantPolicy(),
   ],
-);
+).enableRLS();
 
 export type DeclaredCondition = typeof declaredCondition.$inferSelect;
 
@@ -310,15 +315,19 @@ export type DeclaredCondition = typeof declaredCondition.$inferSelect;
  * the Risk Score: a Monitor or Approver compares it with the Traveller's own
  * answers in the risk evaluation dialog.
  */
-export const sourceCheck = pgTable('source_check', {
-  journeyId: uuid('journey_id')
-    .primaryKey()
-    .references(() => journey.id, { onDelete: 'restrict' }),
-  checkedAt: timestamp('checked_at', { withTimezone: true }).notNull(),
-  /** Validated on read with SourceCheckResultSchema (src/server/domain/source-check.ts). */
-  result: jsonb('result').notNull(),
-  createdAt,
-});
+export const sourceCheck = pgTable(
+  'source_check',
+  {
+    journeyId: uuid('journey_id')
+      .primaryKey()
+      .references(() => journey.id, { onDelete: 'restrict' }),
+    checkedAt: timestamp('checked_at', { withTimezone: true }).notNull(),
+    /** Validated on read with SourceCheckResultSchema (src/server/domain/source-check.ts). */
+    result: jsonb('result').notNull(),
+    createdAt,
+  },
+  () => [journeyTenantPolicy()],
+).enableRLS();
 
 export const checkIn = pgTable(
   'check_in',
@@ -352,8 +361,8 @@ export const checkIn = pgTable(
     createdAt,
     updatedAt,
   },
-  (t) => [unique('check_in_journey_seq_uniq').on(t.journeyId, t.seq)],
-);
+  (t) => [unique('check_in_journey_seq_uniq').on(t.journeyId, t.seq), journeyTenantPolicy()],
+).enableRLS();
 
 /**
  * Each Arrival Extension set from the Console (SPEC.md Journey lifecycle 8).
@@ -382,8 +391,9 @@ export const arrivalExtension = pgTable(
     unique('arrival_extension_journey_seq_uniq').on(t.journeyId, t.seq),
     check('arrival_extension_later', sql`${t.newArrival} > ${t.previousArrival}`),
     check('arrival_extension_reason_length', sql`char_length(${t.reason}) between 1 and 500`),
+    journeyTenantPolicy(),
   ],
-);
+).enableRLS();
 
 export const approvalState = pgEnum('approval_state', [
   'pending',
@@ -451,8 +461,9 @@ export const approval = pgTable(
     uniqueIndex('approval_departure_uniq')
       .on(t.journeyId)
       .where(sql`${t.arrivalExtensionId} is null`),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 /**
  * A Company's two ordered contact lists, one per `ladder`. On the `monitor`
@@ -481,8 +492,9 @@ export const fallback = pgTable(
     unique('fallback_company_ladder_position_uniq').on(t.companyId, t.ladder, t.position),
     unique('fallback_company_ladder_person_uniq').on(t.companyId, t.ladder, t.personId),
     check('fallback_position_positive', sql`${t.position} > 0`),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 export const enrolmentState = pgEnum('enrolment_state', [
   'invited',
@@ -546,8 +558,9 @@ export const messageLog = pgTable(
       'message_log_outbound_has_recipient',
       sql`${t.direction} = 'inbound' or ${t.personId} is not null or ${t.toPhone} is not null`,
     ),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 /**
  * An Admin's invitation to one would-be Traveller, Monitor or Approver, and what they sent back. The
@@ -613,8 +626,9 @@ export const enrolment = pgTable(
     uniqueIndex('enrolment_open_email_uniq')
       .on(t.companyId, t.invitedEmail)
       .where(sql`${t.state} in ('invited', 'submitted') and ${t.invitedEmail} is not null`),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 /**
  * What one process computed as a time-zone offset, so every other process can
@@ -627,18 +641,22 @@ export const enrolment = pgTable(
  * that makes the disagreement fail closed at startup instead of becoming a
  * missed alert. See docs/TESTING.md.
  */
-export const tzBaseline = pgTable('tz_baseline', {
-  /** IANA zone, as held on `company.time_zone`. */
-  zone: text('zone').primaryKey(),
-  /** Minutes from UTC at the probe instant. Negative west of Greenwich. */
-  probeOffsetMin: integer('probe_offset_min').notNull(),
-  /** The recording runtime's tzdata release, for the error message. */
-  tzdata: text('tzdata').notNull(),
-  /** Which process recorded it, for the same reason. */
-  recordedBy: text('recorded_by').notNull(),
-  createdAt,
-  updatedAt,
-});
+export const tzBaseline = pgTable(
+  'tz_baseline',
+  {
+    /** IANA zone, as held on `company.time_zone`. */
+    zone: text('zone').primaryKey(),
+    /** Minutes from UTC at the probe instant. Negative west of Greenwich. */
+    probeOffsetMin: integer('probe_offset_min').notNull(),
+    /** The recording runtime's tzdata release, for the error message. */
+    tzdata: text('tzdata').notNull(),
+    /** Which process recorded it, for the same reason. */
+    recordedBy: text('recorded_by').notNull(),
+    createdAt,
+    updatedAt,
+  },
+  () => [appAccessPolicy()],
+).enableRLS();
 
 /**
  * One row per long-running process, rewritten every `WORKER_HEARTBEAT_SEC`.
@@ -649,12 +667,16 @@ export const tzBaseline = pgTable('tz_baseline', {
  * The process name is the primary key, so a restarted worker overwrites its own
  * beat and two replicas cannot be mistaken for one another.
  */
-export const heartbeat = pgTable('heartbeat', {
-  /** 'worker' today. A second replica writes its own row under its own name. */
-  process: text('process').primaryKey(),
-  beatAt: timestamp('beat_at', { withTimezone: true }).notNull(),
-  updatedAt,
-});
+export const heartbeat = pgTable(
+  'heartbeat',
+  {
+    /** 'worker' today. A second replica writes its own row under its own name. */
+    process: text('process').primaryKey(),
+    beatAt: timestamp('beat_at', { withTimezone: true }).notNull(),
+    updatedAt,
+  },
+  () => [appAccessPolicy()],
+).enableRLS();
 
 /**
  * A period in which the Watchdog found Waycheck unhealthy: Degraded Mode.
@@ -688,8 +710,9 @@ export const outage = pgTable(
     uniqueIndex('outage_one_open')
       .on(sql`(${t.endedAt} is null)`)
       .where(sql`${t.endedAt} is null`),
+    appAccessPolicy(),
   ],
-);
+).enableRLS();
 
 /**
  * The hourly messaging health check's latest verdict for one Company. `failingSince`
@@ -708,8 +731,8 @@ export const messagingHealth = pgTable(
     failingSince: timestamp('failing_since', { withTimezone: true }),
     updatedAt,
   },
-  (t) => [check('messaging_health_failing_since', sql`(${t.ok}) = (${t.failingSince} is null)`)],
-);
+  (t) => [check('messaging_health_failing_since', sql`(${t.ok}) = (${t.failingSince} is null)`), tenantPolicy()],
+).enableRLS();
 
 export const incidentState = pgEnum('incident_state', ['open', 'resolved']);
 
@@ -764,8 +787,9 @@ export const incident = pgTable(
       'incident_resolver_and_note',
       sql`${t.resolution} is null or ${t.resolution} = 'arrived' or (${t.resolvedByUserId} is not null and char_length(${t.note}) between 1 and 500)`,
     ),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 export type Incident = typeof incident.$inferSelect;
 export type IncidentState = (typeof incidentState.enumValues)[number];
@@ -833,7 +857,7 @@ export const authUser = pgTable('auth_user', {
   image: text('image'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-}, (t) => [uniqueIndex('auth_user_email_uniq').on(t.email)]);
+}, (t) => [uniqueIndex('auth_user_email_uniq').on(t.email), appAccessPolicy()]).enableRLS();
 
 export const authSession = pgTable('auth_session', {
   id: text('id').primaryKey(),
@@ -849,7 +873,7 @@ export const authSession = pgTable('auth_session', {
     .references(() => authUser.id, { onDelete: 'cascade' }),
   /** Set by the organization plugin's "switch active Company". */
   activeOrganizationId: text('active_organization_id'),
-}, (t) => [uniqueIndex('auth_session_token_uniq').on(t.token)]);
+}, (t) => [uniqueIndex('auth_session_token_uniq').on(t.token), appAccessPolicy()]).enableRLS();
 
 export const authAccount = pgTable('auth_account', {
   id: text('id').primaryKey(),
@@ -867,16 +891,20 @@ export const authAccount = pgTable('auth_account', {
   password: text('password'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-}, (t) => [uniqueIndex('auth_account_provider_uniq').on(t.providerId, t.accountId)]);
+}, (t) => [uniqueIndex('auth_account_provider_uniq').on(t.providerId, t.accountId), appAccessPolicy()]).enableRLS();
 
-export const authVerification = pgTable('auth_verification', {
-  id: text('id').primaryKey(),
-  identifier: text('identifier').notNull(),
-  value: text('value').notNull(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-});
+export const authVerification = pgTable(
+  'auth_verification',
+  {
+    id: text('id').primaryKey(),
+    identifier: text('identifier').notNull(),
+    value: text('value').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  () => [appAccessPolicy()],
+).enableRLS();
 
 /**
  * One per Company. The id equals the Company's UUID (`docs/adr/0004`), so the
@@ -891,7 +919,7 @@ export const authOrganization = pgTable('auth_organization', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   /** Nullable: Better Auth never writes it here. */
   updatedAt: timestamp('updated_at', { withTimezone: true }),
-}, (t) => [uniqueIndex('auth_organization_slug_uniq').on(t.slug)]);
+}, (t) => [uniqueIndex('auth_organization_slug_uniq').on(t.slug), authOrganizationPolicy()]).enableRLS();
 
 /** Console roles live in `role` as Better Auth stores them: `admin`, `monitor`, `approver`, or `member`. */
 export const authMember = pgTable('auth_member', {
@@ -907,7 +935,8 @@ export const authMember = pgTable('auth_member', {
 }, (t) => [
   uniqueIndex('auth_member_org_user_uniq').on(t.organizationId, t.userId),
   index('auth_member_user_idx').on(t.userId),
-]);
+  authOrganizationIdPolicy(),
+]).enableRLS();
 
 export const authInvitation = pgTable('auth_invitation', {
   id: text('id').primaryKey(),
@@ -924,7 +953,7 @@ export const authInvitation = pgTable('auth_invitation', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   /** Nullable: Better Auth never writes it here. */
   updatedAt: timestamp('updated_at', { withTimezone: true }),
-});
+}, () => [authOrganizationIdPolicy()]).enableRLS();
 
 export type AuthUser = typeof authUser.$inferSelect;
 export type AuthSession = typeof authSession.$inferSelect;
@@ -950,7 +979,7 @@ export const bugReport = pgTable('bug_report', {
   /** Raw client IP, for the rate limit and for tracing a flood. */
   ipAddress: text('ip_address').notNull(),
   createdAt,
-});
+}, () => [appAccessPolicy()]).enableRLS();
 
 export type BugReport = typeof bugReport.$inferSelect;
 
@@ -975,8 +1004,9 @@ export const platformSetting = pgTable(
   (t) => [
     check('platform_setting_single_row', sql`${t.id} = 1`),
     check('platform_setting_watchdog_interval_range', sql`${t.watchdogIntervalSec} between 15 and 300`),
+    appAccessPolicy(),
   ],
-);
+).enableRLS();
 
 /** Every table, for the truncate helper tests use between cases. */
 export const allTables = [
@@ -1033,6 +1063,6 @@ export const companyCredential = pgTable('company_credential', {
   resendFrom: text('resend_from'),
   updatedBy: text('updated_by'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-});
+}, () => [tenantPolicy()]).enableRLS();
 
 export type CompanyCredential = typeof companyCredential.$inferSelect;

@@ -4,6 +4,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import type { Executor } from '../client';
 import { authMember, authUser, type FallbackLadder } from '../schema';
+import { allAdminEmails } from './company-scope';
 
 /** Queries against `auth_user` and `auth_member` for Console memberships. No business rules. */
 
@@ -81,6 +82,9 @@ export async function listAdminEmails(
   exec: Executor,
   companyId: string | null,
 ): Promise<readonly string[]> {
+  if (companyId === null) {
+    return [...new Set(await allAdminEmails(exec))].sort();
+  }
   const rows = await exec
     .select({ email: sql<string>`lower(${authUser.email})` })
     .from(authMember)

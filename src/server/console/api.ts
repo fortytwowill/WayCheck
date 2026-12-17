@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { getConfig } from '../config';
-import type { Executor } from '../db/client';
+import { setCompanyContext, type Executor } from '../db/client';
 import { noStoreJson } from '../web-response';
 import {
   isAdmin,
@@ -53,7 +53,10 @@ export async function consoleGate(
       ? { allowed: false, reason: 'forbidden' }
       : access;
 
-  if (refused.allowed) return refused;
+  if (refused.allowed) {
+    setCompanyContext(refused.companyId);
+    return refused;
+  }
   return noStoreJson({ error: refusal, reason: refused.reason }, needsSignIn(refused) ? 401 : 403);
 }
 

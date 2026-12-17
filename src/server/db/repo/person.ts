@@ -23,18 +23,6 @@ export interface ListEntry {
   readonly email: string | null;
 }
 
-/**
- * The Company whose number a Traveller texted. Absent means the text arrived at
- * a number Waycheck does not serve, which invariant 8 answers with silence.
- */
-export async function findCompanyBySmsNumber(
-  exec: Executor,
-  smsNumber: string,
-): Promise<Company | undefined> {
-  const [row] = await exec.select().from(company).where(eq(company.smsNumber, smsNumber));
-  return row;
-}
-
 /** A Company by id, or `undefined` when none matches. */
 export async function findCompanyById(
   exec: Executor,
@@ -42,11 +30,6 @@ export async function findCompanyById(
 ): Promise<Company | undefined> {
   const [row] = await exec.select().from(company).where(eq(company.id, companyId));
   return row;
-}
-
-/** Every Company, oldest first, for the scheduled health check. */
-export async function listCompanies(exec: Executor): Promise<readonly Company[]> {
-  return exec.select().from(company).orderBy(asc(company.createdAt));
 }
 
 /** Sets the number a Company's texts and calls are sent from, and routed by. */
