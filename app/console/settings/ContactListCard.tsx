@@ -6,7 +6,7 @@ import { IconArrowDown, IconArrowUp } from '@tabler/icons-react';
 import Link from 'next/link';
 import { useCallback, useState } from 'react';
 
-import { PhoneLink } from '@/components/phone-link';
+import { PhoneDisclosure } from '@/components/phone-disclosure';
 import { sendJson } from '@/components/send-json';
 
 import type { Ladder, ListEntryJson } from './types';
@@ -162,7 +162,7 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
                       </Table.Td>
                       <Table.Td data-label="Name">{row.name}</Table.Td>
                       <Table.Td data-label="Phone">
-                        <PhoneLink phone={row.phone} />
+                        <PhoneDisclosure phone={row.phone} name={row.name} />
                       </Table.Td>
                       <Table.Td data-label="Email">{row.email ?? '—'}</Table.Td>
                       <Table.Td data-label="Order">
