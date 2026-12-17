@@ -136,5 +136,11 @@ export function createRegistry(deps: Deps, fetchImpl: FetchLike = fetch): Handle
     ),
     'messaging.check': (payload) =>
       withSpan('job messaging.check', () => runMessagingCheck(deps, payload)),
+    'alert.ack-timeout': scoped(deps, 'alert.ack-timeout', (payload) =>
+      withSpan('job alert.ack-timeout', () => runMonitorAlertAckTimeout(deps, payload)),
+    ),
+    'alert.notify-exhausted': scoped(deps, 'alert.notify-exhausted', (payload) =>
+      withSpan('job alert.notify-exhausted', () => runMonitorAlertNotifyExhausted(deps, payload)),
+    ),
   };
 }

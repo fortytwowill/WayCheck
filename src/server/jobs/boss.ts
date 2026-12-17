@@ -1,4 +1,5 @@
-import { PgBoss } from 'pg-boss';
+import { sql } from 'drizzle-orm';
+import { PgBoss, fromDrizzle } from 'pg-boss';
 import postgres from 'postgres';
 
 import {

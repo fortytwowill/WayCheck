@@ -130,6 +130,97 @@ export const messageStatus = pgEnum('message_status', [
 /** Largest value a Postgres `integer` column can hold. Bounds every external ID. */
 export const PG_INT_MAX = 2_147_483_647;
 
+/** The four Monitor alert purposes. Kept in step with the `monitor_alert` check constraint. */
+export const MONITOR_ALERT_PURPOSES = [
+  'monitor_alert_missed_checkin',
+  'monitor_alert_not_arrived',
+  'monitor_alert_incident',
+  'monitor_alert_extension_denied',
+] as const;
+export type MonitorAlertPurpose = (typeof MONITOR_ALERT_PURPOSES)[number];
+
+/** Where one Monitor alert's current attempt is in its own ladder. */
+export const monitorAlertStage = pgEnum('monitor_alert_stage', ['sms', 'sms_retry', 'voice']);
+export type MonitorAlertStageValue = (typeof monitorAlertStage.enumValues)[number];
+
+/** Application role. RLS policies apply to this role; the owner role bypasses RLS. */
+export const appRole = pgRole('waycheck_app', { inherit: false });
+
+const appCompanyId = sql`app.current_company_id()`;
+
+/** Policy for a table whose own `id` is the Company id. */
+const companyRowPolicy = () =>
+  pgPolicy('company_isolation', {
+    for: 'all',
+    to: appRole,
+    using: sql`id = app.current_company_id()`,
+    withCheck: sql`id = app.current_company_id()`,
+  });
+
+/** Policy for a table with a direct `company_id` column. */
+const tenantPolicy = () =>
+  pgPolicy('company_isolation', {
+    for: 'all',
+    to: appRole,
+    using: sql`company_id = app.current_company_id()`,
+    withCheck: sql`company_id = app.current_company_id()`,
+  });
+
+/** Policy for a table scoped through its `journey_id`. */
+const journeyTenantPolicy = () =>
+  pgPolicy('journey_company_isolation', {
+    for: 'all',
+    to: appRole,
+    using: sql`exists (select 1 from journey j where j.id = journey_id and j.company_id = ${appCompanyId})`,
+    withCheck: sql`exists (select 1 from journey j where j.id = journey_id and j.company_id = ${appCompanyId})`,
+  });
+
+/** Policy for platform-wide tables: only the app role may touch them. */
+const appAccessPolicy = () =>
+  pgPolicy('waycheck_app_access', {
+    for: 'all',
+    to: appRole,
+    using: sql`true`,
+    withCheck: sql`true`,
+  });
+
+/** Policy for an auth table keyed by the Company UUID as text. */
+const authOrganizationPolicy = () =>
+  pgPolicy('company_isolation', {
+    for: 'all',
+    to: appRole,
+    using: sql`id = app.current_company_id()::text`,
+    withCheck: sql`id = app.current_company_id()::text`,
+  });
+
+/** Policy for an auth table carrying `organization_id` as the Company UUID text. */
+const authOrganizationIdPolicy = () =>
+  pgPolicy('company_isolation', {
+    for: 'all',
+    to: appRole,
+    using: sql`organization_id = app.current_company_id()::text`,
+    withCheck: sql`organization_id = app.current_company_id()::text`,
+  });
+
+export const company = pgTable(
+  'company',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    /** IANA zone, for example 'America/Edmonton'. */
+    timeZone: text('time_zone').notNull(),
+    smsNumber: text('sms_number').notNull().unique(),
+    /**
+     * Minutes a Monitor has to acknowledge a delivered alert before it advances
+     * (Issue C2a). Read when a receipt starts the window; a save changes future
+     * windows only.
+     */
+    monitorAckTimeoutMin: integer('monitor_ack_timeout_min').notNull().default(5),
+    createdAt,
+  },
+  (t) => [check('company_monitor_ack_timeout_range', sql`${t.monitorAckTimeoutMin} between 1 and 60`), companyRowPolicy()],
+).enableRLS();
+
 export const person = pgTable(
   'person',
   {
@@ -499,6 +590,84 @@ export const enrolmentState = pgEnum('enrolment_state', [
   'cancelled',
 ]);
 
+/**
+ * One Monitor alert, from the first alert to acknowledgement or exhaustion
+ * (Issue C2a). The row is the cursor of one alert's ladder: the current step,
+ * which person and channel that step is, the acknowledgement deadline armed by
+ * a delivery receipt, and who acknowledged. No copy of message text or phone
+ * numbers lives here; the attempt rows in `message_log` carry those, linked by
+ * `(monitor_alert_id, monitor_alert_step)`.
+ */
+export const monitorAlert = pgTable(
+  'monitor_alert',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => company.id, { onDelete: 'restrict' }),
+    journeyId: uuid('journey_id')
+      .notNull()
+      .references(() => journey.id, { onDelete: 'restrict' }),
+    /** One of MONITOR_ALERT_PURPOSES. */
+    purpose: text('purpose').notNull(),
+    /** The producer's first-message key. Unique per Company, so an origin alerts once. */
+    originKey: text('origin_key').notNull(),
+    /** The Check-in, Journey, Incident or Approval the alert is about. */
+    subjectId: uuid('subject_id').notNull(),
+    /** Journey `extension_count` for a missed Arrival; null for the other purposes. */
+    arrivalRound: integer('arrival_round'),
+    /** 1-based cursor of the attempt now owed. */
+    currentStep: integer('current_step').notNull().default(1),
+    /** Where the current attempt is: first SMS, retry SMS, or voice call. */
+    stage: monitorAlertStage('stage').notNull().default('sms'),
+    /** Deadline for a human ACK on the current attempt; null until a receipt confirms delivery. */
+    ackDueAt: timestamp('ack_due_at', { withTimezone: true }),
+    /** True once any attempt was confirmed delivered. Distinguishes the two exhaustion reasons. */
+    everDelivered: boolean('ever_delivered').notNull().default(false),
+    acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
+    /** Set instead of the user id when the Monitor acknowledged by SMS. */
+    acknowledgedByPersonId: uuid('acknowledged_by_person_id').references(() => person.id, {
+      onDelete: 'restrict',
+    }),
+    /** Set instead of the person id when the Console acknowledged. */
+    acknowledgedByUserId: text('acknowledged_by_user_id').references(() => authUser.id, {
+      onDelete: 'restrict',
+    }),
+    exhaustedAt: timestamp('exhausted_at', { withTimezone: true }),
+    /** `undelivered` when no attempt was confirmed delivered; else `unacknowledged`. */
+    exhaustionReason: text('exhaustion_reason'),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [
+    unique('monitor_alert_company_origin_uniq').on(t.companyId, t.originKey),
+    index('monitor_alert_company_journey_idx').on(t.companyId, t.journeyId),
+    check('monitor_alert_id_range', sql`${t.id} between 1 and 2147483647`),
+    check(
+      'monitor_alert_purpose_values',
+      sql`${t.purpose} in ('monitor_alert_missed_checkin', 'monitor_alert_not_arrived', 'monitor_alert_incident', 'monitor_alert_extension_denied')`,
+    ),
+    check(
+      'monitor_alert_arrival_round',
+      sql`(${t.arrivalRound} is null or ${t.purpose} = 'monitor_alert_not_arrived') and (${t.arrivalRound} is null or ${t.arrivalRound} >= 0)`,
+    ),
+    check('monitor_alert_step_positive', sql`${t.currentStep} > 0`),
+    check(
+      'monitor_alert_ack_actor',
+      sql`(${t.acknowledgedAt} is null) = (${t.acknowledgedByPersonId} is null and ${t.acknowledgedByUserId} is null) and (${t.acknowledgedByPersonId} is null or ${t.acknowledgedByUserId} is null)`,
+    ),
+    check(
+      'monitor_alert_exhaustion_recorded',
+      sql`(${t.exhaustedAt} is null) = (${t.exhaustionReason} is null)`,
+    ),
+    check(
+      'monitor_alert_exhaustion_reason_values',
+      sql`${t.exhaustionReason} is null or ${t.exhaustionReason} in ('undelivered', 'unacknowledged')`,
+    ),
+    tenantPolicy(),
+  ],
+).enableRLS();
+
 export const messageLog = pgTable(
   'message_log',
   {
@@ -559,6 +728,17 @@ export const messageLog = pgTable(
       'message_log_outbound_has_recipient',
       sql`${t.direction} = 'inbound' or ${t.personId} is not null or ${t.toPhone} is not null`,
     ),
+    check(
+      'message_log_monitor_alert_pair',
+      sql`(${t.monitorAlertId} is null) = (${t.monitorAlertStep} is null)`,
+    ),
+    check(
+      'message_log_monitor_alert_step_positive',
+      sql`${t.monitorAlertStep} is null or ${t.monitorAlertStep} > 0`,
+    ),
+    uniqueIndex('message_log_monitor_alert_step_uniq')
+      .on(t.monitorAlertId, t.monitorAlertStep)
+      .where(sql`${t.monitorAlertId} is not null`),
     tenantPolicy(),
   ],
 ).enableRLS();
