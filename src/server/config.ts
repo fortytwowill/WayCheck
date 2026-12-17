@@ -164,6 +164,17 @@ export const RISK_LONG_JOURNEY_HOURS = 4;
 export const DECLARED_ANSWER_RETENTION_DAYS = 365;
 
 /**
+ * How long a Monitor has to acknowledge an alert before it advances, in
+ * minutes. A Company setting in the database (`company.monitor_ack_timeout_min`)
+ * with no environment override: the wait begins when a delivery receipt
+ * confirms the attempt arrived, and changing the setting affects future
+ * windows, not deadlines already armed.
+ */
+export const MONITOR_ACK_WAIT_MINUTES_DEFAULT = 5;
+export const MONITOR_ACK_WAIT_MINUTES_MIN = 1;
+export const MONITOR_ACK_WAIT_MINUTES_MAX = 60;
+
+/**
  * The Watchdog's check interval is a platform setting kept in the database
  * (`platform_setting`), editable by the platform operator. SPEC.md Reliability 3:
  * the Watchdog checks every minute by default.

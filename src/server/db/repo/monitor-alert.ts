@@ -1,0 +1,304 @@
+import { and, asc, eq, isNull, sql, type SQL } from 'drizzle-orm';
+
+import type { Executor } from '../client';
+import {
+  messageLog,
+  monitorAlert,
+  type MessageLog,
+  type MonitorAlert,
+  type MonitorAlertPurpose,
+  type MonitorAlertStage,
+} from '../schema';
+
+/**
+ * Queries against `monitor_alert` and its linked `message_log` attempts
+ * (Issue C2a). No lifecycle decision lives here: `src/server/monitor-alerts.ts`
+ * decides what advances, exhausts or acknowledges; this file only reads and
+ * writes rows. Every function takes the instant to record (safety invariant 6).
+ */
+
+export interface MonitorAlertInput {
+  readonly companyId: string;
+  readonly journeyId: string;
+  readonly purpose: MonitorAlertPurpose;
+  readonly originKey: string;
+  readonly subjectId: string;
+  readonly arrivalRound: number | null;
+}
+
+/**
+ * The one source-active predicate shared by every query that asks whether an
+ * alert still needs anybody: the escalation paths and the Live Board. It always
+ * requires an `underway` Journey of the alert's Company, then the
+ * purpose-specific source check. The alert's subject row is looked up against
+ * the alert's own Journey, so a subject that moved cannot keep an alert alive.
+ */
+export function monitorAlertSourceActiveSql(alertRef: SQL, journeyRef: SQL): SQL {
+  return sql`(${journeyRef}.state = 'underway'
+    and ${journeyRef}.company_id = ${alertRef}.company_id
+    and (
+      ${alertRef}.purpose = 'monitor_alert_extension_denied'
+      or (${alertRef}.purpose = 'monitor_alert_not_arrived'
+        and ${journeyRef}.extension_count = ${alertRef}.arrival_round)
+      or (${alertRef}.purpose = 'monitor_alert_missed_checkin' and exists (
+        select 1 from check_in c
+        where c.id = ${alertRef}.subject_id
+          and c.journey_id = ${alertRef}.journey_id
+          and c.state in ('flagged', 'acknowledged')))
+      or (${alertRef}.purpose = 'monitor_alert_incident' and exists (
+        select 1 from incident i
+        where i.id = ${alertRef}.subject_id
+          and i.journey_id = ${alertRef}.journey_id
+          and i.state = 'open'))
+    ))`;
+}
+
+/** Joins the alert to its Journey and answers the shared predicate. */
+export async function isAlertSourceActive(
+  exec: Executor,
+  alert: Pick<MonitorAlert, 'id' | 'companyId'>,
+): Promise<boolean> {
+  const rows = await exec.execute<{ active: boolean }>(sql`
+    select ${monitorAlertSourceActiveSql(sql.raw('a'), sql.raw('j'))} as active
+    from monitor_alert a
+    join journey j on j.id = a.journey_id
+    where a.id = ${alert.id} and a.company_id = ${alert.companyId}
+  `);
+  return rows[0]?.active === true;
+}
+
+/** Inserts one alert header, or `undefined` when its `(company, originKey)` already exists. */
+export async function insertAlert(
+  exec: Executor,
+  input: MonitorAlertInput,
+  now: Date,
+): Promise<MonitorAlert | undefined> {
+  const [row] = await exec
+    .insert(monitorAlert)
+    .values({
+      companyId: input.companyId,
+      journeyId: input.journeyId,
+      purpose: input.purpose,
+      originKey: input.originKey,
+      subjectId: input.subjectId,
+      arrivalRound: input.arrivalRound,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .onConflictDoNothing()
+    .returning();
+  return row;
+}
+
+export async function findAlertByOriginKey(
+  exec: Executor,
+  companyId: string,
+  originKey: string,
+): Promise<MonitorAlert | undefined> {
+  const [row] = await exec
+    .select()
+    .from(monitorAlert)
+    .where(and(eq(monitorAlert.companyId, companyId), eq(monitorAlert.originKey, originKey)));
+  return row;
+}
+
+export async function findAlertById(
+  exec: Executor,
+  alertId: number,
+): Promise<MonitorAlert | undefined> {
+  const [row] = await exec.select().from(monitorAlert).where(eq(monitorAlert.id, alertId));
+  return row;
+}
+
+/** Locks one alert row until the transaction ends. */
+export async function lockAlert(exec: Executor, alertId: number): Promise<MonitorAlert | undefined> {
+  const [row] = await exec
+    .select()
+    .from(monitorAlert)
+    .where(eq(monitorAlert.id, alertId))
+    .for('update');
+  return row;
+}
+
+/** Locks one alert row only when it belongs to this Company. */
+export async function lockCompanyAlert(
+  exec: Executor,
+  alertId: number,
+  companyId: string,
+): Promise<MonitorAlert | undefined> {
+  const [row] = await exec
+    .select()
+    .from(monitorAlert)
+    .where(and(eq(monitorAlert.id, alertId), eq(monitorAlert.companyId, companyId)))
+    .for('update');
+  return row;
+}
+
+/** The message row at `originKey`, linked or written before this table existed. */
+export async function findFirstMessageByDedupeKey(
+  exec: Executor,
+  dedupeKey: string,
+): Promise<MessageLog | undefined> {
+  const [row] = await exec
+    .select()
+    .from(messageLog)
+    .where(eq(messageLog.dedupeKey, dedupeKey))
+    .limit(1);
+  return row;
+}
+
+/**
+ * Arms the ACK deadline on a delivery-confirmed attempt. Conditional on the row
+ * still being on `expectedStep`, unacknowledged, not exhausted and not already
+ * armed, so one delivered receipt arms one window.
+ */
+export async function armAckDeadline(
+  exec: Executor,
+  alertId: number,
+  expectedStep: number,
+  ackDueAt: Date,
+  now: Date,
+): Promise<boolean> {
+  const rows = await exec
+    .update(monitorAlert)
+    .set({ everDelivered: true, ackDueAt, updatedAt: now })
+    .where(
+      and(
+        eq(monitorAlert.id, alertId),
+        eq(monitorAlert.currentStep, expectedStep),
+        isNull(monitorAlert.acknowledgedAt),
+        isNull(monitorAlert.exhaustedAt),
+        isNull(monitorAlert.ackDueAt),
+      ),
+    )
+    .returning({ id: monitorAlert.id });
+  return rows.length > 0;
+}
+
+/**
+ * Moves the cursor to the next attempt. Conditional on the row still being on
+ * the step that triggered it, unacknowledged and not exhausted.
+ */
+export async function advanceAlertStep(
+  exec: Executor,
+  alertId: number,
+  expectedStep: number,
+  next: { readonly step: number; readonly stage: MonitorAlertStage },
+  now: Date,
+): Promise<boolean> {
+  const rows = await exec
+    .update(monitorAlert)
+    .set({ currentStep: next.step, stage: next.stage, ackDueAt: null, updatedAt: now })
+    .where(
+      and(
+        eq(monitorAlert.id, alertId),
+        eq(monitorAlert.currentStep, expectedStep),
+        isNull(monitorAlert.acknowledgedAt),
+        isNull(monitorAlert.exhaustedAt),
+      ),
+    )
+    .returning({ id: monitorAlert.id });
+  return rows.length > 0;
+}
+
+/** Records exhaustion once. Conditional on unacknowledged and not already exhausted. */
+export async function markAlertExhausted(
+  exec: Executor,
+  alertId: number,
+  reason: 'undelivered' | 'unacknowledged',
+  now: Date,
+): Promise<boolean> {
+  const rows = await exec
+    .update(monitorAlert)
+    .set({ exhaustedAt: now, exhaustionReason: reason, updatedAt: now })
+    .where(
+      and(
+        eq(monitorAlert.id, alertId),
+        isNull(monitorAlert.acknowledgedAt),
+        isNull(monitorAlert.exhaustedAt),
+      ),
+    )
+    .returning({ id: monitorAlert.id });
+  return rows.length > 0;
+}
+
+/**
+ * Records the human acknowledgement once and clears the deadline. Conditional
+ * on not already acknowledged; a repeat press is answered from the locked row
+ * rather than rewriting it.
+ */
+export async function markAlertAcknowledged(
+  exec: Executor,
+  alertId: number,
+  actor: { readonly personId: string } | { readonly userId: string },
+  now: Date,
+): Promise<boolean> {
+  const rows = await exec
+    .update(monitorAlert)
+    .set({
+      acknowledgedAt: now,
+      acknowledgedByPersonId: 'personId' in actor ? actor.personId : null,
+      acknowledgedByUserId: 'userId' in actor ? actor.userId : null,
+      ackDueAt: null,
+      updatedAt: now,
+    })
+    .where(and(eq(monitorAlert.id, alertId), isNull(monitorAlert.acknowledgedAt)))
+    .returning({ id: monitorAlert.id });
+  return rows.length > 0;
+}
+
+/** The message row for one step of one alert, linked or not yet? Always linked when written by the lifecycle. */
+export async function findAttemptForStep(
+  exec: Executor,
+  alertId: number,
+  step: number,
+): Promise<MessageLog | undefined> {
+  const [row] = await exec
+    .select()
+    .from(messageLog)
+    .where(and(eq(messageLog.monitorAlertId, alertId), eq(messageLog.monitorAlertStep, step)));
+  return row;
+}
+
+/** Everyone an attempt of this alert has already been addressed to, in step order. */
+export async function listAttemptRecipientIds(
+  exec: Executor,
+  alertId: number,
+): Promise<readonly string[]> {
+  const rows = await exec
+    .select({ personId: messageLog.personId })
+    .from(messageLog)
+    .where(eq(messageLog.monitorAlertId, alertId))
+    .orderBy(asc(messageLog.monitorAlertStep));
+  return rows.flatMap((row) => (row.personId === null ? [] : [row.personId]));
+}
+
+/**
+ * One alert's open (source-active, unacknowledged) alerts for a Journey, for the
+ * Console bulk acknowledgement and its own route. Ordered by id.
+ */
+export async function listOpenAlertsForJourney(
+  exec: Executor,
+  companyId: string,
+  journeyId: string,
+  purpose?: MonitorAlertPurpose,
+): Promise<readonly MonitorAlert[]> {
+  const purposeClause = purpose === undefined ? sql`` : sql`and a.purpose = ${purpose}`;
+  const rows = await exec.execute<{ id: number }>(sql`
+    select a.id
+    from monitor_alert a
+    join journey j on j.id = a.journey_id
+    where a.company_id = ${companyId}
+      and a.journey_id = ${journeyId}
+      and a.acknowledged_at is null
+      ${purposeClause}
+      and ${monitorAlertSourceActiveSql(sql.raw('a'), sql.raw('j'))}
+    order by a.id asc
+  `);
+  const alerts: MonitorAlert[] = [];
+  for (const row of rows) {
+    const alert = await findAlertById(exec, row.id);
+    if (alert) alerts.push(alert);
+  }
+  return alerts;
+}

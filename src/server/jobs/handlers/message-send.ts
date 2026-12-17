@@ -11,6 +11,7 @@ import {
 import type { MessageLog } from '../../db/schema';
 import type { Deps } from '../../deps';
 import type { Logger } from '../../log';
+import { guardLinkedSend } from '../../monitor-alerts';
 import { QUEUE_PAYLOADS } from '../queues';
 import { addMinutes } from '../../clock';
 
@@ -20,6 +21,12 @@ import { addMinutes } from '../../clock';
  * Safety invariant 3: the row is claimed with a conditional update, so running
  * this twice sends one text. Invariant 1: a send that can never succeed leaves a
  * `failed` row and an error log rather than disappearing.
+ *
+ * A Monitor alert attempt (Issue C2a) is first checked against its alert after
+ * the claim, before any provider call: a stale, acknowledged, exhausted or
+ * source-resolved alert cancels the row and nothing is sent. Claiming,
+ * recording the send and queuing the confirmation all stay outside the
+ * provider-error catch, so an accepted send is never reported as a refusal.
  */
 export async function runMessageSend(deps: Deps, payload: unknown): Promise<void> {
   const { messageId } = QUEUE_PAYLOADS['message.send'].parse(payload);
@@ -32,6 +39,21 @@ export async function runMessageSend(deps: Deps, payload: unknown): Promise<void
     return;
   }
 
+  if (claimed.monitorAlertId !== null) {
+    const guard = await deps.db.transaction((tx) =>
+      guardLinkedSend({
+        tx,
+        claim: { id: claimed.id, attempts: claimed.attempts },
+        now: deps.clock.now(),
+        log,
+      }),
+    );
+    if (guard !== 'send') {
+      log.debug('message.send: linked alert attempt suppressed', { guard });
+      return;
+    }
+  }
+
   const target = await findSendTarget(deps.db, messageId);
   if (!target) {
     // Invariant 1: never swallow. A queued message with no recipient is a bug,
@@ -39,8 +61,9 @@ export async function runMessageSend(deps: Deps, payload: unknown): Promise<void
     throw new Error(`message_log ${messageId} has no recipient to send to`);
   }
 
+  let providerSid: string;
   try {
-    const { providerSid } =
+    ({ providerSid } =
       claimed.channel === 'voice'
         ? await deps.gateway.placeCall({
             from: target.fromPhone,
@@ -55,46 +78,78 @@ export async function runMessageSend(deps: Deps, payload: unknown): Promise<void
             companyId: claimed.companyId,
             to: target.toPhone,
             body: target.body,
-          });
-    const sentAt = deps.clock.now();
-    if (!(await markSent(deps.db, messageId, providerSid, sentAt))) {
-      // The text went out twice: the sweep handed this slow call's row to
-      // another worker, which has already recorded its own send.
-      log.warn('message sent, but another worker had already recorded this row', {
-        purpose: claimed.purpose,
-        attempts: claimed.attempts,
-        providerSid,
-      });
-      return;
-    }
-    log.info('message sent', {
+          }));
+  } catch (error: unknown) {
+    await recordFailedAttempt(deps, log, claimed, target.toPhone, error);
+    return;
+  }
+
+  const sentAt = deps.clock.now();
+  const recorded = await recordSent(deps, log, claimed, providerSid, sentAt);
+  if (!recorded) {
+    // The text went out twice: the sweep handed this slow call's row to
+    // another worker, which has already recorded its own send.
+    log.warn('message sent, but another worker had already recorded this row', {
       purpose: claimed.purpose,
-      to: target.toPhone,
       attempts: claimed.attempts,
       providerSid,
     });
-
-    // SPEC.md Reliability 1: an alert counts as delivered only on a `delivered`
-    // receipt. This is the timer that makes silence mean something, and it is
-    // armed only for the alerts, not for every text.
-    if (needsDeliveryConfirmation(claimed.purpose)) {
-      await deps.enqueue(
-        'message.confirm',
-        { messageId },
-        {
-          startAfter: addMinutes(sentAt, deps.config.deliveryWaitMin),
-          singletonKey: `message.confirm:${messageId}`,
-        },
-      );
-    }
-  } catch (error: unknown) {
-    await recordFailedAttempt(deps, log, claimed, target.toPhone, error);
+    return;
   }
+  log.info('message sent', {
+    purpose: claimed.purpose,
+    to: target.toPhone,
+    attempts: claimed.attempts,
+    providerSid,
+  });
+}
+
+/**
+ * Records the accepted send and arms the delivery confirmation one delivery
+ * wait later. For a linked attempt the marker and the confirm job commit in one
+ * transaction, so a crash cannot leave a sent alert with no confirmation timer.
+ */
+async function recordSent(
+  deps: Deps,
+  log: Logger,
+  claimed: MessageLog,
+  providerSid: string,
+  sentAt: Date,
+): Promise<boolean> {
+  const confirmOptions = { startAfter: addMinutes(sentAt, deps.config.deliveryWaitMin) };
+
+  if (claimed.monitorAlertId !== null) {
+    return deps.db.transaction(async (tx) => {
+      if (!(await markSent(tx, claimed.id, providerSid, sentAt))) return false;
+      if (needsDeliveryConfirmation(claimed.purpose)) {
+        await deps.enqueue('message.confirm', { messageId: claimed.id }, confirmOptions, tx);
+      }
+      return true;
+    });
+  }
+
+  const ok = await markSent(deps.db, claimed.id, providerSid, sentAt);
+  if (!ok) return false;
+
+  // SPEC.md Reliability 1: an alert counts as delivered only on a `delivered`
+  // receipt. This is the timer that makes silence mean something, and it is
+  // armed only for the alerts, not for every text.
+  if (needsDeliveryConfirmation(claimed.purpose)) {
+    await deps.enqueue(
+      'message.confirm',
+      { messageId: claimed.id },
+      { ...confirmOptions, singletonKey: `message.confirm:${claimed.id}` },
+    );
+  }
+  log.debug('message send recorded', { purpose: claimed.purpose });
+  return true;
 }
 
 /**
  * The failed half of a send: retry or give up, but only while this worker still
- * holds the claim. Rethrows on a retry so the job runner tries again.
+ * holds the claim. Rethrows on a retry so the job runner tries again. A linked
+ * attempt that gives up records `failed` and its immediate confirm job in one
+ * transaction, and that confirm advances the alert.
  */
 async function recordFailedAttempt(
   deps: Deps,
@@ -106,22 +161,24 @@ async function recordFailedAttempt(
   const reason = error instanceof Error ? error.message : String(error);
   const giveUp = claimed.attempts >= MAX_SEND_ATTEMPTS;
   const now = deps.clock.now();
-  const held = giveUp
-    ? await markFailed(deps.db, claimed, reason, now)
-    : await releaseForRetry(deps.db, claimed, reason, now);
-
-  if (!held) {
-    // The sweep gave this slow call's row to another worker, whose result
-    // stands. Nothing here to retry or record.
-    log.warn('message send failed after another worker took over the row; leaving it to them', {
-      purpose: claimed.purpose,
-      attempts: claimed.attempts,
-      error: reason,
-    });
-    return;
-  }
 
   if (giveUp) {
+    const held =
+      claimed.monitorAlertId !== null
+        ? await giveUpLinkedAttempt(deps, claimed, reason, now)
+        : await markFailed(deps.db, claimed, reason, now);
+
+    if (!held) {
+      // The sweep gave this slow call's row to another worker, whose result
+      // stands. Nothing here to retry or record.
+      log.warn('message send failed after another worker took over the row; leaving it to them', {
+        purpose: claimed.purpose,
+        attempts: claimed.attempts,
+        error: reason,
+      });
+      return;
+    }
+
     log.error('message failed permanently; nobody will receive it', {
       purpose: claimed.purpose,
       to,
@@ -133,10 +190,34 @@ async function recordFailedAttempt(
     return;
   }
 
+  const held = await releaseForRetry(deps.db, claimed, reason, now);
+  if (!held) {
+    log.warn('message send failed after another worker took over the row; leaving it to them', {
+      purpose: claimed.purpose,
+      attempts: claimed.attempts,
+      error: reason,
+    });
+    return;
+  }
+
   log.warn('message send failed; will retry', {
     purpose: claimed.purpose,
     attempts: claimed.attempts,
     error: reason,
   });
   throw error;
+}
+
+/** Terminal provider refusal on a linked attempt: `failed` and its confirm job commit together. */
+async function giveUpLinkedAttempt(
+  deps: Deps,
+  claim: MessageLog,
+  reason: string,
+  now: Date,
+): Promise<boolean> {
+  return deps.db.transaction(async (tx) => {
+    if (!(await markFailed(tx, claim, reason, now))) return false;
+    await deps.enqueue('message.confirm', { messageId: claim.id }, undefined, tx);
+    return true;
+  });
 }

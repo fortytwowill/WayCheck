@@ -276,7 +276,10 @@ describe('checkin.window', () => {
       journeyId: started.journey.id,
       status: 'pending',
       dedupeKey: `monitor_alert_missed_checkin:${prompted.id}`,
-      body: monitorAlertMissedCheckIn({
+    });
+    // Issue C2a: a linked alert carries its own id as the ACK reference.
+    expect(alerts[0]?.body).toBe(
+      `${monitorAlertMissedCheckIn({
         travellerName: fixture.traveller.name,
         travellerPhone: fixture.traveller.phone,
         sequence: 1,
@@ -284,8 +287,8 @@ describe('checkin.window', () => {
         destination: 'Edmonton',
         dueAt: prompted.dueAt,
         zone: fixture.company.timeZone,
-      }),
-    });
+      })} Text ACK ${String(alerts[0]?.monitorAlertId)} to this Waycheck number when you take responsibility.`,
+    );
 
     const alertId = alerts[0]?.id;
     const sends = harness.enqueued.filter(

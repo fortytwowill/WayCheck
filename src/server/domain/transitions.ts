@@ -116,7 +116,7 @@ export const ENROLMENT_EDGES: ReadonlyMap<EnrolmentFrom, ReadonlySet<EnrolmentSt
 export const MESSAGE_EDGES: ReadonlyMap<MessageFrom, ReadonlySet<MessageStatus>> = new Map([
   [null, new Set<MessageStatus>(['pending', 'sending', 'received'])],
   ['pending', new Set<MessageStatus>(['sending', 'sent'])],
-  ['sending', new Set<MessageStatus>(['pending', 'sent', 'failed'])],
+  ['sending', new Set<MessageStatus>(['pending', 'sent', 'failed', 'cancelled'])],
   ['sent', new Set<MessageStatus>(['delivered', 'undelivered', 'failed'])],
 ] satisfies readonly (readonly [MessageFrom, ReadonlySet<MessageStatus>])[]);
 

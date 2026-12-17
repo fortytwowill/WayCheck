@@ -25,6 +25,7 @@ import {
 } from '../domain/messages';
 import type { ReplyClass } from '../domain/reply';
 import { arrivalRoundKey, checkInDueTimes, dueArrival, effectiveArrival } from '../domain/schedule';
+import { queueMonitorAlert } from '../monitor-alerts';
 import { queueText } from '../outbox';
 import { reply, type FlowContext } from './flow-context';
 
@@ -239,14 +240,17 @@ async function reportNotArrived(ctx: FlowContext, active: Journey): Promise<void
   }
   const monitor = await journeyMonitor(ctx, active);
 
-  await queueText(
+  await queueMonitorAlert(
     ctx.exec,
     ctx.jobs,
     {
       companyId: ctx.company.id,
-      personId: active.monitorId,
       journeyId: active.id,
+      personId: active.monitorId,
       purpose: 'monitor_alert_not_arrived',
+      originKey: arrivalRoundKey('monitor_alert_not_arrived', active.id, active.extensionCount),
+      subjectId: active.id,
+      arrivalRound: active.extensionCount,
       body: monitorAlertNotArrived({
         travellerName: ctx.traveller.name,
         travellerPhone: ctx.traveller.phone,
@@ -254,7 +258,6 @@ async function reportNotArrived(ctx: FlowContext, active: Journey): Promise<void
         expectedAt: dueArrival(active),
         zone: ctx.company.timeZone,
       }),
-      dedupeKey: arrivalRoundKey('monitor_alert_not_arrived', active.id, active.extensionCount),
     },
     ctx.now,
   );

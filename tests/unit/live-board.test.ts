@@ -143,6 +143,7 @@ describe('attentionRank', () => {
     flaggedCount: 0,
     acknowledgedCount: 0,
     undeliveredAlertCount: 0,
+    unacknowledgedAlertCount: 0,
     incidentOpen: false,
   } as const;
 
@@ -150,6 +151,7 @@ describe('attentionRank', () => {
     ['a flagged Check-in nobody acknowledged', { ...quiet, flaggedCount: 1 }],
     ['an open Incident', { ...quiet, incidentOpen: true }],
     ['an alert that reached nobody', { ...quiet, undeliveredAlertCount: 1 }],
+    ['an alert nobody acknowledged', { ...quiet, unacknowledgedAlertCount: 1 }],
     ['a flagged Check-in that was also acknowledged', { ...quiet, flaggedCount: 1, acknowledgedCount: 1 }],
   ] as const)('ranks %s first', (_name, row) => {
     expect(attentionRank(row)).toBe(0);

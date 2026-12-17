@@ -123,17 +123,12 @@ export const messageStatus = pgEnum('message_status', [
   'delivered',
   'undelivered',
   'failed',
+  'cancelled',
   'received',
 ]);
 
-export const company = pgTable('company', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull(),
-  /** IANA zone, for example 'America/Edmonton'. */
-  timeZone: text('time_zone').notNull(),
-  smsNumber: text('sms_number').notNull().unique(),
-  createdAt,
-});
+/** Largest value a Postgres `integer` column can hold. Bounds every external ID. */
+export const PG_INT_MAX = 2_147_483_647;
 
 export const person = pgTable(
   'person',
@@ -523,6 +518,12 @@ export const messageLog = pgTable(
     purpose: text('purpose').notNull(),
     body: text('body').notNull(),
     status: messageStatus('status').notNull(),
+    /** The Monitor alert this row is an attempt for; null on unlinked and legacy rows. */
+    monitorAlertId: integer('monitor_alert_id').references(() => monitorAlert.id, {
+      onDelete: 'restrict',
+    }),
+    /** Which step of that alert's ladder this attempt is. Always paired with `monitorAlertId`. */
+    monitorAlertStep: integer('monitor_alert_step'),
     /** Twilio SID, or a synthetic one from the simulator. */
     providerSid: text('provider_sid'),
     /** Outbound idempotency key: `<purpose>:<entity id>[:<seq>]`. */
@@ -804,6 +805,9 @@ export type CheckIn = typeof checkIn.$inferSelect;
 export type NewCheckIn = typeof checkIn.$inferInsert;
 export type MessageLog = typeof messageLog.$inferSelect;
 export type NewMessageLog = typeof messageLog.$inferInsert;
+export type MonitorAlert = typeof monitorAlert.$inferSelect;
+export type NewMonitorAlert = typeof monitorAlert.$inferInsert;
+export type MonitorAlertStage = (typeof monitorAlertStage.enumValues)[number];
 export type Heartbeat = typeof heartbeat.$inferSelect;
 export type Outage = typeof outage.$inferSelect;
 export type Fallback = typeof fallback.$inferSelect;
@@ -1010,6 +1014,7 @@ export const platformSetting = pgTable(
 
 /** Every table, for the truncate helper tests use between cases. */
 export const allTables = [
+  monitorAlert,
   messageLog,
   enrolment,
   approval,

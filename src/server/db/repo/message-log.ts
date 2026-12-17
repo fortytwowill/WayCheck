@@ -36,6 +36,8 @@ export interface OutboundInput {
   readonly dedupeKey: string;
   /** Defaults to `sms`. `voice` is the channel switch in the escalation ladder. */
   readonly channel?: MessageChannel | undefined;
+  /** Set only on new Monitor alert attempts: which alert and which ladder step. */
+  readonly monitorAlert?: { readonly id: number; readonly step: number } | undefined;
 }
 
 /**
@@ -61,6 +63,8 @@ export async function insertOutbound(
       body: input.body,
       status: 'pending',
       dedupeKey: input.dedupeKey,
+      monitorAlertId: input.monitorAlert?.id ?? null,
+      monitorAlertStep: input.monitorAlert?.step ?? null,
       createdAt: now,
       updatedAt: now,
     })
@@ -211,6 +215,22 @@ export async function findById(exec: Executor, messageId: string): Promise<Messa
   return row;
 }
 
+/**
+ * Locks one row until the transaction ends. Alert writers lock the attempt
+ * before the alert, so two writers cannot deadlock against the reverse order.
+ */
+export async function lockMessage(
+  exec: Executor,
+  messageId: string,
+): Promise<MessageLog | undefined> {
+  const [row] = await exec
+    .select()
+    .from(messageLog)
+    .where(eq(messageLog.id, messageId))
+    .for('update');
+  return row;
+}
+
 /** The Company a provider's message or call belongs to, for checking a Twilio request about it. */
 export async function findCompanyIdByProviderSid(
   exec: Executor,
@@ -331,6 +351,26 @@ export async function markFailed(
   const rows = await exec
     .update(messageLog)
     .set({ status: 'failed', error, updatedAt: now })
+    .where(heldBy(claim))
+    .returning({ id: messageLog.id });
+  return rows.length > 0;
+}
+
+/**
+ * Suppresses a claimed row whose alert no longer wants it sent: stale step,
+ * acknowledged, exhausted, or the alert's source already resolved. Claim-guarded
+ * like every other write on a `sending` row, so a worker that lost its claim
+ * cancels nothing. The caller logs the reason; the row records the suppression.
+ */
+export async function markCancelled(
+  exec: Executor,
+  claim: SendClaim,
+  now: Date,
+): Promise<boolean> {
+  assertMessageTransition('sending', 'cancelled');
+  const rows = await exec
+    .update(messageLog)
+    .set({ status: 'cancelled', updatedAt: now })
     .where(heldBy(claim))
     .returning({ id: messageLog.id });
   return rows.length > 0;

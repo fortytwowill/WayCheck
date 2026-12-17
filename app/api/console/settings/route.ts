@@ -2,6 +2,9 @@ import { z } from 'zod';
 
 import { systemClock } from '@/server/clock';
 import {
+  MONITOR_ACK_WAIT_MINUTES_DEFAULT,
+  MONITOR_ACK_WAIT_MINUTES_MAX,
+  MONITOR_ACK_WAIT_MINUTES_MIN,
   WATCHDOG_INTERVAL_DEFAULT_SEC,
   WATCHDOG_INTERVAL_MAX_SEC,
   WATCHDOG_INTERVAL_MIN_SEC,
@@ -63,6 +66,11 @@ export async function GET(request: Request): Promise<Response> {
       minSec: WATCHDOG_INTERVAL_MIN_SEC,
       maxSec: WATCHDOG_INTERVAL_MAX_SEC,
       editable: await isPlatformOperator(db, access.userId, config.operatorEmail),
+    },
+    monitorAcknowledgement: {
+      timeoutMin: company?.monitorAckTimeoutMin ?? MONITOR_ACK_WAIT_MINUTES_DEFAULT,
+      minMinutes: MONITOR_ACK_WAIT_MINUTES_MIN,
+      maxMinutes: MONITOR_ACK_WAIT_MINUTES_MAX,
     },
     sources: sourcesSummary(credential),
     email: emailSummary(credential),

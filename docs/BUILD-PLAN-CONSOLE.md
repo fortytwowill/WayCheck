@@ -15,7 +15,7 @@ page with staleness and health banners — plus the Console issues below marked
 **Built**: C2 acknowledge and close, C3's Settings page and sealed credentials, C5, S1 and S3's SMS approval flow.
 `bun run seed` bootstraps the organization and two sign-in identities.
 
-Still open: C4, C3's gateway wiring, S2 (the gate; the fetch is built), S4 (numbered Routes; the Routes client is built), S5.
+Still open: C4, C3's gateway wiring, S2 (the gate; the fetch is built), S4 (numbered Routes; the Routes client is built), S5. C2a is built (see below); C2's Console-only note on SMS acknowledgement is superseded by C2a.
 
 Finish plan. Each step lands with its own tests and green gates. The README and the public post keep their "not ready for real travellers" warning until steps 1 to 5 are done.
 
@@ -56,6 +56,34 @@ The original spec, with what shipped:
   refuses an Approver and a visitor with no organization on all three routes
   (`console-journeys`). No test yet drives a late OK on an acknowledged Check-in
   end to end.
+
+## Issue C2a — Monitor acknowledgement and ordered escalation — **Built**
+
+Supersedes C2's Console-only acknowledgement for Monitor alerts. A delivered
+Monitor alert is no longer finished when no person responds: SMS and Live Board
+acknowledgements stop the same alert, and silence earns one call before the
+configured Monitor Fallback order advances. Durable one-shot jobs carry the ACK
+deadlines; nothing scans for unacknowledged alerts. The Approver's YES/NO
+timeout ladder is unchanged.
+
+Each Monitor alert is one `monitor_alert` row (`originKey`, purpose, subject,
+current step and stage, delivery-confirmed flag, ACK actor, exhaustion reason),
+linked to its outbound attempts by `message_log.monitor_alert_id` and
+`message_log.monitor_alert_step`. Every linked alert body carries `Text ACK <id>`.
+The Monitor's `ACK <id>` text and
+`POST /api/console/journeys/:journeyId/alerts/:alertId/acknowledge` call one
+`acknowledgeMonitorAlert` operation. The bulk Journey action keeps acknowledging
+flagged Check-ins and now also acknowledges the matching linked alerts.
+
+Precedence resolved here: delivery failure earns one SMS retry before the call
+(transport ladder). A delivered SMS with no human ACK earns one call to the same
+person, then the next Fallback if still unanswered (silence ladder). A completed
+call does not count as acknowledgement. Exhaustion is `undelivered` when no
+attempt was confirmed delivered, otherwise `unacknowledged`; either emails the
+Company Admins and operator and shows red on the Live Board.
+
+Company setting `monitor_ack_timeout_min` (default 5, 1 to 60), editable by
+Admins in Settings. Saving changes future windows only. No global env override.
 
 ## Issue C3 — Settings page and per-Company credentials (ADR 0001) — **Partly built**
 

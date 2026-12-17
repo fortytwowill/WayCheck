@@ -23,7 +23,7 @@ import { clockTime } from '@/components/clock-time';
 import { PhoneDisclosure } from '@/components/phone-disclosure';
 import { CloseJourneyDialog } from './CloseJourneyDialog';
 import { ExtendArrivalDialog } from './ExtendArrivalDialog';
-import { JourneyActionsMenu } from './JourneyActionsMenu';
+import { JourneyActionsMenu, type BoardAlertItem } from './JourneyActionsMenu';
 import { ResolveIncidentDialog } from './ResolveIncidentDialog';
 import { INCIDENT_TYPE_LABEL, type IncidentType } from '@/server/domain/incident';
 import { JourneyTimelineDialog } from '@/components/journey-timeline-dialog';
@@ -43,6 +43,7 @@ import {
   BOARD_STALE_MESSAGE,
   boardStatus,
   isBoardStale,
+  monitorAlertLabel,
   WATCHDOG_NO_ANSWER_MESSAGE,
   watchdogCountdown,
   watchdogRemaining,
@@ -88,6 +89,8 @@ interface BoardRowJson {
   readonly flaggedCount: number;
   readonly acknowledgedCount: number;
   readonly undeliveredAlertCount: number;
+  readonly unacknowledgedAlertCount: number;
+  readonly monitorAlerts: readonly BoardAlertItem[];
   readonly riskScore: number | null;
   readonly extensionCount: number;
   readonly approvalState: 'pending' | 'approved' | 'denied' | 'withdrawn' | null;
@@ -248,6 +251,42 @@ export function LiveBoardView({
     }
   };
 
+  // A Monitor says they are calling about one open Monitor alert (Issue C2a).
+  const acknowledgeAlert = async (row: BoardRowJson, alert: BoardAlertItem) => {
+    const label = monitorAlertLabel(alert.purpose);
+    try {
+      const response = await fetch(
+        `/api/console/journeys/${row.journeyId}/alerts/${String(alert.id)}/acknowledge`,
+        { method: 'POST', cache: 'no-store' },
+      );
+      if (!response.ok) {
+        const body = (await response.json().catch(() => ({}))) as { error?: string };
+        notifications.show({
+          color: 'red',
+          message: body.error ?? `Could not acknowledge (${String(response.status)}).`,
+          autoClose: false,
+        });
+        return;
+      }
+      const body = (await response.json().catch(() => ({}))) as {
+        alreadyAcknowledged?: boolean;
+      };
+      notifications.show({
+        color: body.alreadyAcknowledged ? 'yellow' : 'green',
+        message: body.alreadyAcknowledged
+          ? `${label} #${String(alert.id)}: already acknowledged.`
+          : `Acknowledged: ${label} #${String(alert.id)} for ${row.travellerName}.`,
+      });
+      void refreshRef.current('timed');
+    } catch {
+      notifications.show({
+        color: 'red',
+        message: 'Could not acknowledge. Check your connection and try again.',
+        autoClose: false,
+      });
+    }
+  };
+
   // Once a second: the Watchdog countdown and the age of the data, both from
   // elapsed time (a throttled background tab does not freeze them). Two
   // seconds after a check was due, reload so the countdown restarts from the
@@ -378,6 +417,7 @@ export function LiveBoardView({
                       <Table.Th>Next due</Table.Th>
                       <Table.Th>Flags</Table.Th>
                       <Table.Th>Undelivered</Table.Th>
+                      <Table.Th>Unacknowledged</Table.Th>
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
@@ -418,8 +458,10 @@ export function LiveBoardView({
                                 travellerName={row.travellerName}
                                 canAct={canAct}
                                 canAcknowledge={row.flaggedCount > 0}
+                                alerts={row.monitorAlerts}
                                 onTimeline={() => setAction({ kind: 'timeline', row })}
                                 onAcknowledge={() => void acknowledge(row)}
+                                onAcknowledgeAlert={(alert) => void acknowledgeAlert(row, alert)}
                                 onExtend={() => setAction({ kind: 'extend', row })}
                                 onClose={() => setAction({ kind: 'close', row })}
                                 canResolveIncident={row.incidentOpen}
@@ -477,6 +519,12 @@ export function LiveBoardView({
                         </Table.Td>
                         <Table.Td data-label="Undelivered" c={row.undeliveredAlertCount > 0 ? 'red' : 'dimmed'}>
                           {row.undeliveredAlertCount || '—'}
+                        </Table.Td>
+                        <Table.Td
+                          data-label="Unacknowledged"
+                          c={row.unacknowledgedAlertCount > 0 ? 'red' : 'dimmed'}
+                        >
+                          {row.unacknowledgedAlertCount || '—'}
                         </Table.Td>
                       </Table.Tr>
                     ))}

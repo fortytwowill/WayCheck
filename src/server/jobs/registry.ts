@@ -22,6 +22,7 @@ import { runMessageConfirm } from './handlers/message-confirm';
 import { runMessageSend } from './handlers/message-send';
 import { runMessageSweep } from './handlers/message-sweep';
 import { runMessagingCheck } from './handlers/messaging-check';
+import { runMonitorAlertAckTimeout, runMonitorAlertNotifyExhausted } from './handlers/monitor-alert';
 import { runReadyExpire } from './handlers/ready-expire';
 import { runRoutesOffer } from './handlers/routes-offer';
 import { runSourceCheck } from './handlers/source-check';

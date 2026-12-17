@@ -1,8 +1,9 @@
 import { transitionCheckIn } from '../../db/repo/check-in';
-import { insertOutbound } from '../../db/repo/message-log';
 import type { Deps } from '../../deps';
 import { monitorAlertMissedCheckIn } from '../../domain/messages';
-import { QUEUE_PAYLOADS } from '../queues';
+import { queueMonitorAlert } from '../../monitor-alerts';
+import { enqueueAll } from '../../outbox';
+import { QUEUE_PAYLOADS, type PendingJob } from '../queues';
 import { loadCheckInForJob } from '../job-guards';
 
 /**
@@ -38,15 +39,20 @@ export async function runCheckInVoiceWindow(deps: Deps, payload: unknown): Promi
     );
   }
 
-  const queued = await deps.db.transaction(async (tx) => {
+  const jobs: PendingJob[] = [];
+  await deps.db.transaction(async (tx) => {
     await transitionCheckIn(tx, current, 'flagged', { flagAlertedAt: now }, now);
-    return insertOutbound(
+    await queueMonitorAlert(
       tx,
+      jobs,
       {
         companyId: journey.companyId,
-        personId: journey.monitorId,
         journeyId: journey.id,
+        personId: journey.monitorId,
         purpose: 'monitor_alert_missed_checkin',
+        originKey: `monitor_alert_missed_checkin:${current.id}`,
+        subjectId: current.id,
+        arrivalRound: null,
         body: monitorAlertMissedCheckIn({
           travellerName: traveller.name,
           travellerPhone: traveller.phone,
@@ -56,15 +62,13 @@ export async function runCheckInVoiceWindow(deps: Deps, payload: unknown): Promi
           dueAt: current.dueAt,
           zone: company.timeZone,
         }),
-        dedupeKey: `monitor_alert_missed_checkin:${current.id}`,
       },
       now,
     );
   });
+  await enqueueAll(deps.enqueue, jobs);
 
-  if (queued) {
-    await deps.enqueue('message.send', { messageId: queued.id });
-  } else {
+  if (jobs.length === 0) {
     log.warn('checkin.voice.window: the Monitor alert was already queued', {
       journeyId: journey.id,
     });

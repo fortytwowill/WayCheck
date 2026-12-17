@@ -12,6 +12,8 @@ import {
   company,
   companyCredential,
   fallback,
+  journey,
+  monitorAlert,
   person,
   platformSetting,
 } from '@/server/db/schema';
@@ -23,6 +25,7 @@ import { PATCH as fallbackReorder, DELETE as fallbackRemove } from '../../app/ap
 import { PUT as watchdogPut } from '../../app/api/console/settings/watchdog/route';
 import { PUT as emailPut } from '../../app/api/console/settings/email/route';
 import { PUT as sourcesPut } from '../../app/api/console/settings/sources/route';
+import { PUT as monitorAckPut } from '../../app/api/console/settings/monitor-acknowledgement/route';
 import { POST as testPost } from '../../app/api/console/settings/test/route';
 import { createHarness, seedFixture, testDbUrl, truncateAll, type Harness } from './support/harness';
 
@@ -599,5 +602,107 @@ describe('Watchdog interval', () => {
       watchdog: { intervalSec: number; editable: boolean };
     };
     expect(page.watchdog).toMatchObject({ intervalSec: 60, editable: false });
+  });
+});
+
+describe('the Monitor acknowledgement wait setting', () => {
+  function ackRequest(body: unknown, token = adminToken): Request {
+    return new Request('http://localhost/api/console/settings/monitor-acknowledgement', {
+      method: 'PUT',
+      headers: {
+        origin: 'http://localhost',
+        cookie: `better-auth.session_token=${token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  // protects: a new Company starts at 5 minutes with bounds 1 and 60 reported to Settings
+  // fails_when: the default differs or the bounds are missing
+  // no_claim: reads the GET payload only; the Settings card rendering is not exercised
+  it('reports the default of 5 minutes and bounds 1 to 60', async () => {
+    const response = await settingsGet(settingsRequest('GET'));
+    const body = (await response.json()) as {
+      monitorAcknowledgement: { timeoutMin: number; minMinutes: number; maxMinutes: number };
+    };
+    expect(body.monitorAcknowledgement).toEqual({ timeoutMin: 5, minMinutes: 1, maxMinutes: 60 });
+  });
+
+  // protects: 1 and 60 save; a second Company and an already-armed deadline are unchanged
+  // fails_when: a save touches another Company, moves an armed deadline, or is not persisted
+  // no_claim: the worker reading the Company value when a receipt arrives is covered by monitor-alert.test.ts
+  it('saves 1 and 60, and leaves a second Company and an armed deadline unchanged', async () => {
+    const [other] = await harness.db
+      .insert(company)
+      .values({ name: 'Other Co', timeZone: 'America/Edmonton', smsNumber: '+14035550188' })
+      .returning();
+    const [active] = await harness.db
+      .insert(journey)
+      .values({
+        companyId: fixture.company.id,
+        travellerId: fixture.traveller.id,
+        monitorId: fixture.monitor.id,
+        state: 'underway',
+        startPoint: 'Calgary',
+        destination: 'Red Deer',
+        plannedDeparture: new Date(now.getTime() - 30 * 60_000),
+        expectedArrival: new Date(now.getTime() + 120 * 60_000),
+        handsFree: true,
+        startedAt: new Date(now.getTime() - 30 * 60_000),
+      })
+      .returning();
+    const armedDue = new Date('2026-07-15T16:05:00.000Z');
+    const [alert] = await harness.db
+      .insert(monitorAlert)
+      .values({
+        companyId: fixture.company.id,
+        journeyId: active!.id,
+        purpose: 'monitor_alert_extension_denied',
+        originKey: 'monitor_alert_extension_denied:settings',
+        subjectId: active!.id,
+        arrivalRound: null,
+        ackDueAt: armedDue,
+      })
+      .returning();
+
+    for (const timeoutMin of [1, 60]) {
+      const response = await monitorAckPut(ackRequest({ timeoutMin }));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ timeoutMin });
+      const [row] = await harness.db.select().from(company).where(eq(company.id, fixture.company.id));
+      expect(row?.monitorAckTimeoutMin).toBe(timeoutMin);
+    }
+
+    const [otherRow] = await harness.db.select().from(company).where(eq(company.id, other!.id));
+    expect(otherRow?.monitorAckTimeoutMin).toBe(5);
+    const [armed] = await harness.db
+      .select()
+      .from(monitorAlert)
+      .where(eq(monitorAlert.id, alert!.id));
+    expect(armed?.ackDueAt).toEqual(armedDue);
+  });
+
+  // protects: 0, 61, fractions and non-numbers are rejected and the Company value stays put
+  // fails_when: a bad value saves or crashes the route
+  // no_claim: only checks the HTTP status; zod's message text is not asserted
+  it('rejects 0, 61, fractions and non-numbers', async () => {
+    for (const timeoutMin of [0, 61, 5.5, '5', null, undefined]) {
+      const response = await monitorAckPut(ackRequest({ timeoutMin }));
+      expect(response.status).toBe(400);
+    }
+    const [row] = await harness.db.select().from(company).where(eq(company.id, fixture.company.id));
+    expect(row?.monitorAckTimeoutMin).toBe(5);
+  });
+
+  // protects: a Monitor cannot change the acknowledgement wait; only an Admin can
+  // fails_when: a Monitor session saves the value
+  // no_claim: the Admin path is the save test above
+  it('refuses a non-Admin with 403', async () => {
+    const token = await monitorSession();
+    const response = await monitorAckPut(ackRequest({ timeoutMin: 10 }, token));
+    expect(response.status).toBe(403);
+    const [row] = await harness.db.select().from(company).where(eq(company.id, fixture.company.id));
+    expect(row?.monitorAckTimeoutMin).toBe(5);
   });
 });

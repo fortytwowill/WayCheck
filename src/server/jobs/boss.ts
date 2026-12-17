@@ -123,11 +123,19 @@ export async function startBoss(options: StartBossOptions): Promise<BossHandle> 
   await boss.schedule('message.sweep', MESSAGE_SWEEP_CRON, {});
   await boss.schedule('messaging.check', MESSAGING_CHECK_CRON, {});
 
-  const enqueue: Enqueue = async (queue, payload, jobOptions) => {
-    await boss.send(queue, payload as object, {
+  const enqueue: Enqueue = async (queue, payload, jobOptions, tx) => {
+    const id = await boss.send(queue, payload as object, {
       ...(jobOptions?.startAfter ? { startAfter: jobOptions.startAfter } : {}),
       ...(jobOptions?.singletonKey ? { singletonKey: jobOptions.singletonKey } : {}),
+      // The transaction-aware send: the job row commits with the state change.
+      ...(tx ? { db: fromDrizzle(tx, sql) } : {}),
     });
+    // A transactional send is guarded by the state change under lock, never by
+    // a singleton key, so a null answer means the insert did not happen and the
+    // transaction must roll back rather than believe its job exists.
+    if (tx && id === null) {
+      throw new Error(`pg-boss refused to enqueue ${queue} inside the transaction`);
+    }
   };
 
   return {

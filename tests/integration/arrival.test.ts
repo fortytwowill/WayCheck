@@ -198,14 +198,16 @@ describe('arrival.alert', () => {
       journeyId: underway.id,
       status: 'pending',
       dedupeKey: `monitor_alert_not_arrived:${underway.id}`,
-      body: monitorAlertNotArrived({
+    });
+    expect(alerts[0]?.body).toBe(
+      `${monitorAlertNotArrived({
         travellerName: fixture.traveller.name,
         travellerPhone: fixture.traveller.phone,
         destination: 'Edmonton',
         expectedAt: effectiveArrival(underway),
         zone: fixture.company.timeZone,
-      }),
-    });
+      })} Text ACK ${String(alerts[0]?.monitorAlertId)} to this Waycheck number when you take responsibility.`,
+    );
 
     const alertId = alerts[0]?.id;
     const sends = harness.enqueued.filter(
@@ -225,13 +227,13 @@ describe('arrival.alert', () => {
 
     const [alert] = await outbound('monitor_alert_not_arrived');
     expect(alert?.body).toBe(
-      monitorAlertNotArrived({
+      `${monitorAlertNotArrived({
         travellerName: fixture.traveller.name,
         travellerPhone: fixture.traveller.phone,
         destination: 'Edmonton',
         expectedAt: minutesAfter(START, LATE_START_MIN + DURATION_MIN),
         zone: fixture.company.timeZone,
-      }),
+      })} Text ACK ${String(alert?.monitorAlertId)} to this Waycheck number when you take responsibility.`,
     );
   });
 
@@ -316,13 +318,13 @@ describe('an Arrival Extension moves the arrival round', () => {
     expect(extra).toHaveLength(0);
     expect(alert?.dedupeKey).toBe(`monitor_alert_not_arrived:${underway.id}:x1`);
     expect(alert?.body).toBe(
-      monitorAlertNotArrived({
+      `${monitorAlertNotArrived({
         travellerName: fixture.traveller.name,
         travellerPhone: fixture.traveller.phone,
         destination: 'Edmonton',
         expectedAt: newDue,
         zone: fixture.company.timeZone,
-      }),
+      })} Text ACK ${String(alert?.monitorAlertId)} to this Waycheck number when you take responsibility.`,
     );
   });
 });

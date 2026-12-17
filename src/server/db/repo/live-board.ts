@@ -3,13 +3,21 @@ import { sql } from 'drizzle-orm';
 import { WATCHDOG_INTERVAL_DEFAULT_SEC } from '../../config';
 import { attentionRank } from '../../domain/live-board';
 import { WATCHDOG_PURPOSES_SQL } from './message-log';
+import { monitorAlertSourceActiveSql } from './monitor-alert';
 import { findMessagingHealth } from './messaging-health';
 import { toDate, toDateOrNull, type RawTimestamp } from './raw-timestamp';
 import { readWatchdogIntervalSec } from './platform-setting';
 import { findOpenOutage, readBeat, WATCHDOG_PROCESS, WORKER_PROCESS } from './watchdog';
 import type { Executor } from '../client';
-import type { ApprovalState } from '../schema';
+import type { ApprovalState, MonitorAlertPurpose } from '../schema';
 import { MS_PER_SECOND } from '../../clock';
+
+/** One open Monitor alert as the Live Board needs it to offer its acknowledgement action. */
+export interface BoardMonitorAlert {
+  readonly id: number;
+  readonly purpose: MonitorAlertPurpose;
+  readonly exhaustionReason: 'undelivered' | 'unacknowledged' | null;
+}
 
 /**
  * What the Live Board shows, in one query per board (`SPEC.md` Reliability 7).
@@ -44,6 +52,14 @@ export interface BoardRow {
    * Mode texts, which are not alerts about this Journey.
    */
   readonly undeliveredAlertCount: number;
+  /**
+   * Open Monitor alerts (Issue C2a): source-active and not yet acknowledged,
+   * including exhausted ones, ordered by alert id. Each offers one Console
+   * acknowledgement action.
+   */
+  readonly monitorAlerts: readonly BoardMonitorAlert[];
+  /** Open exhausted alerts nobody acknowledged; shown in red. */
+  readonly unacknowledgedAlertCount: number;
   /** Null for a Journey declared before Risk Scores existed. */
   readonly riskScore: number | null;
   /** Arrival Extensions so far; the Expected time already counts them. */
@@ -106,6 +122,9 @@ async function readRows(exec: Executor, companyId: string): Promise<readonly Boa
     flagged_count: number;
     acknowledged_count: number;
     undelivered_alert_count: number;
+    undelivered_exhausted_count: number;
+    unacknowledged_alert_count: number;
+    monitor_alerts: readonly BoardMonitorAlert[];
     risk_score: number | null;
     extension_count: number;
     approval_state: ApprovalState | null;
@@ -134,11 +153,37 @@ async function readRows(exec: Executor, companyId: string): Promise<readonly Boa
          where c.journey_id = j.id and c.state = 'flagged')       as flagged_count,
       (select count(*)::int from check_in c
          where c.journey_id = j.id and c.state = 'acknowledged')  as acknowledged_count,
+      -- Linked attempts belong to a monitor_alert, whose exhaustion is the
+      -- terminal count below; only legacy unlinked rows count per message.
       (select count(*)::int from message_log ml
          where ml.journey_id = j.id
            and ml.direction = 'outbound'
            and ml.status in ('undelivered', 'failed')
-           and ml.purpose not in (${WATCHDOG_PURPOSES_SQL}))       as undelivered_alert_count,
+           and ml.purpose not in (${WATCHDOG_PURPOSES_SQL})
+           and ml.monitor_alert_id is null)                        as undelivered_alert_count,
+      (select count(*)::int from monitor_alert a
+         join journey aj on aj.id = a.journey_id
+         where a.journey_id = j.id
+           and a.company_id = j.company_id
+           and a.acknowledged_at is null
+           and a.exhaustion_reason = 'undelivered'
+           and ${monitorAlertSourceActiveSql(sql.raw('a'), sql.raw('aj'))}) as undelivered_exhausted_count,
+      (select count(*)::int from monitor_alert a
+         join journey aj on aj.id = a.journey_id
+         where a.journey_id = j.id
+           and a.company_id = j.company_id
+           and a.acknowledged_at is null
+           and a.exhaustion_reason = 'unacknowledged'
+           and ${monitorAlertSourceActiveSql(sql.raw('a'), sql.raw('aj'))}) as unacknowledged_alert_count,
+      (select coalesce(json_agg(json_build_object(
+           'id', a.id, 'purpose', a.purpose, 'exhaustionReason', a.exhaustion_reason
+         ) order by a.id), '[]'::json)
+         from monitor_alert a
+         join journey aj on aj.id = a.journey_id
+         where a.journey_id = j.id
+           and a.company_id = j.company_id
+           and a.acknowledged_at is null
+           and ${monitorAlertSourceActiveSql(sql.raw('a'), sql.raw('aj'))}) as monitor_alerts,
       exists (select 1 from incident i where i.journey_id = j.id and i.state = 'open')
                                                                as incident_open,
       (select i.type from incident i where i.journey_id = j.id and i.state = 'open')
@@ -164,7 +209,9 @@ async function readRows(exec: Executor, companyId: string): Promise<readonly Boa
     nextCheckInDueAt: toDateOrNull(row.next_check_in_due_at),
     flaggedCount: row.flagged_count,
     acknowledgedCount: row.acknowledged_count,
-    undeliveredAlertCount: row.undelivered_alert_count,
+    undeliveredAlertCount: row.undelivered_alert_count + row.undelivered_exhausted_count,
+    monitorAlerts: row.monitor_alerts,
+    unacknowledgedAlertCount: row.unacknowledged_alert_count,
     riskScore: row.risk_score,
     extensionCount: row.extension_count,
     approvalState: row.approval_state,

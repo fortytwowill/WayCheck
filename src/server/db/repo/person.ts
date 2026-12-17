@@ -41,6 +41,20 @@ export async function setCompanySmsNumber(
   await exec.update(company).set({ smsNumber }).where(eq(company.id, companyId));
 }
 
+/** Sets how long a Monitor has to acknowledge a delivered alert. False when no such Company. */
+export async function setCompanyMonitorAckTimeout(
+  exec: Executor,
+  companyId: string,
+  timeoutMin: number,
+): Promise<boolean> {
+  const rows = await exec
+    .update(company)
+    .set({ monitorAckTimeoutMin: timeoutMin })
+    .where(eq(company.id, companyId))
+    .returning({ id: company.id });
+  return rows.length > 0;
+}
+
 /** The enrolled person at this number, whatever their role or consent. */
 export async function findPersonByPhone(
   exec: Executor,

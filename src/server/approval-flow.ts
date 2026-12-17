@@ -41,6 +41,7 @@ import {
 import { SourceCheckResultSchema, type SourceCheckResult } from './domain/source-check';
 import type { PendingJob } from './jobs/queues';
 import type { Logger } from './log';
+import { queueMonitorAlert } from './monitor-alerts';
 import { queueText } from './outbox';
 import { addMinutes } from './clock';
 
@@ -350,14 +351,17 @@ async function tellMonitorOfExtension(
     );
     ctx.log.info('arrival extension approved', { approvalId: approval.id, journeyId: approval.journeyId });
   } else {
-    await queueText(
+    await queueMonitorAlert(
       ctx.exec,
       ctx.jobs,
       {
         companyId: approval.companyId,
-        personId: parties.journey.monitorId,
         journeyId: approval.journeyId,
+        personId: parties.journey.monitorId,
         purpose: 'monitor_alert_extension_denied',
+        originKey: `monitor_alert_extension_denied:${approval.id}`,
+        subjectId: approval.id,
+        arrivalRound: null,
         body: monitorAlertExtensionDenied({
           cause: decision.cause,
           approverName: decision.by?.name ?? null,
@@ -366,7 +370,6 @@ async function tellMonitorOfExtension(
           newArrival: extension.newArrival,
           zone,
         }),
-        dedupeKey: `monitor_alert_extension_denied:${approval.id}`,
       },
       ctx.now,
     );

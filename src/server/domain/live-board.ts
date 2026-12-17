@@ -12,6 +12,19 @@
  */
 
 import { BOARD_STALE_AFTER_SEC, WATCHDOG_LATE_GRACE_SEC } from '../config';
+import type { MonitorAlertPurpose } from '../db/schema';
+
+/** Board copy for each Monitor alert purpose, used in the per-alert action label. */
+const MONITOR_ALERT_LABELS: Readonly<Record<MonitorAlertPurpose, string>> = {
+  monitor_alert_missed_checkin: 'Missed check-in',
+  monitor_alert_not_arrived: 'Not arrived',
+  monitor_alert_incident: 'Incident',
+  monitor_alert_extension_denied: 'Extension denied',
+};
+
+export function monitorAlertLabel(purpose: string): string {
+  return MONITOR_ALERT_LABELS[purpose as MonitorAlertPurpose] ?? 'Alert';
+}
 
 /**
  * What the board says when it cannot vouch for what it is showing. Fixed by
@@ -113,9 +126,17 @@ export function attentionRank(row: {
   readonly flaggedCount: number;
   readonly acknowledgedCount: number;
   readonly undeliveredAlertCount: number;
+  readonly unacknowledgedAlertCount: number;
   readonly incidentOpen: boolean;
 }): AttentionRank {
-  if (row.flaggedCount > 0 || row.incidentOpen || row.undeliveredAlertCount > 0) return 0;
+  if (
+    row.flaggedCount > 0 ||
+    row.incidentOpen ||
+    row.undeliveredAlertCount > 0 ||
+    row.unacknowledgedAlertCount > 0
+  ) {
+    return 0;
+  }
   return row.acknowledgedCount > 0 ? 1 : 2;
 }
 
