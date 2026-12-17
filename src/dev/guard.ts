@@ -1,3 +1,5 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
 import { getConfig, type Config } from '@/server/config';
 import { createLogger, type Logger } from '@/server/log';
 import { systemClock } from '@/server/clock';
@@ -8,51 +10,32 @@ import { systemClock } from '@/server/clock';
  * asking whether the tools can be reached.
  *
  * docs/DEVTOOLS.md names three layers of off switch. This is the second and the
- * third: the environment flag plus a host check as a second line of defence.
- * The first layer is the compose profile, and the startup refusal of
- * NODE_ENV=production with the flag on lives in src/server/config.ts, because a
- * misconfigured process must fail before it serves anything at all.
+ * third: the environment flag plus a token-derived session cookie as a second
+ * line of defence. The first layer is the compose profile, and the startup
+ * refusal of NODE_ENV=production with the flag on lives in src/server/config.ts,
+ * because a misconfigured process must fail before it serves anything at all.
  */
 
 export class DevToolsDisabledError extends Error {
   override readonly name = 'DevToolsDisabledError';
 }
 
-/** Hosts that cannot be reached from another machine. */
-const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '::1']);
+/** Host-only session cookie set by the unlock page. Rotating the token revokes it. */
+export const DEV_TOOLS_SESSION_COOKIE = '__Host-waycheck-dev-tools';
 
-/**
- * Strips the port from a Host header value. An IPv6 literal is bracketed
- * (`[::1]:3000`); an unbracketed value with several colons is a bare IPv6
- * address, which a Host header never carries but a direct caller might.
- */
-function hostname(host: string): string {
-  if (host.startsWith('[')) {
-    const close = host.indexOf(']');
-    return close > 0 ? host.slice(1, close) : '';
-  }
-  const parts = host.split(':');
-  return parts.length > 2 ? host : (parts[0] ?? '');
-}
+const SESSION_MESSAGE = 'waycheck-dev-tools-session-v1';
 
-export function isLocalHost(host: string | null | undefined): boolean {
-  if (!host) {
-    return false;
-  }
-  return LOCAL_HOSTNAMES.has(hostname(host).toLowerCase());
+function constantTimeEqual(left: string, right: string): boolean {
+  const a = Buffer.from(left, 'utf8');
+  const b = Buffer.from(right, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /**
- * Throws unless all three conditions in docs/DEVTOOLS.md hold: the flag is on,
- * the environment is not production, and the request came from this machine.
- *
- * The config is a parameter with the process config as its default, so a test
- * can ask the question about an environment without changing the process.
+ * The token for the dev surfaces. Disabled tools, a production process and a
+ * missing token all throw DevToolsDisabledError.
  */
-export function assertDevTools(
-  host: string | null | undefined,
-  config: Config = getConfig(),
-): void {
+export function requireDevToolsToken(config: Config = getConfig()): string {
   if (!config.devToolsEnabled) {
     throw new DevToolsDisabledError('DEV_TOOLS_ENABLED is not true.');
   }
@@ -62,8 +45,64 @@ export function assertDevTools(
   if (config.nodeEnv === 'production') {
     throw new DevToolsDisabledError('Development tools are never served in production.');
   }
-  if (!isLocalHost(host)) {
-    throw new DevToolsDisabledError(`Development tools are local only; host was ${host ?? 'absent'}.`);
+  if (!config.devToolsToken) {
+    throw new DevToolsDisabledError('DEV_TOOLS_TOKEN is required.');
+  }
+  return config.devToolsToken;
+}
+
+function sessionDigest(token: string): string {
+  return createHmac('sha256', token).update(SESSION_MESSAGE).digest('hex');
+}
+
+/**
+ * The session cookie value for the exact configured token, or undefined when
+ * the tools are off, the process is production, or the candidate is not the
+ * token. Compared in constant time, never logged.
+ */
+export function devToolsSessionFor(
+  candidate: unknown,
+  config: Config = getConfig(),
+): string | undefined {
+  if (!config.devToolsEnabled || config.nodeEnv === 'production') {
+    return undefined;
+  }
+  const token = config.devToolsToken;
+  if (!token || typeof candidate !== 'string' || !constantTimeEqual(candidate, token)) {
+    return undefined;
+  }
+  return sessionDigest(token);
+}
+
+/** The single dev session cookie from a Cookie header; missing or duplicate yields undefined. */
+function sessionCookieValue(cookieHeader: string | null): string | undefined {
+  if (!cookieHeader) {
+    return undefined;
+  }
+  let value: string | undefined;
+  for (const part of cookieHeader.split(';')) {
+    const [name, ...rest] = part.trim().split('=');
+    if (name !== DEV_TOOLS_SESSION_COOKIE) {
+      continue;
+    }
+    if (value !== undefined) {
+      return undefined;
+    }
+    value = rest.join('=');
+  }
+  return value;
+}
+
+/**
+ * Throws unless the dev tools are enabled outside production, the token is
+ * configured, and the request's Cookie header carries the single session cookie
+ * derived from that token. Missing, duplicate or wrong cookies are refused.
+ */
+export function assertDevTools(cookieHeader: string | null, config: Config = getConfig()): void {
+  const token = requireDevToolsToken(config);
+  const supplied = sessionCookieValue(cookieHeader);
+  if (supplied === undefined || !constantTimeEqual(supplied, sessionDigest(token))) {
+    throw new DevToolsDisabledError('The development tools session cookie is missing or invalid.');
   }
 }
 
@@ -75,34 +114,22 @@ export function devLogger(): Logger {
 }
 
 /**
- * The host a route handler was reached on. Next.js builds `request.url` from the
- * incoming request, so its host is the Host header the client sent.
- *
- * shortcut: Host is client-controlled and does NOT prove the request came from
- * this machine. It is kept as a second-line defence only; bind `next dev` to
- * loopback or require a DEV_TOOLS_TOKEN for real locality. Upgrade when a
- * shared dev instance runs with real Traveller data.
- */
-export function requestHost(request: Request): string {
-  return request.headers.get('host') ?? new URL(request.url).host;
-}
-
-/**
  * 404 when a dev route may not answer, `undefined` when it may. 404 and not 403:
- * a switched-off tool should look absent rather than hidden.
+ * a switched-off tool should look absent rather than hidden. The refusal runs
+ * before any handler touches input or the database and is never cacheable.
  *
  * Invariant 1: the refusal is logged, so a developer wondering why `/dev` is a
  * 404 finds the reason instead of silence.
  */
 export function devRouteDenial(request: Request): Response | undefined {
   try {
-    assertDevTools(requestHost(request));
+    assertDevTools(request.headers.get('cookie'));
     return undefined;
   } catch (error: unknown) {
     devLogger().warn('dev route refused', {
       path: new URL(request.url).pathname,
       reason: error instanceof Error ? error.message : String(error),
     });
-    return new Response(null, { status: 404 });
+    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   }
 }

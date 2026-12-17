@@ -1,5 +1,6 @@
-import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { eq, sql } from 'drizzle-orm';
+import postgres from 'postgres';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { findMessagingHealth } from '@/server/db/repo/messaging-health';
 import {
@@ -18,6 +19,7 @@ import { runMessagingCheck } from '@/server/jobs/handlers/messaging-check';
 import {
   createHarness,
   seedFixture,
+  testDbUrl,
   truncateAll,
   type Fixture,
   type Harness,
@@ -169,6 +171,57 @@ describe('the scheduled check', () => {
     const recovered = await findMessagingHealth(harness.db, fixture.company.id);
     expect(recovered).toMatchObject({ ok: true, failingSince: null });
     expect(mailedTo('working again')).toEqual([ADMIN_ONE, ADMIN_TWO]);
+  });
+});
+
+describe('two simultaneous first checks', () => {
+  /**
+   * card:
+   *   protects: two first failing checks for one Company serialize on the
+   *     transaction advisory lock: each Admin gets one down email and the row
+   *     keeps one failing-since instant
+   *   fails_when: both calls see no row, both mail, or the failing-since instant
+   *     moves
+   *   no_claim: the contention uses the test database's own table lock; does not
+   *     prove a distributed worker crash processed between the two calls
+   */
+  it('sends one down mail per Admin and keeps one failing-since instant', async () => {
+    failingAccount();
+    const locker = postgres(testDbUrl(), { max: 1 });
+    const holdUntil = Promise.withResolvers<void>();
+    const lockHeld = Promise.withResolvers<void>();
+    const lockDone = locker.begin(async (tx) => {
+      await tx`LOCK TABLE messaging_health IN SHARE MODE`;
+      lockHeld.resolve();
+      await holdUntil.promise;
+    });
+    await lockHeld.promise;
+
+    const first = runMessagingCheck(harness.deps, { companyId: fixture.company.id });
+    const second = runMessagingCheck(harness.deps, { companyId: fixture.company.id });
+    try {
+      await vi.waitFor(
+        async () => {
+          const rows = await harness.db.execute<{ waiting: number }>(sql`
+            select count(*)::int as waiting
+            from pg_locks
+            where not granted
+              and database = (select oid from pg_database where datname = current_database())
+          `);
+          expect(rows[0]?.waiting).toBe(2);
+        },
+        { timeout: 5000 },
+      );
+    } finally {
+      holdUntil.resolve();
+      await lockDone.catch(() => {});
+      await Promise.allSettled([first, second]);
+      await locker.end();
+    }
+
+    expect(mailedTo('messaging is down')).toEqual([ADMIN_ONE, ADMIN_TWO]);
+    const row = await findMessagingHealth(harness.db, fixture.company.id);
+    expect(row?.failingSince).toEqual(NOW);
   });
 });
 

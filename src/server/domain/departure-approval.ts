@@ -1,6 +1,6 @@
 import type { PhoneCoverage } from '../db/schema';
 
-import { isInTheDark, type SourceCheckResult } from './source-check';
+import { isInTheDark, validSunWindow, type SourceCheckResult } from './source-check';
 
 /**
  * Which Journeys need Approval before START (SPEC.md Journey lifecycle 4): the
@@ -27,22 +27,17 @@ interface SunTimes {
   readonly destinationSunset: Date;
 }
 
-function instant(text: string | undefined): Date | undefined {
-  if (!text) return undefined;
-  const date = new Date(text);
-  return Number.isNaN(date.getTime()) ? undefined : date;
-}
-
-/** All four sun times, or undefined when either side's lookup failed or is unreadable. */
+/** All four sun times, or undefined when either side's lookup is not a valid window. */
 function sunTimes(daylight: Daylight): SunTimes | undefined {
-  const { start, destination } = daylight;
-  if (!start.ok || !destination.ok) return undefined;
-  const startSunrise = instant(start.sunrise);
-  const startSunset = instant(start.sunset);
-  const destinationSunrise = instant(destination.sunrise);
-  const destinationSunset = instant(destination.sunset);
-  if (!startSunrise || !startSunset || !destinationSunrise || !destinationSunset) return undefined;
-  return { startSunrise, startSunset, destinationSunrise, destinationSunset };
+  const start = validSunWindow(daylight.start);
+  const destination = validSunWindow(daylight.destination);
+  if (!start || !destination) return undefined;
+  return {
+    startSunrise: start.sunrise,
+    startSunset: start.sunset,
+    destinationSunrise: destination.sunrise,
+    destinationSunset: destination.sunset,
+  };
 }
 
 /** The start's sunrise to the destination's sunset: the span the texts name. */

@@ -8,7 +8,8 @@ import {
   SourceCheckResultSchema,
   type LatLng,
 } from '@/server/domain/source-check';
-import { checkSources, parseCurrentWeather, parseIbiEvents, parseOpen511Events, parseSun } from '@/server/sources/check';
+import { checkSources, parseCurrentWeather, parseIbiEvents, parseOpen511Events } from '@/server/sources/check';
+import { parseSun } from '@/server/sources/http';
 import { offerRoutes, parseGeocode, parseRoutes } from '@/server/sources/routes';
 
 /**
@@ -192,17 +193,36 @@ describe('Google Routes responses', () => {
 });
 
 describe('sunrise-sunset.org', () => {
+  const DATE = '2026-07-15';
+  const ZONE = 'America/Edmonton';
+
   it('reads sunrise and sunset, and names what it answered otherwise', () => {
     expect(
-      parseSun({ status: 'OK', results: { sunrise: '2026-07-15T11:30:00+00:00', sunset: '2026-07-16T04:00:00+00:00' } }),
+      parseSun(
+        { status: 'OK', results: { sunrise: '2026-07-15T11:30:00+00:00', sunset: '2026-07-16T04:00:00+00:00' } },
+        DATE,
+        ZONE,
+      ),
     ).toEqual({
       ok: true,
       detail: '',
       sunrise: '2026-07-15T11:30:00+00:00',
       sunset: '2026-07-16T04:00:00+00:00',
     });
-    expect(parseSun({ status: 'INVALID_DATE' }).detail).toBe('sunrise-sunset.org answered INVALID_DATE.');
-    expect(parseSun(undefined).detail).toBe('sunrise-sunset.org answered nothing readable.');
+    expect(parseSun({ status: 'INVALID_DATE' }, DATE, ZONE).detail).toBe(
+      'sunrise-sunset.org answered INVALID_DATE.',
+    );
+    expect(parseSun(undefined, DATE, ZONE).detail).toBe('sunrise-sunset.org answered nothing readable.');
+  });
+
+  it('rejects an OK answer whose endpoints are on another Company day', () => {
+    expect(
+      parseSun(
+        { status: 'OK', results: { sunrise: '2026-07-15T11:30:00+00:00', sunset: '2026-07-16T04:00:00+00:00' } },
+        '2026-07-16',
+        'America/Edmonton',
+      ),
+    ).toEqual({ ok: false, detail: 'sunrise-sunset.org returned invalid daylight times.' });
   });
 });
 
@@ -292,6 +312,61 @@ describe('DriveBC (Open511)', () => {
 
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ source: 'road_bc', road: 'Highway 1', description: 'Construction' });
+  });
+
+  it('finds the nearest vertex in a generated large LineString without a variadic limit', () => {
+    const coordinates: unknown[] = [];
+    for (let index = 0; index < 150_000; index += 1) {
+      coordinates.push([-120 + index * 0.00005, 50 + index * 0.00001]);
+    }
+    coordinates.push([BANFF.lng, BANFF.lat]);
+    const large = {
+      headline: 'Large geometry',
+      roads: [{ name: 'Highway 1' }],
+      geography: { type: 'LineString', coordinates },
+    };
+
+    const { feed, events } = parseOpen511Events(200, { events: [large] }, PATH);
+
+    expect(feed).toMatchObject({ ok: true });
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      source: 'road_bc',
+      road: 'Highway 1',
+      description: 'Large geometry',
+    });
+    expect(events[0]?.distanceKm).toBe(0);
+  });
+
+  it('skips mixed invalid positions and unknown geometry types', () => {
+    const mixed = {
+      headline: 'Mixed geometry',
+      roads: [{ name: 'Highway 1' }],
+      geography: {
+        type: 'LineString',
+        coordinates: [
+          null,
+          'not-a-position',
+          ['x', 51],
+          [NaN, 51],
+          [-115.3441, 91],
+          [-115.3441, 51.0891],
+          [181, 51],
+          [-115.3441],
+        ],
+      },
+    };
+    const wrongType = {
+      headline: 'Polygon',
+      roads: [{ name: 'Highway 1' }],
+      geography: { type: 'Polygon', coordinates: [[[-115.3441, 51.0891]]] },
+    };
+
+    const { events } = parseOpen511Events(200, { events: [mixed, wrongType] }, PATH);
+
+    expect(events).toHaveLength(1);
+    expect(events[0]?.description).toBe('Mixed geometry');
+    expect(events[0]?.distanceKm).toBeLessThan(25);
   });
 
   it('reports a feed that did not answer as failed', () => {

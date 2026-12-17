@@ -159,7 +159,7 @@ async function journeyAwaitingKeypress(): Promise<{
 function keypressRequest(messageId: string, digits: string | null, signed = true): Request {
   const url = `${BASE_URL}/api/voice/checkin?messageId=${messageId}`;
   const params: Record<string, string> = digits === null ? {} : { Digits: digits };
-  const body = new FormData();
+  const body = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     body.append(key, value);
   }
@@ -206,6 +206,30 @@ describe('the spoken script', () => {
     );
 
     expect(response.status).toBe(403);
+  });
+
+  // protects: the signature and the Gather callback both use PUBLIC_BASE_URL even when the local request URL differs
+  // fails_when: request.url decides either the signed URL or the callback authority
+  // no_claim: does not prove Twilio accepts the callback URL; no call is placed
+  it('verifies a bodyless GET over the configured authority and builds the callback from it', async () => {
+    const { messageId } = await journeyAwaitingKeypress();
+    const signedUrl = `${BASE_URL}/api/voice/script?messageId=${messageId}`;
+    const localUrl = `http://127.0.0.1:3000/api/voice/script?messageId=${messageId}`;
+
+    const response = await script(
+      new Request(localUrl, {
+        method: 'GET',
+        headers: {
+          'x-twilio-signature': twilio.getExpectedTwilioSignature(AUTH_TOKEN, signedUrl, {}),
+        },
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    const xml = await response.text();
+    expect(xml).toContain(
+      `action="${BASE_URL}/api/voice/checkin?messageId=${messageId}"`,
+    );
   });
 });
 

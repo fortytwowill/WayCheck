@@ -1,4 +1,10 @@
-import { APPROVAL_REASON_SMS_MAX_CHARS, ENROLMENT_LINK_TTL_DAYS, MAX_JOURNEY_HOURS, RISK_SCORE_THRESHOLD_DEFAULT } from '../config';
+import {
+  APPROVAL_REASON_SMS_MAX_CHARS,
+  ENROLMENT_LINK_TTL_DAYS,
+  MAX_JOURNEY_HOURS,
+  RISK_SCORE_THRESHOLD_DEFAULT,
+  ROUTE_DESCRIPTION_MAX_CHARS,
+} from '../config';
 import type { CloseReason, DenialCause, FallbackLadder, PersonRole } from '../db/schema';
 import type { DeclarationStep } from './declaration';
 import type { ApprovalReason, DaylightWindow } from './departure-approval';
@@ -132,13 +138,42 @@ export interface RouteQuestionInput {
   readonly zone: string;
 }
 
+/**
+ * Collapses provider route text to one SMS line and caps it by Unicode code
+ * points, counting the ASCII ellipsis inside the limit when cut.
+ */
+function routeLabel(description: string, index: number): string {
+  const collapsed = description.replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').trim();
+  if (collapsed.length === 0) return `Route ${String(index + 1)}`;
+  let kept = '';
+  let count = 0;
+  let hasMore = false;
+  for (const ch of collapsed) {
+    if (count === ROUTE_DESCRIPTION_MAX_CHARS) {
+      hasMore = true;
+      break;
+    }
+    kept += ch;
+    count += 1;
+  }
+  if (!hasMore) return kept;
+  let head = '';
+  let headCount = 0;
+  for (const ch of kept) {
+    if (headCount === ROUTE_DESCRIPTION_MAX_CHARS - 3) break;
+    head += ch;
+    headCount += 1;
+  }
+  return `${head}...`;
+}
+
 /** The numbered Routes, each with its driving time, its time with breaks and its arrival. */
 export function routeQuestion(input: RouteQuestionInput): string {
   const lines = input.routes.map((route, index) => {
     const driving = formatDuration(Math.round(route.durationSec / 60));
     const estimated = formatDuration(Math.round(route.estimatedDurationSec / 60));
     const arrival = new Date(input.departure.getTime() + route.estimatedDurationSec * 1000);
-    return `${String(index + 1)}: ${route.description}, ${driving} driving, about ${estimated} with breaks, arriving ${formatWallTime(arrival, input.zone)}.`;
+    return `${String(index + 1)}: ${routeLabel(route.description, index)}, ${driving} driving, about ${estimated} with breaks, arriving ${formatWallTime(arrival, input.zone)}.`;
   });
   return `Waycheck: Routes to ${input.destination}. ${lines.join(' ')} Reply with one number.`;
 }

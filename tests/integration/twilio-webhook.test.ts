@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import twilio from 'twilio';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { ConfigError, loadConfig, resetConfigCache } from '@/server/config';
+import { ConfigError, loadConfig, resetConfigCache, TWILIO_WEBHOOK_MAX_BYTES } from '@/server/config';
 import { askApprover } from '@/server/approval-flow';
 import { findApprovalById, insertPendingApproval } from '@/server/db/repo/approval';
 import { insertArrivalExtension } from '@/server/db/repo/arrival-extension';
@@ -57,7 +57,7 @@ function request(
   params: Readonly<Record<string, string>>,
   signature: string | null,
 ): Request {
-  const body = new FormData();
+  const body = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     body.append(key, value);
   }
@@ -335,6 +335,107 @@ describe('the inbound webhook', () => {
 
     expect(response.status).toBe(403);
     expect(await harness.db.select().from(journey)).toEqual([]);
+  });
+
+  // protects: signatures are checked against PUBLIC_BASE_URL with the original query bytes, regardless of the local request URL
+  // fails_when: an internal loopback URL decides the signed URL, or the query string is dropped
+  // no_claim: does not cover a proxy that rewrites the query string before Waycheck sees it
+  it('verifies against the configured public authority and keeps the query string', async () => {
+    const signedUrl = `${BASE_URL}/api/sms?source=test`;
+
+    const response = await inbound(
+      request('http://127.0.0.1:3000/api/sms?source=test', text, sign(signedUrl, text)),
+    );
+
+    expect(response.status).toBe(204);
+    expect(await harness.db.select().from(journey)).toHaveLength(1);
+  });
+
+  // protects: a bounded form exactly at the byte limit is accepted and processed
+  // fails_when: a body at the cap is refused as too large
+  // no_claim: does not prove the padding field is used by any route
+  it('accepts a signed form padded to exactly the byte limit', async () => {
+    const base = { ...text, Pad: '' };
+    const padLength = TWILIO_WEBHOOK_MAX_BYTES - new URLSearchParams(base).toString().length;
+    expect(padLength).toBeGreaterThan(0);
+    const padded = { ...text, Pad: 'a'.repeat(padLength) };
+    expect(new URLSearchParams(padded).toString().length).toBe(TWILIO_WEBHOOK_MAX_BYTES);
+
+    const response = await inbound(request(INBOUND_URL, padded, sign(INBOUND_URL, padded)));
+
+    expect(response.status).toBe(204);
+    expect(await harness.db.select().from(journey)).toHaveLength(1);
+  });
+
+  // protects: oversize, non-form and unreadable bodies are refused before any state change
+  // fails_when: a streamed excess, multipart, invalid UTF-8 or duplicate field reaches handleInbound
+  // no_claim: does not cover a body so slow that the client times out before the cap
+  it('refuses streamed excess, multipart, invalid UTF-8 and duplicate fields without changing state', async () => {
+    const unchanged = async (): Promise<void> => {
+      expect(await harness.db.select().from(journey)).toEqual([]);
+      expect(await harness.db.select().from(messageLog)).toEqual([]);
+    };
+
+    const chunk = new Uint8Array(32 * 1024).fill(97);
+    const excessBody = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(chunk);
+      },
+    });
+    const excess = await inbound(
+      new Request(INBOUND_URL, {
+        method: 'POST',
+        body: excessBody,
+        duplex: 'half',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          'x-twilio-signature': 'present',
+        },
+      } as RequestInit),
+    );
+    expect(excess.status).toBe(413);
+    await unchanged();
+
+    const multipartBody = new FormData();
+    multipartBody.append('MessageSid', 'SM-multipart');
+    multipartBody.append('From', '+14035550101');
+    multipartBody.append('To', '+14035550100');
+    multipartBody.append('Body', 'JOURNEY');
+    const multipart = await inbound(
+      new Request(INBOUND_URL, {
+        method: 'POST',
+        body: multipartBody,
+        headers: { 'x-twilio-signature': 'present' },
+      }),
+    );
+    expect(multipart.status).toBe(415);
+    await unchanged();
+
+    const invalidUtf8 = await inbound(
+      new Request(INBOUND_URL, {
+        method: 'POST',
+        body: new Uint8Array([0xff, 0xfe]),
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          'x-twilio-signature': 'present',
+        },
+      }),
+    );
+    expect(invalidUtf8.status).toBe(400);
+    await unchanged();
+
+    const duplicate = await inbound(
+      new Request(INBOUND_URL, {
+        method: 'POST',
+        body: 'MessageSid=SM-dup&From=%2B14035550101&To=%2B14035550100&Body=JOURNEY&Body=START',
+        headers: {
+          'content-type': 'application/x-www-form-urlencoded',
+          'x-twilio-signature': 'present',
+        },
+      }),
+    );
+    expect(duplicate.status).toBe(400);
+    await unchanged();
   });
 });
 

@@ -9,10 +9,11 @@ import { webDeps } from '@/server/web-deps';
 /**
  * Twilio's inbound SMS webhook: the only way a real text enters Waycheck.
  *
- * Everything here is a trust boundary. The request is unauthenticated until the
- * signature is verified, so nothing is read from the body before that check:
- * without it, anyone who learned this URL could post an `OK` as any Traveller
- * and close a Check-in nobody answered.
+ * Everything here is a trust boundary. The bounded URL-encoded fields are
+ * parsed before the signature check only to select the Company whose saved
+ * token signs the request. No unverified request reaches the Journey or
+ * Check-in handlers: without a valid signature, anyone who learned this URL
+ * could post an `OK` as any Traveller and close a Check-in nobody answered.
  *
  * It replies 204 with no body. Waycheck answers through the outbox, never with
  * TwiML, so a reply survives a crash between the state change and the send

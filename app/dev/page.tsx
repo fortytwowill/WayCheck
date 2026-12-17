@@ -15,7 +15,7 @@ import { JobsTable, JourneysTable, MessagesTable, SimulateForm } from './panels'
  * chosen person, and Messages, Journeys and Jobs read what that produced.
  *
  * 404 unless assertDevTools() passes: the flag is on, the environment is not
- * production, and the request came from this machine.
+ * production, and the request carries the unlocked session cookie.
  *
  * The tab is a query parameter rather than client state, so the whole console is
  * a server component, a tab is linkable, and a form post can come back to the
@@ -58,9 +58,9 @@ function TabLinks({ current }: { current: Tab }) {
 }
 
 export default async function DevConsolePage({ searchParams }: DevConsolePageProps) {
-  const host = (await headers()).get('host');
+  const cookieHeader = (await headers()).get('cookie');
   try {
-    assertDevTools(host);
+    assertDevTools(cookieHeader);
   } catch (error: unknown) {
     // Invariant 1: a developer who meets a 404 here finds the reason in the log.
     devLogger().warn('dev console refused', {

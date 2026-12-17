@@ -7,7 +7,7 @@ Tools that help while building and are switched off or deleted when the applicat
 | Tool | Purpose | Start | Where | Off switch |
 |---|---|---|---|---|
 | Mailpit | Catches all outgoing email: the Undelivered Alert to the operator, magic-link sign-in and bug reports | `bun run dev:tools` | inbox `http://127.0.0.1:8025`, SMTP `127.0.0.1:1025` (ports follow `MAILPIT_UI_PORT` and `SMTP_PORT`) | stop the `dev-tools` profile; set real SMTP settings |
-| Dev console | In-app page: send texts as the Traveller or Monitor, read every text Waycheck "sent", see Journeys and jobs | `bun run dev` with `DEV_TOOLS_ENABLED=true` | `http://localhost:3000/dev` | `DEV_TOOLS_ENABLED=false`, or delete `src/dev/` and `app/dev/` |
+| Dev console | In-app page: send texts as the Traveller or Monitor, read every text Waycheck "sent", see Journeys and jobs | `bun run dev` with `DEV_TOOLS_ENABLED=true` and `DEV_TOOLS_TOKEN` | `http://localhost:3000/dev/unlock`, then `/dev` | `DEV_TOOLS_ENABLED=false`, or delete `src/dev/` and `app/dev/` |
 | Simulator | Same as the console's send form, from the terminal | `bun run sim --from +14035550101 --body START` | terminal | delete `scripts/sim.ts` |
 | Drizzle Studio | Browse and edit tables | `bun run db:studio` | `https://local.drizzle.studio` | do not run it |
 | Test database | Throwaway Postgres on port 5433 for vitest | `kiri compose up -d db-test` | `127.0.0.1:5433` | needed by tests, keep |
@@ -18,12 +18,14 @@ New scripts: `bun run dev:tools` runs `kiri compose --profile dev-tools up -d`. 
 ## Three layers of off switch
 
 1. **Compose profile.** Tool containers sit behind the `dev-tools` and `tunnel` profiles. A plain `kiri compose up` never starts them.
-2. **Environment flag.** `DEV_TOOLS_ENABLED` defaults to `false`. `config.ts` throws at startup if `NODE_ENV=production` and the flag is `true`. In-app dev code checks the flag through one function, `assertDevTools()`.
+2. **Environment flag and token.** `DEV_TOOLS_ENABLED` defaults to `false`. `config.ts` throws at startup if `NODE_ENV=production` and the flag is `true`, and if the flag is `true` without `DEV_TOOLS_TOKEN` (exactly 64 lowercase hex characters, as `openssl rand -hex 32` prints). In-app dev code checks the flag, environment and session cookie through `assertDevTools()`. The token never appears in a URL, a log line or the repository.
 3. **Code isolation.** All dev-only code lives in `src/dev/`, `app/dev/` and `app/api/dev/`. Nothing else imports from `src/dev`. An eslint `import/no-restricted-paths` zone enforces that. (`no-restricted-imports` is already configured for the same files to ban `twilio` and `pg-boss`, and flat config replaces a rule's options rather than merging them, so a second block naming it would silently drop those bans.) Retiring the tools means deleting those folders and the compose profiles, with no other edit.
 
 ## Dev console
 
-Route `/dev` returns 404 unless `assertDevTools()` passes: `DEV_TOOLS_ENABLED=true`, `NODE_ENV` is not `production`, and the Host is a local name. The Host check is only a second line of defence; `bun run dev` binds Next.js to `127.0.0.1` so another machine cannot reach the server directly.
+Route `/dev` returns 404 unless `assertDevTools()` passes: `DEV_TOOLS_ENABLED=true`, `NODE_ENV` is not `production`, and the request carries the session cookie set by `/dev/unlock`. The unlock page takes the exact `DEV_TOOLS_TOKEN` through a password input; a wrong token stays on the page with `Incorrect development tools token.`, and a correct one sets a host-only, `HttpOnly`, `Secure`, `SameSite=Strict` cookie with no persistent lifetime, then redirects to `/dev`. Rotating the token revokes existing cookies. No database access is involved. `bun run dev` binds Next.js to `127.0.0.1`, and the Host-based check is gone. Both dev API routes (`/api/dev/state` and `/api/dev/simulate`) require the same cookie; `/api/dev/simulate` also requires the Console's same-origin check (`originAllowed`) and `Sec-Fetch-Site`. Terminal `bun run sim` remains independent of the browser unlock.
+
+When the dev server is reached from another local origin, set `WAYCHECK_DEV_ORIGINS` to comma-separated bare hostnames or IP literals (bracket IPv6; no scheme, port, path, credentials or wildcard) before `bun run dev`. It is read only in development, ignored in production, and omitted when unset or empty. It enables Next dev asset requests only, not app or dev tools authentication.
 
 | Tab | Shows |
 |---|---|

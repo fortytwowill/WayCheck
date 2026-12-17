@@ -86,14 +86,47 @@ describe('loadConfig', () => {
     ).toThrow(/DEV_TOOLS_ENABLED must be false/);
   });
 
-  // protects: the same flag is allowed outside production
-  // fails_when: the guard is too broad and blocks local development
+  // protects: the same flag is allowed outside production with its token
+  // fails_when: the guard is too broad and blocks local development, or drops the token
   // no_claim: none beyond protects
-  it('allows dev tools outside production', () => {
-    const config = loadConfig({ ...baseEnv, NODE_ENV: 'development', DEV_TOOLS_ENABLED: 'true' });
+  it('allows dev tools outside production with a token', () => {
+    const token = 'a'.repeat(64);
+    const config = loadConfig({
+      ...baseEnv,
+      NODE_ENV: 'development',
+      DEV_TOOLS_ENABLED: 'true',
+      DEV_TOOLS_TOKEN: token,
+    });
 
     expect(config.devToolsEnabled).toBe(true);
+    expect(config.devToolsToken).toBe(token);
   });
+
+  // protects: enabling dev tools without a token refuses to start
+  // fails_when: DEV_TOOLS_ENABLED=true boots with no unlock secret
+  // no_claim: does not prove the unlock page rejects a wrong token
+  it('requires DEV_TOOLS_TOKEN when dev tools are enabled', () => {
+    expect(() =>
+      loadConfig({ ...baseEnv, NODE_ENV: 'development', DEV_TOOLS_ENABLED: 'true' }),
+    ).toThrow(/DEV_TOOLS_ENABLED=true requires DEV_TOOLS_TOKEN/);
+  });
+
+  // protects: the token shape is exactly 64 lowercase hex characters
+  // fails_when: a short, uppercase or non-hex value is accepted
+  // no_claim: none beyond protects
+  it.each(['', 'a'.repeat(63), 'A'.repeat(64), 'g'.repeat(64), 'a'.repeat(65)])(
+    'rejects %o as DEV_TOOLS_TOKEN',
+    (bad) => {
+      expect(() =>
+        loadConfig({
+          ...baseEnv,
+          NODE_ENV: 'development',
+          DEV_TOOLS_ENABLED: 'true',
+          DEV_TOOLS_TOKEN: bad,
+        }),
+      ).toThrow(/DEV_TOOLS_TOKEN/);
+    },
+  );
 
   // protects: the flag is a strict boolean, not a truthy string
   // fails_when: "1", "yes" or "TRUE" quietly enables dev tools in production
@@ -120,6 +153,19 @@ describe('loadConfig', () => {
         BUG_REPORT_PROXY_SECRET: 'a'.repeat(32),
       }).bugReportProxySecret,
     ).toBe('a'.repeat(32));
+  });
+
+  // protects: a Twilio deployment refuses to start without the public origin it signs
+  // fails_when: the signature would be checked against a URL the process invented
+  // no_claim: does not prove Twilio reaches the URL
+  it('requires PUBLIC_BASE_URL for a Twilio deployment', () => {
+    expect(() =>
+      loadConfig({
+        ...baseEnv,
+        SMS_PROVIDER: 'twilio',
+        WAYCHECK_CREDENTIALS_KEY: '0123456789abcdef',
+      }),
+    ).toThrow(/SMS_PROVIDER=twilio requires PUBLIC_BASE_URL/);
   });
 
   // protects: the platform operator being able to sign in with the configured address

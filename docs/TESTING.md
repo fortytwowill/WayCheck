@@ -54,7 +54,7 @@ it('flags an unanswered Check-in once', async () => { /* ... */ });
 | outbox | job runs twice, one message sent; gateway fails twice then succeeds; gateway always fails gives `failed` row and error log | integration |
 | durability | stop the worker with a job due, restart, job runs once | integration |
 | full Journey | `JOURNEY` to `ARRIVED` through `handleInbound` and real pg-boss jobs | end to end |
-| dev tools guard | startup throws when `NODE_ENV=production` and `DEV_TOOLS_ENABLED=true`; `assertDevTools()` fails for a non-local host; dev routes return 404 when the flag is false | integration |
+| dev tools guard | startup throws when `NODE_ENV=production` and `DEV_TOOLS_ENABLED=true`, and when the flag is on without `DEV_TOOLS_TOKEN`; `assertDevTools()` fails without a valid session cookie, with a duplicate cookie, or when the flag is false; dev routes return 404 when the flag is false or the cookie is missing/wrong | integration |
 | dev isolation | the lint rule fails a file outside `src/dev` that imports from it | lint check |
 | `health` | the three checks, each healthy and unhealthy; a beat exactly at the threshold is fresh, one millisecond past it is stale; a future beat is fresh, not skew to alert on | unit |
 | Watchdog | a stale beat opens one outage and texts the Traveller and the Monitor once; a second cycle re-sends nothing; recovery closes the outage and texts both; a second outage announces itself; the dead-man URL is pinged only when healthy; a failed send leaves a `failed` row while the other recipient is still told; a sent-but-unrecorded text is not marked `failed`; the sweep never adopts a Watchdog row; START is refused while an outage is open and works once it closes | integration |

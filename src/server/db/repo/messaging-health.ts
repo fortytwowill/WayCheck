@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 import type { MessagingVerdict } from '../../domain/messaging-health';
 import type { Database, Executor } from '../client';
@@ -49,9 +49,9 @@ function failingSinceAfter(
 
 /**
  * Stores the verdict and returns the one it replaced, so the caller can decide
- * whether to mail. Read and write share one transaction, with the row locked, so
- * two checks of the same Company cannot both see "previously ok" and both mail
- * that messaging is down.
+ * whether to mail. Read and write share one transaction, with a transaction
+ * advisory lock on the Company, so two first checks cannot both see no row and
+ * both mail that messaging is down.
  */
 export async function saveMessagingHealth(
   db: Database,
@@ -60,12 +60,10 @@ export async function saveMessagingHealth(
   now: Date,
 ): Promise<MessagingCheckOutcome> {
   return db.transaction(async (tx) => {
-    const [locked] = await tx
-      .select()
-      .from(messagingHealth)
-      .where(eq(messagingHealth.companyId, companyId))
-      .for('update');
-    const previous: MessagingHealth | undefined = locked;
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`messaging-health:${companyId}`}, 0))`,
+    );
+    const previous = await findMessagingHealth(tx, companyId);
 
     const current: MessagingHealth = {
       companyId,

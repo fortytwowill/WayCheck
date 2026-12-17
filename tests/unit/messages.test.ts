@@ -411,6 +411,31 @@ describe('the Route list and the texts around it', () => {
     );
   });
 
+  it('collapses and caps provider route text while keeping choices, times and the reply instruction', () => {
+    const long = `Highway 1\n\t with control\u0007 and format\u202E ${'x'.repeat(300)}`;
+    const body = routeQuestion({
+      destination: 'Red Deer',
+      departure: new Date('2026-07-15T20:30:00.000Z'),
+      routes: [
+        { description: '', durationSec: 9240, distanceKm: 255, estimatedDurationSec: 10800, polyline: null },
+        { description: long, durationSec: 10800, distanceKm: 300, estimatedDurationSec: 12600, polyline: null },
+      ],
+      zone: 'America/Edmonton',
+    });
+
+    expect(body).toContain('1: Route 1, 2 h 34 min driving, about 3 h with breaks, arriving 17:30.');
+    expect(body).toContain('2: Highway 1 with control and format');
+    expect(body).toContain('3 h driving, about 3 h 30 min with breaks, arriving 18:00.');
+    expect(body).toContain('Reply with one number.');
+    expect(body).not.toMatch(/[\u0000-\u001F\u007F\u202E]/);
+
+    const labelStart = body.indexOf('2: ') + 3;
+    const labelEnd = body.indexOf(', 3 h driving');
+    const label = body.slice(labelStart, labelEnd);
+    expect([...label]).toHaveLength(100);
+    expect(label.endsWith('...')).toBe(true);
+  });
+
   it('says the list is on its way while the Routes are still being looked up', () => {
     expect(routesPending()).toBe('Waycheck: still looking up your Routes. The list is on its way.');
   });

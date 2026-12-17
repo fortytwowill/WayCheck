@@ -103,6 +103,79 @@ curl http://127.0.0.1:3000/api/health   # {"status":"ok","database":"up",…}
 product's liveness check. `worker` gets 40 s to stop because pg-boss waits up to
 30 s for running jobs.
 
+## Upgrade PostgreSQL 16 to 19 (one-time)
+
+Postgres 16 to 19 is a logical backup and restore, not a Drizzle migration. The
+PG16 Compose file mounted `db-data` at `/var/lib/postgresql/data`; the PG19 file
+mounts `db-data` at `/var/lib/postgresql`. The old cluster cannot be mounted by
+the new image. The report's silent-reset outcome was not reproduced; the
+incompatible layout alone requires this runbook.
+
+Keep the old PG16 Compose file, `.env.production` and the old `db-data` volume.
+Never delete or reuse the old volume. Save the PG16 file before updating (it is
+in history at `2f687fb`) and use two project identities:
+
+```bash
+OLD="kiri compose --env-file .env.production -f docker-compose.pg16.prod.yml"
+NEW="kiri compose --env-file .env.production -f docker-compose.prod.yml -p waycheck-prod-pg19"
+```
+
+1. Stop the old app's processes, keeping its database running for the dump:
+
+```bash
+$OLD stop web worker watchdog
+```
+
+2. Dump `waycheck` into a protected archive and check the archive:
+
+```bash
+umask 077
+dump="waycheck-pg16-$(date +%Y%m%d-%H%M%S).dump"
+$OLD exec -T db pg_dump -U waycheck -Fc waycheck > "$dump"
+$OLD exec -T db pg_restore --list < "$dump" > /dev/null
+```
+
+3. Start only the new PG19 database with a fresh named volume and the same app
+   credentials. `-p waycheck-prod-pg19` creates the fresh volume
+   `waycheck-prod-pg19_db-data`; do not attach the old volume:
+
+```bash
+$NEW up -d db
+```
+
+4. Restore into the empty database without `--clean`:
+
+```bash
+$NEW exec -T db pg_restore --single-transaction -U waycheck -d waycheck < "$dump"
+```
+
+5. Before running migrate or starting the new app, compare the source and target
+   major versions, Company/Traveller/Journey and message counts, and the
+   migration ledger:
+
+```bash
+counts="SELECT (SELECT count(*) FROM company) AS companies, (SELECT count(*) FROM person WHERE role = 'traveller') AS travellers, (SELECT count(*) FROM journey) AS journeys, (SELECT count(*) FROM message_log) AS messages, (SELECT count(*) FROM drizzle.__drizzle_migrations) AS migrations;"
+
+$OLD exec -T db psql -U waycheck -d waycheck -Atc 'SHOW server_version_num'
+$NEW exec -T db psql -U waycheck -d waycheck -Atc 'SHOW server_version_num'
+$OLD exec -T db psql -U waycheck -d waycheck -Atc "$counts"
+$NEW exec -T db psql -U waycheck -d waycheck -Atc "$counts"
+```
+
+6. Only once the restore and comparisons agree, use `waycheck-prod-pg19` for the
+   existing one-shot migrate and start the new app:
+
+```bash
+$NEW --profile migrate run --rm migrate
+$NEW up -d web worker watchdog
+```
+
+Before admitting writes, a failed restore or verification means keep the new app
+off and resume the old project with `$OLD up -d web worker watchdog`. After
+admitting writes, restarting the old cluster is not a safe rollback: restore the
+archive instead. All new-stack operations must use `-p waycheck-prod-pg19`; the
+existing image and mount pins stay.
+
 ## Update
 
 ```bash

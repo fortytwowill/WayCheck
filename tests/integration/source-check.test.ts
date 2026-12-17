@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { SOURCE_RESPONSE_MAX_BYTES } from '@/server/config';
 import { sealCredential } from '@/server/crypto/credentials';
 import { upsertCredentialFields } from '@/server/db/repo/credential';
 import { findSourceCheck } from '@/server/db/repo/source-check';
@@ -156,6 +157,39 @@ describe('a declared Journey is checked against the outside sources', () => {
     expect(raw).not.toContain(GOOGLE_KEY);
     expect(raw).not.toContain(ALBERTA_KEY);
     expect(raw).not.toContain('key=');
+  });
+
+  it('records an oversized enabled road feed as failed without failing the job or losing other results', async () => {
+    await saveKeys();
+    const declared = await readyJourney();
+    const overloaded: typeof fetch = async (input) => {
+      const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      if (url.host === '511.alberta.ca') {
+        calls.push(url.host);
+        return new Response('x', {
+          status: 200,
+          headers: { 'content-length': String(SOURCE_RESPONSE_MAX_BYTES + 1) },
+        });
+      }
+      return stub(input);
+    };
+
+    await expect(
+      runSourceCheck(harness.deps, { journeyId: declared.id }, overloaded),
+    ).resolves.toBeUndefined();
+
+    const stored = await findSourceCheck(harness.db, declared.id);
+    const result = SourceCheckResultSchema.parse(stored?.result);
+    expect(result.roads.feeds).toEqual([
+      {
+        source: 'road_alberta',
+        ok: false,
+        detail: 'Response from 511.alberta.ca exceeded the size limit.',
+      },
+    ]);
+    expect(result.weather.start.ok).toBe(true);
+    expect(result.daylight.start.ok).toBe(true);
+    expect(result.route.ok).toBe(true);
   });
 
   it('checks the Route the Traveller chose from the list, not the first one', async () => {

@@ -7,7 +7,7 @@ import type {
 } from '../db/schema';
 import { formatDuration, formatWallTime } from './parse-time';
 import { riskBreakdown, WEATHER_POINTS, type RiskFactor } from './risk-score';
-import { isInTheDark, type SourceCheckResult } from './source-check';
+import { isInTheDark, validSunWindow, type SourceCheckResult } from './source-check';
 import { MS_PER_MINUTE } from '../clock';
 
 /**
@@ -121,13 +121,13 @@ type Outcome = { readonly ok: boolean; readonly detail: string };
 function perPlace<T extends Outcome>(
   places: SourceCheckResult['places'],
   checks: { readonly start: T; readonly destination: T },
-  good: (check: T) => string,
+  good: (check: T, which: 'start' | 'destination') => string,
 ): string[] {
   return (['start', 'destination'] as const).map((which) => {
     const place = places[which];
     if (!place.ok) return `${place.query}: ${place.detail}`;
     const check = checks[which];
-    return `${place.address ?? place.query}: ${check.ok ? good(check) : check.detail}`;
+    return `${place.address ?? place.query}: ${check.ok ? good(check, which) : check.detail}`;
   });
 }
 
@@ -183,33 +183,26 @@ function nightSources(
   declared: NightTravelAnswer | null,
 ): Checked {
   const { zone, departure, arrival } = input;
-  const time = (iso: string | undefined): string =>
-    iso === undefined ? DASH : formatWallTime(new Date(iso), zone);
+  const windows = {
+    start: validSunWindow(result.daylight.start),
+    destination: validSunWindow(result.daylight.destination),
+  };
 
-  const lines = perPlace(
-    result.places,
-    result.daylight,
-    (check) => `sunrise ${time(check.sunrise)}, sunset ${time(check.sunset)}`,
-  );
+  const lines = perPlace(result.places, result.daylight, (_check, which) => {
+    const window = windows[which];
+    return window
+      ? `sunrise ${formatWallTime(window.sunrise, zone)}, sunset ${formatWallTime(window.sunset, zone)}`
+      : 'Daylight times unavailable.';
+  });
 
-  const { start, destination } = result.daylight;
-  if (
-    departure &&
-    arrival &&
-    start.ok &&
-    destination.ok &&
-    start.sunrise &&
-    start.sunset &&
-    destination.sunrise &&
-    destination.sunset
-  ) {
+  if (departure && arrival && windows.start && windows.destination) {
     const dark = isInTheDark({
       departure,
       arrival,
-      startSunrise: new Date(start.sunrise),
-      startSunset: new Date(start.sunset),
-      destinationSunrise: new Date(destination.sunrise),
-      destinationSunset: new Date(destination.sunset),
+      startSunrise: windows.start.sunrise,
+      startSunset: windows.start.sunset,
+      destinationSunrise: windows.destination.sunrise,
+      destinationSunset: windows.destination.sunset,
     });
     const span = `Departure ${formatWallTime(departure, zone)} and arrival ${formatWallTime(arrival, zone)}`;
     lines.push(dark ? `${span} are partly in the dark.` : `${span} are in daylight.`);

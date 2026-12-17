@@ -35,6 +35,14 @@ const envSchema = z.object({
   DATABASE_URL: z.string({ error: 'is required' }).min(1, { error: 'is required' }),
   DATABASE_URL_TEST: z.string().min(1).optional(),
   DEV_TOOLS_ENABLED: z.enum(['true', 'false'], { error: 'must be "true" or "false"' }).optional(),
+  /**
+   * Secret for the dev console unlock page. 64 lowercase hex characters, as
+   * `openssl rand -hex 32` prints. Required when the dev tools are enabled.
+   */
+  DEV_TOOLS_TOKEN: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/, { error: 'must be 64 lowercase hex characters' })
+    .optional(),
   CHECKIN_REPLY_WINDOW_MIN: minutesSchema.optional(),
   ARRIVAL_ALERT_WAIT_MIN: minutesSchema.optional(),
   APPROVAL_TIMEOUT_MIN: minutesSchema.optional(),
@@ -140,6 +148,8 @@ export const RISK_SCORE_THRESHOLD_DEFAULT = 5;
 export const MONITOR_NOTE_MAX_CHARS = 500;
 /** An Approver's text carries the reason cut to this length, so it stays one SMS segment or so. */
 export const APPROVAL_REASON_SMS_MAX_CHARS = 100;
+/** Longest provider route description shown in the SMS route-choice prompt. */
+export const ROUTE_DESCRIPTION_MAX_CHARS = 100;
 /** Rows the Reports screen shows; the workbook always has every row. */
 export const REPORT_TABLE_MAX_ROWS = 200;
 /** Highest weight of every answer plus the long-Journey point: 2+2+2+3+3+1+2+1. */
@@ -167,6 +177,12 @@ export const WATCHDOG_INTERVAL_MAX_SEC = 300;
  * source check that runs when a declaration completes.
  */
 export const SOURCE_PROBE_TIMEOUT_MS = 10_000;
+
+/** Largest response body the shared outside-source fetch will read. */
+export const SOURCE_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
+
+/** Largest Twilio webhook form body accepted before signature verification. */
+export const TWILIO_WEBHOOK_MAX_BYTES = 64 * 1024;
 
 /**
  * A Watchdog check this many seconds past due is late: a cycle that texts every
@@ -302,6 +318,7 @@ export interface Config {
   readonly databaseUrl: string;
   readonly databaseUrlTest: string | undefined;
   readonly devToolsEnabled: boolean;
+  readonly devToolsToken: string | undefined;
   readonly checkInReplyWindowMin: number;
   readonly arrivalAlertWaitMin: number;
   /** How long an Approver has to answer before the next one is asked. */
@@ -367,6 +384,10 @@ export function loadConfig(env: RawEnv): Config {
     );
   }
 
+  if (devToolsEnabled && !value.DEV_TOOLS_TOKEN) {
+    throw new ConfigError('DEV_TOOLS_ENABLED=true requires DEV_TOOLS_TOKEN.');
+  }
+
   if (nodeEnv === 'production' && !value.BUG_REPORT_PROXY_SECRET) {
     throw new ConfigError(
       'BUG_REPORT_PROXY_SECRET is required in production to authenticate the trusted proxy.',
@@ -409,6 +430,7 @@ export function loadConfig(env: RawEnv): Config {
     databaseUrl: value.DATABASE_URL,
     databaseUrlTest: value.DATABASE_URL_TEST,
     devToolsEnabled,
+    devToolsToken: value.DEV_TOOLS_TOKEN,
     checkInReplyWindowMin: value.CHECKIN_REPLY_WINDOW_MIN ?? DEFAULTS.CHECKIN_REPLY_WINDOW_MIN,
     arrivalAlertWaitMin: value.ARRIVAL_ALERT_WAIT_MIN ?? DEFAULTS.ARRIVAL_ALERT_WAIT_MIN,
     approvalTimeoutMin: value.APPROVAL_TIMEOUT_MIN ?? DEFAULTS.APPROVAL_TIMEOUT_MIN,

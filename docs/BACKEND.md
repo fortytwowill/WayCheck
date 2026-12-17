@@ -68,7 +68,7 @@ src/server/
     create-gateway.ts  picks fake or Twilio from SMS_PROVIDER
     twilio-gateway.ts  the only code that sends a real text or places a call
     twilio-signature.ts the trust boundary for both Twilio webhooks
-    twilio-webhook.ts  what all four Twilio routes do first: provider gate, form, signature
+    twilio-webhook.ts  what all four Twilio routes do first: provider gate, bounded form, signature
   inbound/
     handle-inbound.ts
     flow-context.ts    what both flows are handed, and the outbox helpers
@@ -329,10 +329,15 @@ interface MessageGateway {
 
 ### Webhooks
 
-Both answer 404 unless `SMS_PROVIDER=twilio`, and both verify
-`X-Twilio-Signature` before reading anything from the body. Twilio signs the URL
-it was configured with, which behind a tunnel or a proxy is not the URL the
-process sees, so the check uses `PUBLIC_BASE_URL`.
+They answer 404 unless `SMS_PROVIDER=twilio`. Each requires a non-empty
+`X-Twilio-Signature` and a configured `PUBLIC_BASE_URL`, reads only a bounded
+`application/x-www-form-urlencoded` form, and uses those bounded fields to
+select the Company whose saved token signs the request. No unverified request
+reaches the Journey or Check-in handlers. An unsupported media type answers
+415, an oversize body 413, and an unreadable body or duplicate form field 400.
+Twilio signs the URL it was configured with, which behind a tunnel or a proxy
+is not the URL the process sees, so the check rebuilds it on `PUBLIC_BASE_URL`
+while keeping the request's original query string.
 
 | Route | What it does |
 |---|---|

@@ -69,7 +69,7 @@ describe('DriveBC and sunrise-sunset.org', () => {
     expect(classifyOpen511Response(200, { events: [] }).ok).toBe(true);
   });
 
-  it('shows sunrise and sunset in the Company zone', () => {
+  it('shows sunrise and sunset in the Company zone across UTC midnight', () => {
     expect(
       classifySunResponse(
         {
@@ -77,7 +77,42 @@ describe('DriveBC and sunrise-sunset.org', () => {
           results: { sunrise: '2026-11-07T14:39:38+00:00', sunset: '2026-11-08T00:00:19+00:00' },
         },
         'UTC',
+        '2026-11-07',
       ),
     ).toEqual({ ok: true, detail: 'Calgary today: sunrise 14:39, sunset 00:00.' });
+  });
+
+  it('rejects an OK answer with neither endpoint on the requested Company day', () => {
+    expect(
+      classifySunResponse(
+        {
+          status: 'OK',
+          results: { sunrise: '2026-11-07T14:39:38+00:00', sunset: '2026-11-08T00:00:19+00:00' },
+        },
+        'UTC',
+        '2026-11-09',
+      ),
+    ).toEqual({ ok: false, detail: 'sunrise-sunset.org returned invalid daylight times.' });
+  });
+
+  it('keeps the non-OK status text', () => {
+    expect(classifySunResponse({ status: 'INVALID_DATE' }, 'UTC', '2026-11-07')).toEqual({
+      ok: false,
+      detail: 'sunrise-sunset.org answered INVALID_DATE.',
+    });
+  });
+
+  it.each([
+    ['a timestamp with no offset', '2026-11-07T14:39:38', '2026-11-08T00:00:19+00:00'],
+    ['a reversed window', '2026-11-08T00:00:19+00:00', '2026-11-07T14:39:38+00:00'],
+    [
+      'a window of 24 hours or more',
+      '2026-11-07T00:00:00+00:00',
+      '2026-11-08T00:00:00+00:00',
+    ],
+  ])('rejects %s', (_name, sunrise, sunset) => {
+    expect(
+      classifySunResponse({ status: 'OK', results: { sunrise, sunset } }, 'UTC', '2026-11-07'),
+    ).toEqual({ ok: false, detail: 'sunrise-sunset.org returned invalid daylight times.' });
   });
 });
