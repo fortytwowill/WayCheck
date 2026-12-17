@@ -25,7 +25,7 @@ describe('dev isolation lint rule', () => {
   it('fails a file outside the dev folders that imports from src/dev', async () => {
     const rules = await lint(
       'src/server/dev-isolation-probe.ts',
-      "import { isLocalHost } from '@/dev/guard';\nexport const probe = isLocalHost;\n",
+      "import { assertDevTools } from '@/dev/guard';\nexport const probe = assertDevTools;\n",
     );
     expect(rules).toContain(RULE);
   }, 20000);
@@ -33,7 +33,7 @@ describe('dev isolation lint rule', () => {
   it('fails a relative import too, not only the @/ alias', async () => {
     const rules = await lint(
       'src/server/dev-isolation-probe.ts',
-      "import { isLocalHost } from '../dev/guard';\nexport const probe = isLocalHost;\n",
+      "import { assertDevTools } from '../dev/guard';\nexport const probe = assertDevTools;\n",
     );
     expect(rules).toContain(RULE);
   });
@@ -41,7 +41,7 @@ describe('dev isolation lint rule', () => {
   it('allows dev code to import its own modules', async () => {
     const rules = await lint(
       'src/dev/dev-isolation-probe.ts',
-      "import { isLocalHost } from '@/dev/guard';\nexport const probe = isLocalHost;\n",
+      "import { assertDevTools } from '@/dev/guard';\nexport const probe = assertDevTools;\n",
     );
     expect(rules).not.toContain(RULE);
   });
@@ -49,7 +49,7 @@ describe('dev isolation lint rule', () => {
   it('allows a dev route to import the dev folder', async () => {
     const rules = await lint(
       'app/api/dev/probe/route.ts',
-      "import { isLocalHost } from '@/dev/guard';\nexport const probe = isLocalHost;\n",
+      "import { assertDevTools } from '@/dev/guard';\nexport const probe = assertDevTools;\n",
     );
     expect(rules).not.toContain(RULE);
   });

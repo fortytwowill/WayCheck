@@ -1,3 +1,5 @@
+'use client';
+
 import { Alert, Button, Code, NativeSelect, Stack, Table, Text, Textarea } from '@mantine/core';
 
 import type { DevJourney, DevJobs, DevMessage, DevPerson } from '@/dev/queries';
@@ -7,9 +9,9 @@ import type { DevJourney, DevJobs, DevMessage, DevPerson } from '@/dev/queries';
  * console never edits state by hand, so it cannot hide a bug in the transition
  * rules. The fourth posts a text through the same path a real one takes.
  *
- * Server components throughout. The Mantine inputs below render ordinary form
- * controls with `name` attributes, so Simulate submits without any client
- * JavaScript of its own.
+ * Client components so Mantine's compound Table parts resolve under the App
+ * Router. The inputs below render ordinary form controls with `name`
+ * attributes, so Simulate still submits as a native form post.
  */
 
 /** Instants are shown in full UTC: a dev tool must not be ambiguous about time. */

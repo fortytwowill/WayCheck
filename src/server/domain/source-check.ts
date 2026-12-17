@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { MS_PER_DAY } from '../clock';
 import { weatherCondition, type WeatherCondition } from '../db/schema';
 
 /**
@@ -131,6 +132,32 @@ export function googleWeatherCondition(type: string): WeatherCondition {
 export interface LatLng {
   readonly lat: number;
   readonly lng: number;
+}
+
+const IsoInstant = z.iso.datetime({ offset: true });
+
+/**
+ * A daylight lookup's sunrise and sunset as instants, or null when the lookup
+ * failed, either timestamp is not an ISO instant with an explicit zone, or the
+ * elapsed window is not strictly between zero and one day. Older rows may carry
+ * loose strings, so the stored schema stays narrow and this check rejects them.
+ */
+export function validSunWindow(
+  check: SourceCheckResult['daylight']['start'],
+): { readonly sunrise: Date; readonly sunset: Date } | null {
+  if (!check.ok || check.sunrise === undefined || check.sunset === undefined) return null;
+  if (
+    !IsoInstant.safeParse(check.sunrise).success ||
+    !IsoInstant.safeParse(check.sunset).success
+  ) {
+    return null;
+  }
+  const sunrise = new Date(check.sunrise);
+  const sunset = new Date(check.sunset);
+  if (!Number.isFinite(sunrise.getTime()) || !Number.isFinite(sunset.getTime())) return null;
+  const elapsed = sunset.getTime() - sunrise.getTime();
+  if (!(elapsed > 0 && elapsed < MS_PER_DAY)) return null;
+  return { sunrise, sunset };
 }
 
 const KM_PER_DEGREE_LAT = 110.574;

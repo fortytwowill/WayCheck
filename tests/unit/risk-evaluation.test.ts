@@ -176,6 +176,53 @@ describe('where the sources disagree with the Traveller', () => {
     ]);
   });
 
+  it('keeps a failed daylight lookup detail and makes no daylight claim', () => {
+    const failed = result({
+      daylight: {
+        start: { ok: false, detail: 'sunrise-sunset.org answered nothing readable.' },
+        destination: { ok: false, detail: 'sunrise-sunset.org returned invalid daylight times.' },
+      },
+    });
+
+    const night = row(evaluate({ sources: { checkedAt: CHECKED_AT, result: failed } }), 'night');
+    expect(night.sources).toEqual([
+      'Calgary, AB, Canada: sunrise-sunset.org answered nothing readable.',
+      'Banff, AB, Canada: sunrise-sunset.org returned invalid daylight times.',
+    ]);
+    expect(night.flag).toBeNull();
+  });
+
+  it('shows daylight times unavailable for a legacy pair marked ok and claims nothing', () => {
+    const legacy = result({
+      daylight: {
+        start: { ok: true, detail: '', sunrise: 'not-a-date', sunset: '2026-07-16T04:00:00.000Z' },
+        destination: {
+          ok: true,
+          detail: '',
+          sunrise: '2026-07-16T04:00:00.000Z',
+          sunset: '2026-07-15T11:30:00.000Z',
+        },
+      },
+    });
+
+    const night = row(
+      evaluate({
+        answers: { ...ANSWERS, nightTravel: 'yes' },
+        departure: new Date('2026-07-15T10:00:00.000Z'),
+        arrival: new Date('2026-07-15T14:00:00.000Z'),
+        sources: { checkedAt: CHECKED_AT, result: legacy },
+      }),
+      'night',
+    );
+
+    expect(night.sources).toEqual([
+      'Calgary, AB, Canada: Daylight times unavailable.',
+      'Banff, AB, Canada: Daylight times unavailable.',
+    ]);
+    expect(night.flag).toBeNull();
+    expect((night.sources ?? []).join(' ')).not.toMatch(/in the dark|in daylight/);
+  });
+
   it('flags a departure before sunrise that the Traveller said was not in the dark', () => {
     const dark = evaluate({
       departure: new Date('2026-07-15T10:00:00.000Z'),

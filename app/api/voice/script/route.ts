@@ -26,7 +26,7 @@ const querySchema = z.object({ messageId: z.uuid() });
 
 async function handle(request: Request): Promise<Response> {
   const context = webContext();
-  const { config, db, log } = context;
+  const { db, log } = context;
 
   const verified = await verifyTwilioWebhook(
     request,
@@ -55,7 +55,7 @@ async function handle(request: Request): Promise<Response> {
     const script = voiceCheckInScript({ sequence: awaiting?.seq ?? 0 });
     const actionUrl = new URL(
       `/api/voice/checkin?messageId=${row.id}`,
-      config.publicBaseUrl ?? request.url,
+      verified.publicBaseUrl,
     ).toString();
 
     log.info('voice Check-in script served', { messageId: row.id, seq: awaiting?.seq });

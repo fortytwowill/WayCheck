@@ -1,5 +1,10 @@
-import { SOURCE_PROBE_TIMEOUT_MS } from '../config';
-import type { LatLng } from '../domain/source-check';
+import { SOURCE_PROBE_TIMEOUT_MS, SOURCE_RESPONSE_MAX_BYTES } from '../config';
+import {
+  validSunWindow,
+  type LatLng,
+  type SourceCheckResult,
+} from '../domain/source-check';
+import { BodyTooLargeError, readBoundedText } from '../http-body';
 
 /**
  * What `check.ts` (a declared Journey) and `probes.ts` (a Settings key test)
@@ -19,13 +24,46 @@ export async function fetchText(
   init: RequestInit = {},
 ): Promise<{ status: number; body: string }> {
   const host = new URL(url).host;
+  const signal = AbortSignal.timeout(SOURCE_PROBE_TIMEOUT_MS);
+  let response: Response;
   try {
-    const response = await fetchImpl(url, {
+    response = await fetchImpl(url, {
       ...init,
-      signal: AbortSignal.timeout(SOURCE_PROBE_TIMEOUT_MS),
+      redirect: 'error',
+      signal,
     });
-    return { status: response.status, body: await response.text() };
   } catch (error: unknown) {
+    const timedOut = error instanceof Error && error.name === 'TimeoutError';
+    throw new SourceUnreachableError(
+      timedOut
+        ? `No answer from ${host} within ${String(SOURCE_PROBE_TIMEOUT_MS / 1000)} s.`
+        : `Could not reach ${host}.`,
+    );
+  }
+
+  try {
+    const advertised = response.headers.get('content-length');
+    if (
+      advertised !== null &&
+      /^\d+$/.test(advertised) &&
+      Number(advertised) > SOURCE_RESPONSE_MAX_BYTES
+    ) {
+      try {
+        await response.body?.cancel();
+      } catch {
+        // A failed cancel must not hide the size refusal.
+      }
+      throw new SourceUnreachableError(`Response from ${host} exceeded the size limit.`);
+    }
+    const body = await readBoundedText(response.body, SOURCE_RESPONSE_MAX_BYTES);
+    return { status: response.status, body };
+  } catch (error: unknown) {
+    if (error instanceof SourceUnreachableError) {
+      throw error;
+    }
+    if (error instanceof BodyTooLargeError) {
+      throw new SourceUnreachableError(`Response from ${host} exceeded the size limit.`);
+    }
     const timedOut = error instanceof Error && error.name === 'TimeoutError';
     throw new SourceUnreachableError(
       timedOut
@@ -60,6 +98,38 @@ export function localDateIso(instant: Date, zone: string): string {
 
 export function sunriseSunsetUrl(at: LatLng, date: string): string {
   return `https://api.sunrise-sunset.org/json?lat=${String(at.lat)}&lng=${String(at.lng)}&formatted=0&date=${date}`;
+}
+
+/**
+ * Reads a sunrise-sunset.org answer for the requested Company calendar day.
+ * Non-OK responses keep their status text. An OK answer whose pair is unusable
+ * or has neither endpoint on that day returns an invalid-times failure without
+ * timestamps; a valid short window crossing midnight is kept.
+ */
+export function parseSun(
+  json: unknown,
+  date: string,
+  zone: string,
+): SourceCheckResult['daylight']['start'] {
+  const body = asObject(json);
+  const status = text(body.status);
+  if (status === 'OK') {
+    const results = asObject(body.results);
+    const sunrise = text(results.sunrise);
+    const sunset = text(results.sunset);
+    if (sunrise && sunset) {
+      const check = { ok: true, detail: '', sunrise, sunset };
+      const window = validSunWindow(check);
+      if (
+        window &&
+        (localDateIso(window.sunrise, zone) === date || localDateIso(window.sunset, zone) === date)
+      ) {
+        return check;
+      }
+    }
+    return { ok: false, detail: 'sunrise-sunset.org returned invalid daylight times.' };
+  }
+  return { ok: false, detail: `sunrise-sunset.org answered ${status ?? 'nothing readable'}.` };
 }
 
 export function googleWeatherUrl(key: string, at: LatLng): string {

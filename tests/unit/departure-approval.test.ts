@@ -77,6 +77,17 @@ describe('daylightVerdict', () => {
       kind: 'unknown',
     });
   });
+
+  it('is unknown for an ok-marked legacy pair that is reversed or has loose ISO', () => {
+    const legacy: SourceCheckResult['daylight'] = {
+      start: { ok: true, detail: '', sunrise: SUNSET, sunset: SUNRISE },
+      destination: { ok: true, detail: '', sunrise: '2026-07-15T11:30:00', sunset: SUNSET },
+    };
+    expect(daylightVerdict({ departure: DEPARTURE, arrival: ARRIVAL, daylight: legacy })).toEqual({
+      kind: 'unknown',
+    });
+    expect(daylightWindow(legacy)).toBeNull();
+  });
 });
 
 describe('departureApprovalReasons', () => {

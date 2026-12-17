@@ -5,6 +5,7 @@ import {
   googleWeatherUrl,
   localDateIso,
   parseJson,
+  parseSun,
   SourceUnreachableError,
   sunriseSunsetUrl,
   text,
@@ -81,19 +82,15 @@ export function classifyOpen511Response(status: number, json: unknown): ProbeRes
   return { ok: false, detail: `DriveBC answered HTTP ${String(status)}.` };
 }
 
-export function classifySunResponse(json: unknown, zone: string): ProbeResult {
-  const body = asObject(json);
-  const status = text(body.status);
-  const results = asObject(body.results);
-  const sunrise = text(results.sunrise);
-  const sunset = text(results.sunset);
-  if (status === 'OK' && sunrise && sunset) {
+export function classifySunResponse(json: unknown, zone: string, date: string): ProbeResult {
+  const check = parseSun(json, date, zone);
+  if (check.ok && check.sunrise && check.sunset) {
     return {
       ok: true,
-      detail: `Calgary today: sunrise ${formatWallTime(new Date(sunrise), zone)}, sunset ${formatWallTime(new Date(sunset), zone)}.`,
+      detail: `Calgary today: sunrise ${formatWallTime(new Date(check.sunrise), zone)}, sunset ${formatWallTime(new Date(check.sunset), zone)}.`,
     };
   }
-  return { ok: false, detail: `sunrise-sunset.org answered ${status ?? 'nothing readable'}.` };
+  return { ok: false, detail: check.detail };
 }
 
 export interface ProbeInput {
@@ -148,7 +145,7 @@ export async function probeSource(
       case 'sunrise_sunset': {
         const date = localDateIso(input.now, input.zone);
         const answer = await fetchText(sunriseSunsetUrl(CALGARY, date), fetchImpl);
-        return classifySunResponse(parseJson(answer.body), input.zone);
+        return classifySunResponse(parseJson(answer.body), input.zone, date);
       }
     }
   } catch (error: unknown) {

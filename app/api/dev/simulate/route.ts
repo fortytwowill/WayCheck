@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
 import { devDeps } from '@/dev/deps';
-import { devLogger, devRouteDenial, requestHost } from '@/dev/guard';
+import { devLogger, devRouteDenial } from '@/dev/guard';
 import { findSimulationTarget } from '@/dev/queries';
+import { getConfig } from '@/server/config';
+import { originAllowed } from '@/server/console/api';
 import { handleInbound } from '@/server/inbound/handle-inbound';
 
 /**
@@ -38,24 +40,13 @@ export async function POST(request: Request): Promise<Response> {
   const denial = devRouteDenial(request);
   if (denial) return denial;
   // Block cross-site form submissions: a malicious page the developer visits
-  // could otherwise POST here with a spoofed Host. Same-origin requests from
-  // the dev console itself always send one of these headers.
-  // The Origin must name the host this request arrived on, so a page served by
-  // any other server — another local app on a different port included — cannot
-  // drive the simulator either.
-  const origin = request.headers.get('origin');
-  const secFetchSite = request.headers.get('sec-fetch-site');
-  if (origin !== null) {
-    let originHost: string | null = null;
-    try {
-      originHost = new URL(origin).host;
-    } catch {
-      originHost = null;
-    }
-    if (originHost === null || originHost !== requestHost(request)) {
-      return Response.json({ error: 'cross-origin simulate requests are refused' }, { status: 403 });
-    }
+  // could otherwise POST here. The shared Console origin check compares the
+  // full Origin against this app's own origin, so another local app on a
+  // different port cannot drive the simulator either.
+  if (!originAllowed(request, getConfig().publicBaseUrl)) {
+    return Response.json({ error: 'cross-origin simulate requests are refused' }, { status: 403 });
   }
+  const secFetchSite = request.headers.get('sec-fetch-site');
   if (secFetchSite && secFetchSite !== 'same-origin') {
     return Response.json({ error: 'simulate accepts only same-origin requests' }, { status: 403 });
   }

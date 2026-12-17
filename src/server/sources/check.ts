@@ -13,6 +13,7 @@ import {
   googleWeatherUrl,
   localDateIso,
   parseJson,
+  parseSun,
   SourceUnreachableError,
   sunriseSunsetUrl,
   text,
@@ -92,16 +93,6 @@ export function parseCurrentWeather(status: number, json: unknown): Weather {
   return { ok: false, detail: classifyWeatherResponse(status, json).detail };
 }
 
-export function parseSun(json: unknown): Daylight {
-  const body = asObject(json);
-  const status = text(body.status);
-  const results = asObject(body.results);
-  const sunrise = text(results.sunrise);
-  const sunset = text(results.sunset);
-  if (status === 'OK' && sunrise && sunset) return { ok: true, detail: '', sunrise, sunset };
-  return { ok: false, detail: `sunrise-sunset.org answered ${status ?? 'nothing readable'}.` };
-}
-
 /**
  * 511 Alberta, Saskatchewan and Manitoba share one vendor API. Items without a
  * numeric `Latitude` and `Longitude` are skipped rather than thrown on: the
@@ -138,19 +129,32 @@ export function parseIbiEvents(
   return { feed: { source, ok: false, detail }, events: [] };
 }
 
-/** GeoJSON coordinates are `[longitude, latitude]`. */
-function coordinatesOf(geography: Json): LatLng[] {
-  const raw =
+/**
+ * Nearest vertex distance to the Route for a Point or LineString geography.
+ * Reads `[longitude, latitude]` positions one at a time, skips malformed or
+ * out-of-range ones, and keeps Infinity when there is no usable position.
+ */
+function nearestEventKm(geography: Json, path: readonly LatLng[]): number {
+  const positions =
     geography.type === 'Point'
       ? [geography.coordinates]
       : geography.type === 'LineString' && Array.isArray(geography.coordinates)
         ? (geography.coordinates as unknown[])
         : [];
-  return raw.flatMap((position): LatLng[] =>
-    Array.isArray(position) && num(position[0]) !== undefined && num(position[1]) !== undefined
-      ? [{ lat: position[1] as number, lng: position[0] as number }]
-      : [],
-  );
+  let nearest = Infinity;
+  for (const position of positions) {
+    if (!Array.isArray(position)) continue;
+    const lng = num(position[0]);
+    const lat = num(position[1]);
+    if (lng === undefined || lat === undefined) continue;
+    if (lng < -180 || lng > 180 || lat < -90 || lat > 90) continue;
+    const distanceKm = distanceToPathKm({ lat, lng }, path);
+    if (distanceKm < nearest) {
+      nearest = distanceKm;
+      if (nearest === 0) break;
+    }
+  }
+  return nearest;
 }
 
 export function parseOpen511Events(status: number, json: unknown, path: readonly LatLng[]): FeedResult {
@@ -164,9 +168,8 @@ export function parseOpen511Events(status: number, json: unknown, path: readonly
   const events = items.flatMap((item: unknown): RoadEvent[] => {
     const event = asObject(item);
     // ponytail: nearest vertex of a LineString, not nearest point on its segments
-    const distances = coordinatesOf(asObject(event.geography)).map((at) => distanceToPathKm(at, path));
-    const distanceKm = Math.min(...distances);
-    if (distances.length === 0 || distanceKm > ROAD_EVENT_CORRIDOR_KM) return [];
+    const distanceKm = nearestEventKm(asObject(event.geography), path);
+    if (!Number.isFinite(distanceKm) || distanceKm > ROAD_EVENT_CORRIDOR_KM) return [];
     const roads: unknown[] = Array.isArray(event.roads) ? event.roads : [];
     return [
       {
@@ -222,7 +225,7 @@ async function sunAt(
   return guarded(
     async () => {
       const answer = await fetchText(sunriseSunsetUrl(at, date), fetchImpl);
-      return parseSun(parseJson(answer.body));
+      return parseSun(parseJson(answer.body), date, zone);
     },
     (detail) => ({ ok: false, detail }),
   );

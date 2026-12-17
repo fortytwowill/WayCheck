@@ -1,6 +1,12 @@
 import { beforeAll, afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { assertDevTools, DevToolsDisabledError, isLocalHost } from '@/dev/guard';
+import {
+  assertDevTools,
+  DevToolsDisabledError,
+  DEV_TOOLS_SESSION_COOKIE,
+  devToolsSessionFor,
+  requireDevToolsToken,
+} from '@/dev/guard';
 import { collectConsoleState, enrolledPeople, findSimulationTarget } from '@/dev/queries';
 import { ConfigError, loadConfig, resetConfigCache, type Config } from '@/server/config';
 import { insertOutbound } from '@/server/db/repo/message-log';
@@ -13,12 +19,14 @@ import { createHarness, seedFixture, truncateAll, testDbUrl, type Fixture, type 
 /**
  * card:
  *   protects: safety invariant 9, development tools never reach production. The
- *     startup guard refuses the production-plus-flag combination, assertDevTools
- *     refuses a non-local host or a cleared flag, and a dev route answers 404
- *     rather than serving anything when either refusal applies
+ *     startup guard refuses the production-plus-flag combination and a missing
+ *     token, assertDevTools refuses a missing, duplicate or wrong session cookie
+ *     or a cleared flag, and a dev route answers 404 rather than serving anything
+ *     when any refusal applies
  *   fails_when: the app starts with NODE_ENV=production and DEV_TOOLS_ENABLED=true,
- *     a dev route answers a request whose host is not local, a dev route serves
- *     data while the flag is false, or a 403 leaks the route's existence
+ *     enabling dev tools without DEV_TOOLS_TOKEN, a dev route answers without the
+ *     session cookie derived from the token, a dev route serves data while the
+ *     flag is false, or a 403 leaks the route's existence
  *   no_claim: does not prove the /dev page itself renders (that is a React server
  *     component exercised by hand), does not prove the Jobs tab reads real pg-boss
  *     rows (the pgboss schema is created by the worker, not by this test), and
@@ -27,8 +35,11 @@ import { createHarness, seedFixture, truncateAll, testDbUrl, type Fixture, type 
 
 const START = new Date('2026-07-15T16:00:00.000Z');
 
-/** A host header a real browser on the developer's machine would send. */
-const LOCAL_HOST = 'localhost:3000';
+/** A loopback origin a real browser on the developer's machine would use. */
+const LOCAL_ORIGIN = 'http://localhost:3000';
+
+const DEV_TOKEN = 'a'.repeat(64);
+const OTHER_TOKEN = 'b'.repeat(64);
 
 const BASE_ENV = {
   NODE_ENV: 'development',
@@ -39,7 +50,16 @@ function configWith(overrides: Readonly<Record<string, string>>): Config {
   return loadConfig({ ...BASE_ENV, ...overrides });
 }
 
-const devToolsOn = (): Config => configWith({ DEV_TOOLS_ENABLED: 'true' });
+const devToolsOn = (): Config =>
+  configWith({ DEV_TOOLS_ENABLED: 'true', DEV_TOOLS_TOKEN: DEV_TOKEN });
+
+function sessionCookie(config: Config, token: string = DEV_TOKEN): string {
+  const value = devToolsSessionFor(token, config);
+  if (value === undefined) {
+    throw new Error('test fixture could not derive a session cookie');
+  }
+  return `${DEV_TOOLS_SESSION_COOKIE}=${value}`;
+}
 
 let harness: Harness;
 let fixture: Fixture;
@@ -61,6 +81,12 @@ describe('startup guard', () => {
     );
   });
 
+  it('refuses to start with dev tools enabled and no token', () => {
+    expect(() => configWith({ DEV_TOOLS_ENABLED: 'true' })).toThrow(
+      /DEV_TOOLS_ENABLED=true requires DEV_TOOLS_TOKEN/,
+    );
+  });
+
   it('starts in production when the flag is false', () => {
     expect(
       configWith({
@@ -73,82 +99,137 @@ describe('startup guard', () => {
 });
 
 describe('assertDevTools', () => {
-  it('passes for a local host with the flag on', () => {
-    expect(() => assertDevTools(LOCAL_HOST, devToolsOn())).not.toThrow();
-    expect(() => assertDevTools('127.0.0.1:3000', devToolsOn())).not.toThrow();
-    expect(() => assertDevTools('[::1]:3000', devToolsOn())).not.toThrow();
+  it('passes with the session cookie derived from the token', () => {
+    const config = devToolsOn();
+    expect(() => assertDevTools(sessionCookie(config), config)).not.toThrow();
+    expect(() => assertDevTools(`other=1; ${sessionCookie(config)}`, config)).not.toThrow();
   });
 
-  it('fails for a non-local host even with the flag on', () => {
-    expect(() => assertDevTools('waycheck.example.com', devToolsOn())).toThrow(
+  it('fails for a missing or wrong cookie even with the flag on', () => {
+    const config = devToolsOn();
+    expect(() => assertDevTools(null, config)).toThrow(DevToolsDisabledError);
+    expect(() => assertDevTools('', config)).toThrow(DevToolsDisabledError);
+    expect(() => assertDevTools('other=1', config)).toThrow(DevToolsDisabledError);
+    expect(() => assertDevTools(`${DEV_TOOLS_SESSION_COOKIE}=deadbeef`, config)).toThrow(
       DevToolsDisabledError,
     );
-    // A host that merely starts with a local name is not local.
-    expect(() => assertDevTools('localhost.example.com', devToolsOn())).toThrow(
-      DevToolsDisabledError,
-    );
-    expect(() => assertDevTools('10.0.0.7:3000', devToolsOn())).toThrow(DevToolsDisabledError);
+    expect(() =>
+      assertDevTools(`${DEV_TOOLS_SESSION_COOKIE}=${'f'.repeat(64)}`, config),
+    ).toThrow(DevToolsDisabledError);
   });
 
-  it('fails for a missing host', () => {
-    expect(() => assertDevTools(null, devToolsOn())).toThrow(DevToolsDisabledError);
-    expect(() => assertDevTools('', devToolsOn())).toThrow(DevToolsDisabledError);
+  it('fails for a duplicate session cookie', () => {
+    const config = devToolsOn();
+    const cookie = sessionCookie(config);
+    expect(() => assertDevTools(`${cookie}; ${cookie}`, config)).toThrow(DevToolsDisabledError);
   });
 
-  it('fails when the flag is off, whatever the host', () => {
-    expect(() => assertDevTools(LOCAL_HOST, configWith({ DEV_TOOLS_ENABLED: 'false' }))).toThrow(
+  it('fails when the flag is off, whatever the cookie', () => {
+    const off = configWith({ DEV_TOOLS_ENABLED: 'false' });
+    expect(() => assertDevTools(sessionCookie(devToolsOn()), off)).toThrow(DevToolsDisabledError);
+    expect(() => assertDevTools(sessionCookie(devToolsOn()), configWith({}))).toThrow(
       DevToolsDisabledError,
     );
-    expect(() => assertDevTools(LOCAL_HOST, configWith({}))).toThrow(DevToolsDisabledError);
   });
 
   it('fails in production, which no config can reach with the flag on', () => {
     // The startup guard already refuses this combination, so the only way here
     // is a Config built by hand. The check stays as the second line of defence.
     const smuggled: Config = { ...devToolsOn(), nodeEnv: 'production' };
-    expect(() => assertDevTools(LOCAL_HOST, smuggled)).toThrow(DevToolsDisabledError);
+    expect(() => assertDevTools(sessionCookie(devToolsOn()), smuggled)).toThrow(
+      DevToolsDisabledError,
+    );
   });
 
-  it('classifies hosts without a guard', () => {
-    expect(isLocalHost('localhost')).toBe(true);
-    expect(isLocalHost('127.0.0.1')).toBe(true);
-    expect(isLocalHost('::1')).toBe(true);
-    expect(isLocalHost('0.0.0.0')).toBe(false);
-    expect(isLocalHost(undefined)).toBe(false);
+  it('derives a session only for the exact configured token', () => {
+    const config = devToolsOn();
+    const value = devToolsSessionFor(DEV_TOKEN, config);
+    expect(value).toMatch(/^[0-9a-f]{64}$/);
+    expect(devToolsSessionFor(`${DEV_TOKEN}0`, config)).toBeUndefined();
+    expect(devToolsSessionFor(OTHER_TOKEN, config)).toBeUndefined();
+    expect(devToolsSessionFor(null, config)).toBeUndefined();
+    expect(devToolsSessionFor(DEV_TOKEN, { ...config, nodeEnv: 'production' })).toBeUndefined();
+    expect(
+      devToolsSessionFor(DEV_TOKEN, configWith({ DEV_TOOLS_ENABLED: 'false' })),
+    ).toBeUndefined();
+  });
+
+  it('requireDevToolsToken returns the token or refuses disabled, production and missing', () => {
+    expect(requireDevToolsToken(devToolsOn())).toBe(DEV_TOKEN);
+    expect(() => requireDevToolsToken(configWith({ DEV_TOOLS_ENABLED: 'false' }))).toThrow(
+      DevToolsDisabledError,
+    );
+    expect(() =>
+      requireDevToolsToken({ ...devToolsOn(), nodeEnv: 'production' }),
+    ).toThrow(DevToolsDisabledError);
+    expect(() => requireDevToolsToken({ ...devToolsOn(), devToolsToken: undefined })).toThrow(
+      DevToolsDisabledError,
+    );
   });
 });
 
 describe('dev routes', () => {
-  const saved = { url: process.env.DATABASE_URL, flag: process.env.DEV_TOOLS_ENABLED };
+  const saved = {
+    url: process.env.DATABASE_URL,
+    flag: process.env.DEV_TOOLS_ENABLED,
+    token: process.env.DEV_TOOLS_TOKEN,
+  };
 
-  function setFlag(value: string): void {
-    // The route reads the process config, so the flag is set on the environment
-    // and the cache cleared, the same way a restart would change it.
+  function setEnv(flag: string, token: string | undefined = undefined): void {
+    // The route reads the process config, so the environment is set and the
+    // cache cleared, the same way a restart would change it.
     process.env.DATABASE_URL = testDbUrl();
-    process.env.DEV_TOOLS_ENABLED = value;
+    process.env.DEV_TOOLS_ENABLED = flag;
+    if (token === undefined) {
+      delete process.env.DEV_TOOLS_TOKEN;
+    } else {
+      process.env.DEV_TOOLS_TOKEN = token;
+    }
     resetConfigCache();
+  }
+
+  function unlocked(): string {
+    // Only synthetic env vars and the config cache are touched.
+    setEnv('true', DEV_TOKEN);
+    return sessionCookie(devToolsOn());
   }
 
   afterAll(() => {
     process.env.DATABASE_URL = saved.url;
     process.env.DEV_TOOLS_ENABLED = saved.flag;
+    if (saved.token === undefined) {
+      delete process.env.DEV_TOOLS_TOKEN;
+    } else {
+      process.env.DEV_TOOLS_TOKEN = saved.token;
+    }
     resetConfigCache();
   });
 
   it('returns 404 when the flag is off', async () => {
-    setFlag('false');
-    const response = await GET(new Request(`http://${LOCAL_HOST}/api/dev/state`));
+    setEnv('false');
+    const response = await GET(new Request(`${LOCAL_ORIGIN}/api/dev/state`));
     expect(response.status).toBe(404);
   });
 
-  it('returns 404 for a non-local host with the flag on', async () => {
-    setFlag('true');
-    const response = await GET(new Request('http://waycheck.example.com/api/dev/state'));
+  it('returns 404 for a loopback request with no cookie', async () => {
+    setEnv('true', DEV_TOKEN);
+    const response = await GET(new Request(`${LOCAL_ORIGIN}/api/dev/state`));
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('returns 404 for a wrong cookie', async () => {
+    setEnv('true', DEV_TOKEN);
+    const response = await GET(
+      new Request(`${LOCAL_ORIGIN}/api/dev/state`, {
+        headers: { cookie: `${DEV_TOOLS_SESSION_COOKIE}=${'0'.repeat(64)}` },
+      }),
+    );
     expect(response.status).toBe(404);
   });
 
-  it('serves the console state for a local host with the flag on', async () => {
-    setFlag('true');
+  it('serves the console state with the unlocked session cookie', async () => {
+    const cookie = unlocked();
     await insertOutbound(
       harness.db,
       {
@@ -161,8 +242,13 @@ describe('dev routes', () => {
       harness.clock.now(),
     );
 
-    const response = await GET(new Request(`http://${LOCAL_HOST}/api/dev/state`));
+    const response = await GET(
+      new Request(`${LOCAL_ORIGIN}/api/dev/state`, {
+        headers: { cookie },
+      }),
+    );
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
 
     const body = (await response.json()) as Awaited<ReturnType<typeof collectConsoleState>>;
     expect(body.messages.map((row) => row.purpose)).toContain('checkin_prompt');
@@ -171,77 +257,101 @@ describe('dev routes', () => {
   function simulatePost(
     origin: string,
     form: Readonly<Record<string, string>>,
-    requestOrigin?: string,
+    options: { readonly requestOrigin?: string; readonly cookie?: string } = {},
   ): Request {
     const body = new FormData();
     for (const [key, value] of Object.entries(form)) {
       body.set(key, value);
     }
+    const headers: Record<string, string> = {};
+    if (options.cookie) headers.cookie = options.cookie;
+    if (options.requestOrigin) headers.origin = options.requestOrigin;
     return new Request(`${origin}/api/dev/simulate`, {
       method: 'POST',
       body,
-      ...(requestOrigin ? { headers: { origin: requestOrigin } } : {}),
+      ...(Object.keys(headers).length > 0 ? { headers } : {}),
     });
   }
 
   // protects: a page served by another local dev server cannot drive the simulator
-  // fails_when: an Origin on a different local port is accepted
+  // fails_when: an authenticated Origin on a different local port is accepted or writes state
   // no_claim: does not cover the browser's own form encoding
-  it('refuses a simulated text from another local port', async () => {
-    setFlag('true');
+  it('refuses a simulated text from another local port without writing', async () => {
+    const cookie = unlocked();
+    const before = await harness.db.select().from(journey);
+    expect(before).toHaveLength(0);
     const response = await POST(
       simulatePost(
-        `http://${LOCAL_HOST}`,
+        LOCAL_ORIGIN,
         { personId: fixture.traveller.id, body: 'JOURNEY' },
-        'http://localhost:8080',
+        { requestOrigin: 'http://localhost:8080', cookie },
       ),
     );
     expect(response.status).toBe(403);
+    expect(await harness.db.select().from(journey)).toHaveLength(0);
   });
 
   // protects: the dev console's own form still works
   // fails_when: the same-origin request is refused
   // no_claim: does not cover the rendered page
   it('accepts a simulated text from the console’s own origin', async () => {
-    setFlag('true');
+    const cookie = unlocked();
     const response = await POST(
       simulatePost(
-        `http://${LOCAL_HOST}`,
+        LOCAL_ORIGIN,
         { personId: fixture.traveller.id, body: 'JOURNEY' },
-        `http://${LOCAL_HOST}`,
+        { requestOrigin: LOCAL_ORIGIN, cookie },
       ),
     );
     expect(response.status).toBe(303);
   });
 
-  it('refuses a simulated text when the flag is off', async () => {
-    setFlag('false');
+  // protects: authentication alone does not admit a request with no Origin
+  // fails_when: an authenticated same-site POST with no origin header is accepted
+  // no_claim: does not cover browsers that omit Origin on form posts
+  it('refuses a simulated text with no origin after authentication', async () => {
+    const cookie = unlocked();
     const response = await POST(
-      simulatePost(`http://${LOCAL_HOST}`, { personId: fixture.traveller.id, body: 'JOURNEY' }),
+      simulatePost(LOCAL_ORIGIN, { personId: fixture.traveller.id, body: 'JOURNEY' }, { cookie }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it('refuses a simulated text when the flag is off', async () => {
+    setEnv('false');
+    const response = await POST(
+      simulatePost(LOCAL_ORIGIN, { personId: fixture.traveller.id, body: 'JOURNEY' }),
     );
     expect(response.status).toBe(404);
   });
 
-  it('refuses a simulated text from a non-local host', async () => {
-    setFlag('true');
+  it('refuses a simulated text with no cookie even from loopback', async () => {
+    setEnv('true', DEV_TOKEN);
     const response = await POST(
-      simulatePost('http://waycheck.example.com', {
-        personId: fixture.traveller.id,
-        body: 'JOURNEY',
+      simulatePost(LOCAL_ORIGIN, { personId: fixture.traveller.id, body: 'JOURNEY' }, {
+        requestOrigin: LOCAL_ORIGIN,
       }),
     );
     expect(response.status).toBe(404);
   });
 
   it('rejects an empty or malformed simulated text before touching the queue', async () => {
-    setFlag('true');
+    const cookie = unlocked();
     const empty = await POST(
-      simulatePost(`http://${LOCAL_HOST}`, { personId: fixture.traveller.id, body: '   ' }),
+      simulatePost(
+        LOCAL_ORIGIN,
+        { personId: fixture.traveller.id, body: '   ' },
+        { requestOrigin: LOCAL_ORIGIN, cookie },
+      ),
     );
     expect(empty.status).toBe(400);
 
     const nonsense = await POST(
-      simulatePost(`http://${LOCAL_HOST}`, { personId: 'not-a-uuid', body: 'JOURNEY' }),
+      simulatePost(
+        LOCAL_ORIGIN,
+        { personId: 'not-a-uuid', body: 'JOURNEY' },
+        { requestOrigin: LOCAL_ORIGIN, cookie },
+      ),
     );
     expect(nonsense.status).toBe(400);
   });
