@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['postgres', '@sentry/node'],
   // The Console is reached over Tailscale during development; without this the
   // dev HMR websocket blocks the cross-origin request from that origin.
-  allowedDevOrigins: ['100.96.105.10'],
+  allowedDevOrigins: ['100.96.105.10', '100.64.13.96', 'wills-mac-mini.tail856113.ts.net'],
   typescript: {
     // `bun run typecheck` is the gate. Letting the build also fail on type errors
     // keeps a broken type from reaching a deploy if typecheck is skipped.
