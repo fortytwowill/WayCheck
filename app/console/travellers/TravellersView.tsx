@@ -21,6 +21,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 
 import { clockDateTime } from '@/components/clock-time';
 import { ConsoleHeader } from '@/components/console-header';
+import { PhoneDisclosure } from '@/components/phone-disclosure';
 import { PhoneLink } from '@/components/phone-link';
 import { sendJson } from '@/components/send-json';
 import type { PersonRole } from '@/server/db/schema';
@@ -250,7 +251,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                           <Table.Tr key={who.personId}>
                             <Table.Td>{who.name}</Table.Td>
                             <Table.Td data-label="Phone">
-                              <PhoneLink phone={who.phone} />
+                              <PhoneDisclosure phone={who.phone} name={who.name} />
                             </Table.Td>
                             <Table.Td data-label="Emergency contact">
                               <EmergencyContact who={who} />
@@ -451,7 +452,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                         <Table.Tr key={who.personId}>
                           <Table.Td>{who.name}</Table.Td>
                           <Table.Td data-label="Phone">
-                            <PhoneLink phone={who.phone} />
+                            <PhoneDisclosure phone={who.phone} name={who.name} />
                           </Table.Td>
                           <Table.Td data-label="Email">{who.email ?? '—'}</Table.Td>
                           <Table.Td data-label="Emergency contact">

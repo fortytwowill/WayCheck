@@ -20,7 +20,7 @@ import { IconBellRingingFilled, IconRefresh, IconReportSearch } from '@tabler/ic
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { clockTime } from '@/components/clock-time';
-import { PhoneLink } from '@/components/phone-link';
+import { PhoneDisclosure } from '@/components/phone-disclosure';
 import { CloseJourneyDialog } from './CloseJourneyDialog';
 import { ExtendArrivalDialog } from './ExtendArrivalDialog';
 import { JourneyActionsMenu } from './JourneyActionsMenu';
@@ -369,12 +369,12 @@ export function LiveBoardView({
                   <Table.Thead>
                     <Table.Tr>
                       <Table.Th>Traveller</Table.Th>
-                      <Table.Th>Reach them at</Table.Th>
+                      <Table.Th>Phone</Table.Th>
                       <Table.Th>Journey</Table.Th>
                       <Table.Th>Risk</Table.Th>
                       <Table.Th>Started</Table.Th>
                       <Table.Th>Expected</Table.Th>
-                      <Table.Th>Last check-in</Table.Th>
+                      <Table.Th>Check-in</Table.Th>
                       <Table.Th>Next due</Table.Th>
                       <Table.Th>Flags</Table.Th>
                       <Table.Th>Undelivered</Table.Th>
@@ -428,8 +428,8 @@ export function LiveBoardView({
                             </Group>
                           </Group>
                         </Table.Td>
-                        <Table.Td data-label="Reach them at" ff="monospace">
-                          <PhoneLink phone={row.travellerPhone} />
+                        <Table.Td data-label="Phone">
+                          <PhoneDisclosure phone={row.travellerPhone} name={row.travellerName} />
                         </Table.Td>
                         <Table.Td data-label="Journey">
                           {row.startPoint} → {row.destination}
@@ -453,7 +453,7 @@ export function LiveBoardView({
                             )}
                           </Group>
                         </Table.Td>
-                        <Table.Td data-label="Last check-in" ff="monospace">{clockTime(row.lastCheckInAt)}</Table.Td>
+                        <Table.Td data-label="Check-in" ff="monospace">{clockTime(row.lastCheckInAt)}</Table.Td>
                         <Table.Td data-label="Next due" ff="monospace">{clockTime(row.nextCheckInDueAt)}</Table.Td>
                         <Table.Td data-label="Flags">
                           <Group gap={6} wrap="nowrap">
