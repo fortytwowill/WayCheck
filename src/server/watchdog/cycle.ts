@@ -177,10 +177,6 @@ async function announceRestored(
   return sent;
 }
 
-/**
- * Emails every Admin. An empty list is logged: a Degraded Mode nobody was told
- * about is the silence this process exists to prevent.
- */
 async function underwayJourneys(deps: WatchdogDeps): Promise<readonly UnderwayJourney[]> {
   const journeys: UnderwayJourney[] = [];
   for (const companyId of await listCompanyIds(deps.db)) {
@@ -192,6 +188,10 @@ async function underwayJourneys(deps: WatchdogDeps): Promise<readonly UnderwayJo
   return journeys;
 }
 
+/**
+ * Emails every Admin. An empty list is logged: a Degraded Mode nobody was told
+ * about is the silence this process exists to prevent.
+ */
 async function emailAdmins(
   deps: WatchdogDeps,
   outageId: string,
