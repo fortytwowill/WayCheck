@@ -1,12 +1,14 @@
 import { asc, eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { recoverStrandedClaims } from '@/server/db/repo/message-log';
 import { readBeat, recordBeat, WATCHDOG_PROCESS, WORKER_PROCESS } from '@/server/db/repo/watchdog';
+import * as watchdogRepo from '@/server/db/repo/watchdog';
 import {
   authMember,
   authOrganization,
   authUser,
+  company,
   journey,
   messageLog,
   outage,
@@ -541,6 +543,45 @@ describe('Degraded Mode and its recovery reach the Admins', () => {
 
     const restored = harness.mailer.sent.filter((m) => m.subject === 'Waycheck monitoring is restored');
     expect(restored.map((m) => m.to).sort()).toEqual(['a@example.com', 'b@example.com']);
+  });
+
+  // protects: one Company's underway lookup failure does not stop announcements for other Companies, and the notice says coverage was incomplete
+  // fails_when: the cycle aborts, the reachable Company's Traveller is not texted, or the email claims every Company was checked
+  it('still announces checked Companies and warns when one Company lookup fails', async () => {
+    await seedAdmins();
+    const [second] = await harness.db
+      .insert(company)
+      .values({
+        name: 'Second Co',
+        timeZone: 'America/Edmonton',
+        smsNumber: '+14035550199',
+        createdAt: new Date(NOW.getTime() + MS_PER_MINUTE),
+      })
+      .returning();
+    if (!second) throw new Error('fixture: the second Company insert returned no row');
+    await underwayJourney();
+    await beatSecondsAgo(600);
+
+    const original = watchdogRepo.findUnderwayJourneys;
+    const spy = vi.spyOn(watchdogRepo, 'findUnderwayJourneys').mockImplementation(async (exec, companyId) => {
+      if (companyId === second.id) throw new Error('simulated Company lookup failure');
+      return original(exec, companyId);
+    });
+
+    try {
+      await runWatchdogCycle(deps);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(await outbound('degraded_mode_traveller')).toHaveLength(1);
+    const email = harness.mailer.sent.find(
+      (m) => m.subject === 'Waycheck is in Degraded Mode: monitoring is interrupted',
+    );
+    expect(email?.text).toContain('Could not check 1 Company;');
+    expect(email?.text).toContain(
+      'Travellers on the road and their Monitors for the Companies checked have been texted.',
+    );
   });
 
   // protects: an outage with no Admin to email is logged at error, so the silence is visible
