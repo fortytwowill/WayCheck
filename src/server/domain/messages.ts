@@ -520,13 +520,17 @@ export function degradedModeEmail(input: {
   readonly since: Date;
   readonly reasons: string;
   readonly journeysUnderway: number;
+  readonly companiesNotChecked?: number;
 }): EmailBody {
   return {
     subject: 'Waycheck is in Degraded Mode: monitoring is interrupted',
     text:
       `Waycheck found itself unhealthy at ${input.since.toISOString()}.\n\n` +
       `What it found: ${input.reasons}\n` +
-      `Journeys underway: ${String(input.journeysUnderway)}\n\n` +
+      `Journeys underway: ${String(input.journeysUnderway)}\n` +
+      (input.companiesNotChecked
+        ? `Could not check ${String(input.companiesNotChecked)} Company(ies); their Travellers may not have been texted.\n\n`
+        : '\n') +
       'Travellers on the road and their Monitors have been texted. No Journey can start ' +
       'until monitoring is restored. Check the worker process and the database.',
   };
@@ -536,12 +540,16 @@ export function degradedModeEmail(input: {
 export function monitoringRestoredEmail(input: {
   readonly startedAt: Date;
   readonly endedAt: Date;
+  readonly companiesNotChecked?: number;
 }): EmailBody {
   return {
     subject: 'Waycheck monitoring is restored',
     text:
       'Monitoring is working again. ' +
       `The interruption lasted from ${input.startedAt.toISOString()} to ${input.endedAt.toISOString()}. ` +
+      (input.companiesNotChecked
+        ? `Could not check ${String(input.companiesNotChecked)} Company(ies); their Travellers may not have been texted. `
+        : '') +
       'Travellers and Monitors have been texted. Journeys can start again.',
   };
 }

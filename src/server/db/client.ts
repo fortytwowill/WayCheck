@@ -56,6 +56,13 @@ const MAX_POOL_CONNECTIONS = 10;
  */
 const MAX_COMPANY_POOLS = 8;
 
+/**
+ * Connections per Company pool. Eight Company pools at two connections plus
+ * the unscoped pool stay under Postgres' default 100-connection limit while
+ * still allowing two concurrent queries for one Company.
+ */
+const MAX_COMPANY_POOL_CONNECTIONS = 2;
+
 /** Delay before an evicted pool is closed, so a query already using it can finish. */
 const EVICTED_POOL_CLOSE_MS = 60_000;
 
@@ -135,6 +142,7 @@ function createHandle(
   connectionString: string,
   role: DbRole,
   companyId: string | undefined,
+  maxConnections: number,
 ): DbHandle {
   const connection =
     role === 'app'
@@ -145,7 +153,7 @@ function createHandle(
       : undefined;
 
   const sql = postgres(connectionString, {
-    max: MAX_POOL_CONNECTIONS,
+    max: maxConnections,
     idle_timeout: IDLE_TIMEOUT_SECONDS,
     connect_timeout: CONNECT_TIMEOUT_SECONDS,
     // The driver's own notices are not structured and would bypass the logger.
@@ -172,7 +180,12 @@ function rawHandle(connectionString: string, role: DbRole, companyId?: string): 
     }
     return existing;
   }
-  const handle = createHandle(connectionString, role, companyId);
+  const handle = createHandle(
+    connectionString,
+    role,
+    companyId,
+    companyId === undefined ? MAX_POOL_CONNECTIONS : MAX_COMPANY_POOL_CONNECTIONS,
+  );
   handles().set(key, handle);
   if (companyId !== undefined) {
     evictCompanyHandles(connectionString);
