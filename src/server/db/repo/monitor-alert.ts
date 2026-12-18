@@ -1,7 +1,8 @@
-import { and, asc, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, isNull, sql, type SQL } from 'drizzle-orm';
 
 import type { Executor } from '../client';
 import {
+  journey,
   messageLog,
   monitorAlert,
   type MessageLog,
@@ -283,22 +284,18 @@ export async function listOpenAlertsForJourney(
   journeyId: string,
   purpose?: MonitorAlertPurpose,
 ): Promise<readonly MonitorAlert[]> {
-  const purposeClause = purpose === undefined ? sql`` : sql`and a.purpose = ${purpose}`;
-  const rows = await exec.execute<{ id: number }>(sql`
-    select a.id
-    from monitor_alert a
-    join journey j on j.id = a.journey_id
-    where a.company_id = ${companyId}
-      and a.journey_id = ${journeyId}
-      and a.acknowledged_at is null
-      ${purposeClause}
-      and ${monitorAlertSourceActiveSql(sql.raw('a'), sql.raw('j'))}
-    order by a.id asc
-  `);
-  const alerts: MonitorAlert[] = [];
-  for (const row of rows) {
-    const alert = await findAlertById(exec, row.id);
-    if (alert) alerts.push(alert);
-  }
-  return alerts;
+  return exec
+    .select(getTableColumns(monitorAlert))
+    .from(monitorAlert)
+    .innerJoin(journey, eq(journey.id, monitorAlert.journeyId))
+    .where(
+      and(
+        eq(monitorAlert.companyId, companyId),
+        eq(monitorAlert.journeyId, journeyId),
+        isNull(monitorAlert.acknowledgedAt),
+        purpose === undefined ? undefined : eq(monitorAlert.purpose, purpose),
+        monitorAlertSourceActiveSql(sql.raw('monitor_alert'), sql.raw('journey')),
+      ),
+    )
+    .orderBy(asc(monitorAlert.id));
 }

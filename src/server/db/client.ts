@@ -49,6 +49,16 @@ export interface DbOptions {
 /** Connection pool size. One pool per process and Company context. */
 const MAX_POOL_CONNECTIONS = 10;
 
+/**
+ * Company contexts kept open at once. A Company pool is created on demand, so
+ * without a bound a long-lived web process would open one pool per Company it
+ * ever served and can exhaust Postgres' connection limit.
+ */
+const MAX_COMPANY_POOLS = 8;
+
+/** Delay before an evicted pool is closed, so a query already using it can finish. */
+const EVICTED_POOL_CLOSE_MS = 60_000;
+
 /** Seconds a pooled connection may sit idle before it is dropped. */
 const IDLE_TIMEOUT_SECONDS = 30;
 
@@ -156,11 +166,33 @@ function rawHandle(connectionString: string, role: DbRole, companyId?: string): 
   const key = `${connectionString}\u0000${role}\u0000${companyId ?? ''}`;
   const existing = handles().get(key);
   if (existing) {
+    if (companyId !== undefined) {
+      handles().delete(key);  // refresh its place in the least-recently-used order
+      handles().set(key, existing);
+    }
     return existing;
   }
   const handle = createHandle(connectionString, role, companyId);
   handles().set(key, handle);
+  if (companyId !== undefined) {
+    evictCompanyHandles(connectionString);
+  }
   return handle;
+}
+
+/** Evicts the oldest Company pools beyond the cap; their close is deferred. */
+function evictCompanyHandles(connectionString: string): void {
+  const prefix = `${connectionString}\u0000app\u0000`;
+  const companyKeys = [...handles().keys()].filter(
+    (key) => key.startsWith(prefix) && key.length > prefix.length,
+  );
+  for (const key of companyKeys.slice(0, Math.max(0, companyKeys.length - MAX_COMPANY_POOLS))) {
+    const handle = handles().get(key);
+    handles().delete(key);
+    if (handle) {
+      setTimeout(() => void handle.close(), EVICTED_POOL_CLOSE_MS).unref();
+    }
+  }
 }
 
 /**
@@ -178,9 +210,16 @@ function contextAwareDb(connectionString: string): Database {
   });
 }
 
-async function closeConnection(connectionString: string): Promise<void> {
-  const prefix = `${connectionString}\u0000`;
-  const matching = [...handles().entries()].filter(([key]) => key.startsWith(prefix));
+async function closeConnection(
+  connectionString: string,
+  role: DbRole,
+  companyId?: string,
+): Promise<void> {
+  const prefix = `${connectionString}\u0000${role}\u0000`;
+  const exact = companyId === undefined ? undefined : `${prefix}${companyId}`;
+  const matching = [...handles().entries()].filter(([key]) =>
+    exact === undefined ? key.startsWith(prefix) : key === exact,
+  );
   await Promise.all(matching.map(async ([key, handle]) => {
     handles().delete(key);
     await handle.close();
@@ -194,17 +233,30 @@ async function closeConnection(connectionString: string): Promise<void> {
 export function getDb(connectionString: string, options: DbOptions = {}): DbHandle {
   const role = options.role ?? 'app';
   if (options.companyId !== undefined) {
-    return rawHandle(connectionString, role, assertCompanyId(options.companyId));
+    const companyId = assertCompanyId(options.companyId);
+    const handle = rawHandle(connectionString, role, companyId);
+    return {
+      ...handle,
+      close: async () => {
+        await closeConnection(connectionString, role, companyId);
+      },
+    };
   }
   if (role === 'owner') {
-    return rawHandle(connectionString, role);
+    const handle = rawHandle(connectionString, role);
+    return {
+      ...handle,
+      close: async () => {
+        await closeConnection(connectionString, role);
+      },
+    };
   }
   const base = rawHandle(connectionString, role);
   return {
     sql: base.sql,
     db: contextAwareDb(connectionString),
     close: async () => {
-      await closeConnection(connectionString);
+      await closeConnection(connectionString, role);
     },
   };
 }
