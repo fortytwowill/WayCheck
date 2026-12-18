@@ -580,7 +580,7 @@ describe('Degraded Mode and its recovery reach the Admins', () => {
     );
     expect(email?.text).toContain('Could not check 1 Company;');
     expect(email?.text).toContain(
-      'Travellers on the road and their Monitors for the Companies checked have been texted.',
+      'Travellers on the road and their Monitors have been texted for the Companies checked.',
     );
   });
 
