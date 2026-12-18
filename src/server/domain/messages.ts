@@ -529,9 +529,9 @@ export function degradedModeEmail(input: {
       `What it found: ${input.reasons}\n` +
       `Journeys underway: ${String(input.journeysUnderway)}\n` +
       (input.companiesNotChecked
-        ? `Could not check ${String(input.companiesNotChecked)} Company(ies); their Travellers may not have been texted.\n\n`
+        ? `Could not check ${String(input.companiesNotChecked)} ${input.companiesNotChecked === 1 ? 'Company' : 'Companies'}; their Travellers may not have been texted.\n\n`
         : '\n') +
-      'Travellers on the road and their Monitors have been texted. No Journey can start ' +
+      'Travellers on the road and their Monitors for the Companies checked have been texted. No Journey can start ' +
       'until monitoring is restored. Check the worker process and the database.',
   };
 }
@@ -548,9 +548,9 @@ export function monitoringRestoredEmail(input: {
       'Monitoring is working again. ' +
       `The interruption lasted from ${input.startedAt.toISOString()} to ${input.endedAt.toISOString()}. ` +
       (input.companiesNotChecked
-        ? `Could not check ${String(input.companiesNotChecked)} Company(ies); their Travellers may not have been texted. `
+        ? `Could not check ${String(input.companiesNotChecked)} ${input.companiesNotChecked === 1 ? 'Company' : 'Companies'}; their Travellers may not have been texted. `
         : '') +
-      'Travellers and Monitors have been texted. Journeys can start again.',
+      'Travellers and Monitors for the Companies checked have been texted. Journeys can start again.',
   };
 }
 
