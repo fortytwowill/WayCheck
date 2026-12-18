@@ -2,6 +2,7 @@ import type { Deps } from './deps';
 import { FakeGateway } from './gateway/fake-gateway';
 import { createMailer } from './mail/create-mailer';
 import { startBoss, type BossHandle } from './jobs/boss';
+import type { Enqueue } from './jobs/queues';
 import { webContext } from './web-context';
 
 /**
@@ -27,6 +28,15 @@ function webBoss(): Promise<BossHandle> {
   globalForWeb.__waycheckWebBoss ??= startBoss({ connectionString: config.databaseUrl, log });
   return globalForWeb.__waycheckWebBoss;
 }
+
+/**
+ * Enqueues one job from a web route without starting the queue until it is
+ * actually called. A signed receipt for an unlinked row never needs pg-boss.
+ */
+export const enqueueWebJob: Enqueue = async (queue, payload, options, tx) => {
+  const boss = await webBoss();
+  await boss.enqueue(queue, payload, options, tx);
+};
 
 export async function webDeps(): Promise<Deps> {
   const context = webContext();

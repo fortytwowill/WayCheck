@@ -1,7 +1,8 @@
 import { eq } from 'drizzle-orm';
 
 import type { Executor } from '../db/client';
-import { authMember, authSession, authUser } from '../db/schema';
+import { consoleMembershipForUser } from '../db/repo/company-scope';
+import { authSession, authUser } from '../db/schema';
 
 /**
  * The Console's role gate (`SPEC.md` UI): the Live Board is for Monitors,
@@ -94,12 +95,7 @@ export async function resolveBoardAccess(
     return { allowed: false, reason: 'expired' };
   }
 
-  const memberships = await exec
-    .select({ organizationId: authMember.organizationId, role: authMember.role })
-    .from(authMember)
-    .where(eq(authMember.userId, session.userId))
-    .limit(1);
-  const membership = memberships[0];
+  const membership = await consoleMembershipForUser(exec, session.userId);
   if (!membership) {
     return { allowed: false, reason: 'no_organization' };
   }

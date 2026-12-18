@@ -160,7 +160,10 @@ export interface UnderwayJourney {
  * monitoring is down: the Traveller who believes someone is watching, and the
  * Monitor who believes they would be told.
  */
-export async function findUnderwayJourneys(exec: Executor): Promise<readonly UnderwayJourney[]> {
+export async function findUnderwayJourneys(
+  exec: Executor,
+  companyId?: string,
+): Promise<readonly UnderwayJourney[]> {
   const traveller = alias(person, 'traveller');
   const monitor = alias(person, 'monitor');
 
@@ -180,5 +183,10 @@ export async function findUnderwayJourneys(exec: Executor): Promise<readonly Und
     .innerJoin(company, eq(company.id, journey.companyId))
     .innerJoin(traveller, eq(traveller.id, journey.travellerId))
     .innerJoin(monitor, eq(monitor.id, journey.monitorId))
-    .where(eq(journey.state, 'underway'));
+    .where(
+      and(
+        eq(journey.state, 'underway'),
+        companyId === undefined ? undefined : eq(journey.companyId, companyId),
+      ),
+    );
 }

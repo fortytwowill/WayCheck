@@ -2,7 +2,15 @@ import { asc, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { acknowledgeFlaggedCheckIns } from '@/server/console/check-in-actions';
-import { checkIn, journey, messageLog, type CheckIn, type Journey, type MessageLog } from '@/server/db/schema';
+import {
+  authUser,
+  checkIn,
+  journey,
+  messageLog,
+  type CheckIn,
+  type Journey,
+  type MessageLog,
+} from '@/server/db/schema';
 import {
   arrivalThanks,
   checkInNoneDue,
@@ -260,6 +268,15 @@ describe('OK', () => {
     harness.clock.advanceMinutes(harness.config.voiceReplyWindowMin);
     await runCheckInVoiceWindow(harness.deps, { checkInId: prompted.id });
 
+    // The alert acknowledgement records the authenticated Console user as its
+    // actor, so the user row the real Console always has must exist (Issue C2a).
+    await harness.db.insert(authUser).values({
+      id: 'user-owner',
+      name: 'Owner',
+      email: 'owner@example.com',
+      createdAt: harness.clock.now(),
+      updatedAt: harness.clock.now(),
+    });
     const acknowledged = await acknowledgeFlaggedCheckIns(harness.deps, {
       companyId: fixture.company.id,
       journeyId: (await soleJourney()).id,

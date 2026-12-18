@@ -212,6 +212,7 @@ describe('message edges', () => {
     ['sending', 'pending'],
     ['sending', 'sent'],
     ['sending', 'failed'],
+    ['sending', 'cancelled'],
     ['sent', 'delivered'],
     ['sent', 'undelivered'],
     ['sent', 'failed'],
@@ -219,7 +220,7 @@ describe('message edges', () => {
 
   // protects: the outbox lifecycle in docs/BACKEND.md; every conditional update in
   //   message-log.ts takes its `where` from this table
-  // fails_when: a settled row (delivered, undelivered, failed, received) can move again, a
+  // fails_when: a settled row (delivered, undelivered, failed, cancelled, received) can move again, a
   //   late `sent` can reach a row past `sent`, or a listed edge throws
   // no_claim: does not prove a write holds the claim; that is outbox.test.ts
   it('allows exactly the listed edges and refuses every other pair', () => {

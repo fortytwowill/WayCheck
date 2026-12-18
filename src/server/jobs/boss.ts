@@ -1,4 +1,6 @@
-import { PgBoss } from 'pg-boss';
+import { sql } from 'drizzle-orm';
+import { PgBoss, fromDrizzle } from 'pg-boss';
+import postgres from 'postgres';
 
 import {
   JOB_RETRY_DELAY_SECONDS,
@@ -76,6 +78,22 @@ export interface StartBossOptions {
   readonly log: Logger;
 }
 
+/** Gives `waycheck_app` access to pg-boss's schema after pg-boss creates it. */
+async function grantBossToApp(connectionString: string): Promise<void> {
+  const admin = postgres(connectionString, { max: 1, onnotice: () => {} });
+  try {
+    await admin`grant usage on schema pgboss to "waycheck_app"`;
+    await admin`grant select, insert, update, delete on all tables in schema pgboss to "waycheck_app"`;
+    await admin`grant usage, select on all sequences in schema pgboss to "waycheck_app"`;
+    await admin`grant execute on all functions in schema pgboss to "waycheck_app"`;
+    await admin`alter default privileges in schema pgboss grant select, insert, update, delete on tables to "waycheck_app"`;
+    await admin`alter default privileges in schema pgboss grant usage, select on sequences to "waycheck_app"`;
+    await admin`alter default privileges in schema pgboss grant execute on functions to "waycheck_app"`;
+  } finally {
+    await admin.end({ timeout: 5 });
+  }
+}
+
 /**
  * Connects, migrates pg-boss's own schema and declares every queue.
  *
@@ -93,6 +111,7 @@ export async function startBoss(options: StartBossOptions): Promise<BossHandle> 
   });
 
   await boss.start();
+  await grantBossToApp(options.connectionString);
 
   for (const queue of QUEUE_NAMES) {
     await boss.createQueue(queue, {
@@ -105,11 +124,19 @@ export async function startBoss(options: StartBossOptions): Promise<BossHandle> 
   await boss.schedule('message.sweep', MESSAGE_SWEEP_CRON, {});
   await boss.schedule('messaging.check', MESSAGING_CHECK_CRON, {});
 
-  const enqueue: Enqueue = async (queue, payload, jobOptions) => {
-    await boss.send(queue, payload as object, {
+  const enqueue: Enqueue = async (queue, payload, jobOptions, tx) => {
+    const id = await boss.send(queue, payload as object, {
       ...(jobOptions?.startAfter ? { startAfter: jobOptions.startAfter } : {}),
       ...(jobOptions?.singletonKey ? { singletonKey: jobOptions.singletonKey } : {}),
+      // The transaction-aware send: the job row commits with the state change.
+      ...(tx ? { db: fromDrizzle(tx, sql) } : {}),
     });
+    // A transactional send is guarded by the state change under lock, never by
+    // a singleton key, so a null answer means the insert did not happen and the
+    // transaction must roll back rather than believe its job exists.
+    if (tx && id === null) {
+      throw new Error(`pg-boss refused to enqueue ${queue} inside the transaction`);
+    }
   };
 
   return {

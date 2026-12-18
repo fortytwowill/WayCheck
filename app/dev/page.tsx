@@ -73,7 +73,7 @@ export default async function DevConsolePage({ searchParams }: DevConsolePagePro
   const tab = tabSchema.parse(params.tab);
   const result = resultSchema.parse(params.result);
 
-  const { db } = getDb(getConfig().databaseUrl);
+  const { db } = getDb(getConfig().databaseUrl, { role: 'owner' });
   const [state, people] = await Promise.all([collectConsoleState(db), enrolledPeople(db)]);
 
   return (

@@ -423,6 +423,59 @@ export function voiceCheckInNoneDue(): string {
   return 'Your check-in is already recorded. Thank you.';
 }
 
+/**
+ * Every linked Monitor alert carries the alert's database id as a correlation
+ * reference, not a credential: the Monitor texts `ACK <id>` back from the
+ * number Waycheck already has on file for them (Issue C2a).
+ */
+export function monitorAckInstruction(alertId: number): string {
+  return ` Text ACK ${String(alertId)} to this Waycheck number when you take responsibility.`;
+}
+
+/** The Monitor's reply when their `ACK <id>` text acknowledged the alert. */
+export function monitorAckConfirmation(input: { readonly alertId: number }): string {
+  return `Waycheck: alert ${String(input.alertId)} acknowledged.`;
+}
+
+export interface ExhaustedAlertEmailInput {
+  readonly alertId: number;
+  readonly purpose: string;
+  readonly reason: 'undelivered' | 'unacknowledged';
+  readonly journeyId: string;
+  /** The last person Waycheck tried to reach, so the operator can ring them. */
+  readonly recipientPhone: string;
+  /** The alert text that was sent, so the reader can read it out by phone. */
+  readonly body: string;
+}
+
+/**
+ * The email the operator gets when a Monitor alert ran out of people and
+ * channels (Issue C2a). Two subjects, because "nobody received it" and "it
+ * arrived and nobody answered" need different words from the operator: a
+ * delivery receipt is not proof that a person heard anything.
+ */
+export function monitorAlertExhaustedEmail(input: ExhaustedAlertEmailInput): EmailBody {
+  const subject =
+    input.reason === 'undelivered'
+      ? 'Waycheck UNDELIVERED ALERT: delivery not confirmed'
+      : 'Waycheck UNACKNOWLEDGED ALERT: no one acknowledged';
+  const reasonLine =
+    input.reason === 'undelivered'
+      ? 'No attempt reached a Monitor: no delivery receipt was confirmed.'
+      : 'At least one attempt was confirmed delivered, but no person acknowledged the alert. A delivery receipt does not mean someone heard it.';
+  return {
+    subject,
+    text:
+      `Alert reference: #${String(input.alertId)}\n` +
+      `Purpose: ${input.purpose}\n` +
+      `Journey: ${input.journeyId}\n` +
+      `Last recipient: ${input.recipientPhone}\n\n` +
+      `${reasonLine}\n\n` +
+      `The alert text:\n${input.body}\n\n` +
+      'Every Monitor and Fallback on the list has been tried. Please call the people involved directly.',
+  };
+}
+
 export interface UndeliveredAlertInput {
   readonly purpose: string;
   readonly toPhone: string;

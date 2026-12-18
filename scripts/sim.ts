@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { systemClock } from '../src/server/clock';
 import { getConfig } from '../src/server/config';
 import { assertLocalDatabaseTarget } from '../src/server/db/target';
-import { getDb } from '../src/server/db/client';
+import { getDb, setCompanyContext } from '../src/server/db/client';
+import { listCompanyIds } from '../src/server/db/repo/company-scope';
 import { company, messageLog } from '../src/server/db/schema';
 import type { Deps } from '../src/server/deps';
 import { parsePhone } from '../src/server/domain/phone';
@@ -98,12 +99,16 @@ async function main(): Promise<void> {
 }
 
 async function soleCompanySmsNumber(db: ReturnType<typeof getDb>['db']): Promise<string> {
-  const rows = await db.select().from(company);
-  const only = rows[0];
-  if (rows.length !== 1 || !only) {
+  const ids = await listCompanyIds(db);
+  if (ids.length !== 1 || !ids[0]) {
     throw new Error(
-      `bun run sim: found ${rows.length} Companies, so --to is required. Run bun run seed first.`,
+      `bun run sim: found ${ids.length} Companies, so --to is required. Run bun run seed first.`,
     );
+  }
+  setCompanyContext(ids[0]);
+  const [only] = await db.select().from(company).where(eq(company.id, ids[0]));
+  if (!only) {
+    throw new Error('bun run sim: the Company lookup returned no row');
   }
   return only.smsNumber;
 }

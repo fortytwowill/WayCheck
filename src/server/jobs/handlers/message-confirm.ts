@@ -17,6 +17,7 @@ import {
   VOICE_SUFFIX,
 } from '../../domain/delivery';
 import { undeliveredAlertEmail } from '../../domain/messages';
+import { confirmMonitorAlertAttempt } from '../../monitor-alerts';
 import { QUEUE_PAYLOADS } from '../queues';
 import { addMinutes } from '../../clock';
 import { listAdminEmails } from '../../db/repo/console-member';
@@ -178,6 +179,13 @@ export async function runMessageConfirm(deps: Deps, payload: unknown): Promise<v
     // Invariant 1: never swallow. A confirm job for a row that does not exist
     // means something deleted it, which nothing in Waycheck does.
     throw new Error(`message.confirm: message_log ${messageId} does not exist`);
+  }
+
+  // A Monitor alert attempt (Issue C2a) belongs to its alert's own ladder: the
+  // cursor, the acknowledgement deadline and the Fallback order live there.
+  if (row.monitorAlertId !== null) {
+    await confirmMonitorAlertAttempt(deps, messageId);
+    return;
   }
 
   if (row.status === 'delivered') {

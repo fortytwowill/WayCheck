@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, lte, notInArray, sql } from 'drizzle-orm';
 
 import type { Executor } from '../client';
+import { companyIdByProviderSid } from './company-scope';
 import type { DeliveryStatus } from '../../domain/delivery';
 import { assertMessageTransition, messageStatusesInto } from '../../domain/transitions';
 import {
@@ -35,6 +36,8 @@ export interface OutboundInput {
   readonly dedupeKey: string;
   /** Defaults to `sms`. `voice` is the channel switch in the escalation ladder. */
   readonly channel?: MessageChannel | undefined;
+  /** Set only on new Monitor alert attempts: which alert and which ladder step. */
+  readonly monitorAlert?: { readonly id: number; readonly step: number } | undefined;
 }
 
 /**
@@ -60,6 +63,8 @@ export async function insertOutbound(
       body: input.body,
       status: 'pending',
       dedupeKey: input.dedupeKey,
+      monitorAlertId: input.monitorAlert?.id ?? null,
+      monitorAlertStep: input.monitorAlert?.step ?? null,
       createdAt: now,
       updatedAt: now,
     })
@@ -210,16 +215,28 @@ export async function findById(exec: Executor, messageId: string): Promise<Messa
   return row;
 }
 
+/**
+ * Locks one row until the transaction ends. Alert writers lock the attempt
+ * before the alert, so two writers cannot deadlock against the reverse order.
+ */
+export async function lockMessage(
+  exec: Executor,
+  messageId: string,
+): Promise<MessageLog | undefined> {
+  const [row] = await exec
+    .select()
+    .from(messageLog)
+    .where(eq(messageLog.id, messageId))
+    .for('update');
+  return row;
+}
+
 /** The Company a provider's message or call belongs to, for checking a Twilio request about it. */
 export async function findCompanyIdByProviderSid(
   exec: Executor,
   providerSid: string,
 ): Promise<string | undefined> {
-  const [row] = await exec
-    .select({ companyId: messageLog.companyId })
-    .from(messageLog)
-    .where(eq(messageLog.providerSid, providerSid));
-  return row?.companyId;
+  return companyIdByProviderSid(exec, providerSid);
 }
 
 /**
@@ -340,6 +357,26 @@ export async function markFailed(
 }
 
 /**
+ * Suppresses a claimed row whose alert no longer wants it sent: stale step,
+ * acknowledged, exhausted, or the alert's source already resolved. Claim-guarded
+ * like every other write on a `sending` row, so a worker that lost its claim
+ * cancels nothing. The caller logs the reason; the row records the suppression.
+ */
+export async function markCancelled(
+  exec: Executor,
+  claim: SendClaim,
+  now: Date,
+): Promise<boolean> {
+  assertMessageTransition('sending', 'cancelled');
+  const rows = await exec
+    .update(messageLog)
+    .set({ status: 'cancelled', updatedAt: now })
+    .where(heldBy(claim))
+    .returning({ id: messageLog.id });
+  return rows.length > 0;
+}
+
+/**
  * Applies a delivery receipt to the row Twilio is reporting on.
  *
  * Returns `undefined` when no row carries that provider SID, or when the row
@@ -381,11 +418,18 @@ const SWEEP_BATCH_LIMIT = 500;
 export async function findPendingOlderThan(
   exec: Executor,
   cutoff: Date,
+  companyId?: string,
 ): Promise<readonly MessageLog[]> {
   return exec
     .select()
     .from(messageLog)
-    .where(and(eq(messageLog.status, 'pending'), lte(messageLog.createdAt, cutoff)))
+    .where(
+      and(
+        eq(messageLog.status, 'pending'),
+        lte(messageLog.createdAt, cutoff),
+        companyId === undefined ? undefined : eq(messageLog.companyId, companyId),
+      ),
+    )
     .limit(SWEEP_BATCH_LIMIT);
 }
 
@@ -400,6 +444,7 @@ export async function recoverStrandedClaims(
   exec: Executor,
   cutoff: Date,
   now: Date,
+  companyId?: string,
 ): Promise<readonly MessageLog[]> {
   return exec
     .update(messageLog)
@@ -410,6 +455,7 @@ export async function recoverStrandedClaims(
         lte(messageLog.updatedAt, cutoff),
         // The Watchdog owns its own rows and does not want them retried later.
         notInArray(messageLog.purpose, [...WATCHDOG_PURPOSES]),
+        companyId === undefined ? undefined : eq(messageLog.companyId, companyId),
       ),
     )
     .returning();

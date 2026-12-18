@@ -6,6 +6,8 @@ import {
   integer,
   jsonb,
   pgEnum,
+  pgPolicy,
+  pgRole,
   pgTable,
   smallint,
   text,
@@ -121,17 +123,103 @@ export const messageStatus = pgEnum('message_status', [
   'delivered',
   'undelivered',
   'failed',
+  'cancelled',
   'received',
 ]);
 
-export const company = pgTable('company', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull(),
-  /** IANA zone, for example 'America/Edmonton'. */
-  timeZone: text('time_zone').notNull(),
-  smsNumber: text('sms_number').notNull().unique(),
-  createdAt,
-});
+/** Largest value a Postgres `integer` column can hold. Bounds every external ID. */
+export const PG_INT_MAX = 2_147_483_647;
+
+/** The four Monitor alert purposes. Kept in step with the `monitor_alert` check constraint. */
+export const MONITOR_ALERT_PURPOSES = [
+  'monitor_alert_missed_checkin',
+  'monitor_alert_not_arrived',
+  'monitor_alert_incident',
+  'monitor_alert_extension_denied',
+] as const;
+export type MonitorAlertPurpose = (typeof MONITOR_ALERT_PURPOSES)[number];
+
+/** Where one Monitor alert's current attempt is in its own ladder. */
+export const monitorAlertStage = pgEnum('monitor_alert_stage', ['sms', 'sms_retry', 'voice']);
+export type MonitorAlertStageValue = (typeof monitorAlertStage.enumValues)[number];
+
+/** Application role. RLS policies apply to this role; the owner role bypasses RLS. */
+export const appRole = pgRole('waycheck_app', { inherit: false });
+
+const appCompanyId = sql`app.current_company_id()`;
+
+/** Policy for a table whose own `id` is the Company id. */
+const companyRowPolicy = () =>
+  pgPolicy('company_isolation', {
+    for: 'all',
+    to: appRole,
+    using: sql`id = app.current_company_id()`,
+    withCheck: sql`id = app.current_company_id()`,
+  });
+
+/** Policy for a table with a direct `company_id` column. */
+const tenantPolicy = () =>
+  pgPolicy('company_isolation', {
+    for: 'all',
+    to: appRole,
+    using: sql`company_id = app.current_company_id()`,
+    withCheck: sql`company_id = app.current_company_id()`,
+  });
+
+/** Policy for a table scoped through its `journey_id`. */
+const journeyTenantPolicy = () =>
+  pgPolicy('journey_company_isolation', {
+    for: 'all',
+    to: appRole,
+    using: sql`exists (select 1 from journey j where j.id = journey_id and j.company_id = ${appCompanyId})`,
+    withCheck: sql`exists (select 1 from journey j where j.id = journey_id and j.company_id = ${appCompanyId})`,
+  });
+
+/** Policy for platform-wide tables: only the app role may touch them. */
+const appAccessPolicy = () =>
+  pgPolicy('waycheck_app_access', {
+    for: 'all',
+    to: appRole,
+    using: sql`true`,
+    withCheck: sql`true`,
+  });
+
+/** Policy for an auth table keyed by the Company UUID as text. */
+const authOrganizationPolicy = () =>
+  pgPolicy('company_isolation', {
+    for: 'all',
+    to: appRole,
+    using: sql`id = app.current_company_id()::text`,
+    withCheck: sql`id = app.current_company_id()::text`,
+  });
+
+/** Policy for an auth table carrying `organization_id` as the Company UUID text. */
+const authOrganizationIdPolicy = () =>
+  pgPolicy('company_isolation', {
+    for: 'all',
+    to: appRole,
+    using: sql`organization_id = app.current_company_id()::text`,
+    withCheck: sql`organization_id = app.current_company_id()::text`,
+  });
+
+export const company = pgTable(
+  'company',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    /** IANA zone, for example 'America/Edmonton'. */
+    timeZone: text('time_zone').notNull(),
+    smsNumber: text('sms_number').notNull().unique(),
+    /**
+     * Minutes a Monitor has to acknowledge a delivered alert before it advances
+     * (Issue C2a). Read when a receipt starts the window; a save changes future
+     * windows only.
+     */
+    monitorAckTimeoutMin: integer('monitor_ack_timeout_min').notNull().default(5),
+    createdAt,
+  },
+  (t) => [check('company_monitor_ack_timeout_range', sql`${t.monitorAckTimeoutMin} between 1 and 60`), companyRowPolicy()],
+).enableRLS();
 
 export const person = pgTable(
   'person',
@@ -166,8 +254,9 @@ export const person = pgTable(
       'person_emergency_contact_complete',
       sql`(${t.emergencyContactName} is null) = (${t.emergencyContactPhone} is null) and (${t.emergencyContactName} is null) = (${t.emergencyContactRelationship} is null)`,
     ),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 export const journey = pgTable(
   'journey',
@@ -265,8 +354,9 @@ export const journey = pgTable(
       .on(t.travellerId)
       .where(sql`${t.state} in ('declaring', 'ready', 'underway')`),
     index('journey_company_state_idx').on(t.companyId, t.state),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 /**
  * Sleep and condition answers are sensitive, so they live apart from the
@@ -299,8 +389,9 @@ export const declaredCondition = pgTable(
       'declared_condition_mental_range',
       sql`${t.mentalCondition} is null or ${t.mentalCondition} between 1 and 3`,
     ),
+    journeyTenantPolicy(),
   ],
-);
+).enableRLS();
 
 export type DeclaredCondition = typeof declaredCondition.$inferSelect;
 
@@ -310,15 +401,19 @@ export type DeclaredCondition = typeof declaredCondition.$inferSelect;
  * the Risk Score: a Monitor or Approver compares it with the Traveller's own
  * answers in the risk evaluation dialog.
  */
-export const sourceCheck = pgTable('source_check', {
-  journeyId: uuid('journey_id')
-    .primaryKey()
-    .references(() => journey.id, { onDelete: 'restrict' }),
-  checkedAt: timestamp('checked_at', { withTimezone: true }).notNull(),
-  /** Validated on read with SourceCheckResultSchema (src/server/domain/source-check.ts). */
-  result: jsonb('result').notNull(),
-  createdAt,
-});
+export const sourceCheck = pgTable(
+  'source_check',
+  {
+    journeyId: uuid('journey_id')
+      .primaryKey()
+      .references(() => journey.id, { onDelete: 'restrict' }),
+    checkedAt: timestamp('checked_at', { withTimezone: true }).notNull(),
+    /** Validated on read with SourceCheckResultSchema (src/server/domain/source-check.ts). */
+    result: jsonb('result').notNull(),
+    createdAt,
+  },
+  () => [journeyTenantPolicy()],
+).enableRLS();
 
 export const checkIn = pgTable(
   'check_in',
@@ -352,8 +447,8 @@ export const checkIn = pgTable(
     createdAt,
     updatedAt,
   },
-  (t) => [unique('check_in_journey_seq_uniq').on(t.journeyId, t.seq)],
-);
+  (t) => [unique('check_in_journey_seq_uniq').on(t.journeyId, t.seq), journeyTenantPolicy()],
+).enableRLS();
 
 /**
  * Each Arrival Extension set from the Console (SPEC.md Journey lifecycle 8).
@@ -382,8 +477,9 @@ export const arrivalExtension = pgTable(
     unique('arrival_extension_journey_seq_uniq').on(t.journeyId, t.seq),
     check('arrival_extension_later', sql`${t.newArrival} > ${t.previousArrival}`),
     check('arrival_extension_reason_length', sql`char_length(${t.reason}) between 1 and 500`),
+    journeyTenantPolicy(),
   ],
-);
+).enableRLS();
 
 export const approvalState = pgEnum('approval_state', [
   'pending',
@@ -451,8 +547,9 @@ export const approval = pgTable(
     uniqueIndex('approval_departure_uniq')
       .on(t.journeyId)
       .where(sql`${t.arrivalExtensionId} is null`),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 /**
  * A Company's two ordered contact lists, one per `ladder`. On the `monitor`
@@ -481,8 +578,9 @@ export const fallback = pgTable(
     unique('fallback_company_ladder_position_uniq').on(t.companyId, t.ladder, t.position),
     unique('fallback_company_ladder_person_uniq').on(t.companyId, t.ladder, t.personId),
     check('fallback_position_positive', sql`${t.position} > 0`),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 export const enrolmentState = pgEnum('enrolment_state', [
   'invited',
@@ -491,6 +589,84 @@ export const enrolmentState = pgEnum('enrolment_state', [
   'rejected',
   'cancelled',
 ]);
+
+/**
+ * One Monitor alert, from the first alert to acknowledgement or exhaustion
+ * (Issue C2a). The row is the cursor of one alert's ladder: the current step,
+ * which person and channel that step is, the acknowledgement deadline armed by
+ * a delivery receipt, and who acknowledged. No copy of message text or phone
+ * numbers lives here; the attempt rows in `message_log` carry those, linked by
+ * `(monitor_alert_id, monitor_alert_step)`.
+ */
+export const monitorAlert = pgTable(
+  'monitor_alert',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => company.id, { onDelete: 'restrict' }),
+    journeyId: uuid('journey_id')
+      .notNull()
+      .references(() => journey.id, { onDelete: 'restrict' }),
+    /** One of MONITOR_ALERT_PURPOSES. */
+    purpose: text('purpose').notNull(),
+    /** The producer's first-message key. Unique per Company, so an origin alerts once. */
+    originKey: text('origin_key').notNull(),
+    /** The Check-in, Journey, Incident or Approval the alert is about. */
+    subjectId: uuid('subject_id').notNull(),
+    /** Journey `extension_count` for a missed Arrival; null for the other purposes. */
+    arrivalRound: integer('arrival_round'),
+    /** 1-based cursor of the attempt now owed. */
+    currentStep: integer('current_step').notNull().default(1),
+    /** Where the current attempt is: first SMS, retry SMS, or voice call. */
+    stage: monitorAlertStage('stage').notNull().default('sms'),
+    /** Deadline for a human ACK on the current attempt; null until a receipt confirms delivery. */
+    ackDueAt: timestamp('ack_due_at', { withTimezone: true }),
+    /** True once any attempt was confirmed delivered. Distinguishes the two exhaustion reasons. */
+    everDelivered: boolean('ever_delivered').notNull().default(false),
+    acknowledgedAt: timestamp('acknowledged_at', { withTimezone: true }),
+    /** Set instead of the user id when the Monitor acknowledged by SMS. */
+    acknowledgedByPersonId: uuid('acknowledged_by_person_id').references(() => person.id, {
+      onDelete: 'restrict',
+    }),
+    /** Set instead of the person id when the Console acknowledged. */
+    acknowledgedByUserId: text('acknowledged_by_user_id').references(() => authUser.id, {
+      onDelete: 'restrict',
+    }),
+    exhaustedAt: timestamp('exhausted_at', { withTimezone: true }),
+    /** `undelivered` when no attempt was confirmed delivered; else `unacknowledged`. */
+    exhaustionReason: text('exhaustion_reason'),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [
+    unique('monitor_alert_company_origin_uniq').on(t.companyId, t.originKey),
+    index('monitor_alert_company_journey_idx').on(t.companyId, t.journeyId),
+    check('monitor_alert_id_range', sql`${t.id} between 1 and 2147483647`),
+    check(
+      'monitor_alert_purpose_values',
+      sql`${t.purpose} in ('monitor_alert_missed_checkin', 'monitor_alert_not_arrived', 'monitor_alert_incident', 'monitor_alert_extension_denied')`,
+    ),
+    check(
+      'monitor_alert_arrival_round',
+      sql`(${t.arrivalRound} is null or ${t.purpose} = 'monitor_alert_not_arrived') and (${t.arrivalRound} is null or ${t.arrivalRound} >= 0)`,
+    ),
+    check('monitor_alert_step_positive', sql`${t.currentStep} > 0`),
+    check(
+      'monitor_alert_ack_actor',
+      sql`(${t.acknowledgedAt} is null) = (${t.acknowledgedByPersonId} is null and ${t.acknowledgedByUserId} is null) and (${t.acknowledgedByPersonId} is null or ${t.acknowledgedByUserId} is null)`,
+    ),
+    check(
+      'monitor_alert_exhaustion_recorded',
+      sql`(${t.exhaustedAt} is null) = (${t.exhaustionReason} is null)`,
+    ),
+    check(
+      'monitor_alert_exhaustion_reason_values',
+      sql`${t.exhaustionReason} is null or ${t.exhaustionReason} in ('undelivered', 'unacknowledged')`,
+    ),
+    tenantPolicy(),
+  ],
+).enableRLS();
 
 export const messageLog = pgTable(
   'message_log',
@@ -511,6 +687,12 @@ export const messageLog = pgTable(
     purpose: text('purpose').notNull(),
     body: text('body').notNull(),
     status: messageStatus('status').notNull(),
+    /** The Monitor alert this row is an attempt for; null on unlinked and legacy rows. */
+    monitorAlertId: integer('monitor_alert_id').references(() => monitorAlert.id, {
+      onDelete: 'restrict',
+    }),
+    /** Which step of that alert's ladder this attempt is. Always paired with `monitorAlertId`. */
+    monitorAlertStep: integer('monitor_alert_step'),
     /** Twilio SID, or a synthetic one from the simulator. */
     providerSid: text('provider_sid'),
     /** Outbound idempotency key: `<purpose>:<entity id>[:<seq>]`. */
@@ -546,8 +728,20 @@ export const messageLog = pgTable(
       'message_log_outbound_has_recipient',
       sql`${t.direction} = 'inbound' or ${t.personId} is not null or ${t.toPhone} is not null`,
     ),
+    check(
+      'message_log_monitor_alert_pair',
+      sql`(${t.monitorAlertId} is null) = (${t.monitorAlertStep} is null)`,
+    ),
+    check(
+      'message_log_monitor_alert_step_positive',
+      sql`${t.monitorAlertStep} is null or ${t.monitorAlertStep} > 0`,
+    ),
+    uniqueIndex('message_log_monitor_alert_step_uniq')
+      .on(t.monitorAlertId, t.monitorAlertStep)
+      .where(sql`${t.monitorAlertId} is not null`),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 /**
  * An Admin's invitation to one would-be Traveller, Monitor or Approver, and what they sent back. The
@@ -613,8 +807,9 @@ export const enrolment = pgTable(
     uniqueIndex('enrolment_open_email_uniq')
       .on(t.companyId, t.invitedEmail)
       .where(sql`${t.state} in ('invited', 'submitted') and ${t.invitedEmail} is not null`),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 /**
  * What one process computed as a time-zone offset, so every other process can
@@ -627,18 +822,22 @@ export const enrolment = pgTable(
  * that makes the disagreement fail closed at startup instead of becoming a
  * missed alert. See docs/TESTING.md.
  */
-export const tzBaseline = pgTable('tz_baseline', {
-  /** IANA zone, as held on `company.time_zone`. */
-  zone: text('zone').primaryKey(),
-  /** Minutes from UTC at the probe instant. Negative west of Greenwich. */
-  probeOffsetMin: integer('probe_offset_min').notNull(),
-  /** The recording runtime's tzdata release, for the error message. */
-  tzdata: text('tzdata').notNull(),
-  /** Which process recorded it, for the same reason. */
-  recordedBy: text('recorded_by').notNull(),
-  createdAt,
-  updatedAt,
-});
+export const tzBaseline = pgTable(
+  'tz_baseline',
+  {
+    /** IANA zone, as held on `company.time_zone`. */
+    zone: text('zone').primaryKey(),
+    /** Minutes from UTC at the probe instant. Negative west of Greenwich. */
+    probeOffsetMin: integer('probe_offset_min').notNull(),
+    /** The recording runtime's tzdata release, for the error message. */
+    tzdata: text('tzdata').notNull(),
+    /** Which process recorded it, for the same reason. */
+    recordedBy: text('recorded_by').notNull(),
+    createdAt,
+    updatedAt,
+  },
+  () => [appAccessPolicy()],
+).enableRLS();
 
 /**
  * One row per long-running process, rewritten every `WORKER_HEARTBEAT_SEC`.
@@ -649,12 +848,16 @@ export const tzBaseline = pgTable('tz_baseline', {
  * The process name is the primary key, so a restarted worker overwrites its own
  * beat and two replicas cannot be mistaken for one another.
  */
-export const heartbeat = pgTable('heartbeat', {
-  /** 'worker' today. A second replica writes its own row under its own name. */
-  process: text('process').primaryKey(),
-  beatAt: timestamp('beat_at', { withTimezone: true }).notNull(),
-  updatedAt,
-});
+export const heartbeat = pgTable(
+  'heartbeat',
+  {
+    /** 'worker' today. A second replica writes its own row under its own name. */
+    process: text('process').primaryKey(),
+    beatAt: timestamp('beat_at', { withTimezone: true }).notNull(),
+    updatedAt,
+  },
+  () => [appAccessPolicy()],
+).enableRLS();
 
 /**
  * A period in which the Watchdog found Waycheck unhealthy: Degraded Mode.
@@ -688,8 +891,9 @@ export const outage = pgTable(
     uniqueIndex('outage_one_open')
       .on(sql`(${t.endedAt} is null)`)
       .where(sql`${t.endedAt} is null`),
+    appAccessPolicy(),
   ],
-);
+).enableRLS();
 
 /**
  * The hourly messaging health check's latest verdict for one Company. `failingSince`
@@ -708,8 +912,8 @@ export const messagingHealth = pgTable(
     failingSince: timestamp('failing_since', { withTimezone: true }),
     updatedAt,
   },
-  (t) => [check('messaging_health_failing_since', sql`(${t.ok}) = (${t.failingSince} is null)`)],
-);
+  (t) => [check('messaging_health_failing_since', sql`(${t.ok}) = (${t.failingSince} is null)`), tenantPolicy()],
+).enableRLS();
 
 export const incidentState = pgEnum('incident_state', ['open', 'resolved']);
 
@@ -764,8 +968,9 @@ export const incident = pgTable(
       'incident_resolver_and_note',
       sql`${t.resolution} is null or ${t.resolution} = 'arrived' or (${t.resolvedByUserId} is not null and char_length(${t.note}) between 1 and 500)`,
     ),
+    tenantPolicy(),
   ],
-);
+).enableRLS();
 
 export type Incident = typeof incident.$inferSelect;
 export type IncidentState = (typeof incidentState.enumValues)[number];
@@ -780,6 +985,9 @@ export type CheckIn = typeof checkIn.$inferSelect;
 export type NewCheckIn = typeof checkIn.$inferInsert;
 export type MessageLog = typeof messageLog.$inferSelect;
 export type NewMessageLog = typeof messageLog.$inferInsert;
+export type MonitorAlert = typeof monitorAlert.$inferSelect;
+export type NewMonitorAlert = typeof monitorAlert.$inferInsert;
+export type MonitorAlertStage = (typeof monitorAlertStage.enumValues)[number];
 export type Heartbeat = typeof heartbeat.$inferSelect;
 export type Outage = typeof outage.$inferSelect;
 export type Fallback = typeof fallback.$inferSelect;
@@ -833,7 +1041,7 @@ export const authUser = pgTable('auth_user', {
   image: text('image'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-}, (t) => [uniqueIndex('auth_user_email_uniq').on(t.email)]);
+}, (t) => [uniqueIndex('auth_user_email_uniq').on(t.email), appAccessPolicy()]).enableRLS();
 
 export const authSession = pgTable('auth_session', {
   id: text('id').primaryKey(),
@@ -849,7 +1057,7 @@ export const authSession = pgTable('auth_session', {
     .references(() => authUser.id, { onDelete: 'cascade' }),
   /** Set by the organization plugin's "switch active Company". */
   activeOrganizationId: text('active_organization_id'),
-}, (t) => [uniqueIndex('auth_session_token_uniq').on(t.token)]);
+}, (t) => [uniqueIndex('auth_session_token_uniq').on(t.token), appAccessPolicy()]).enableRLS();
 
 export const authAccount = pgTable('auth_account', {
   id: text('id').primaryKey(),
@@ -867,16 +1075,20 @@ export const authAccount = pgTable('auth_account', {
   password: text('password'),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-}, (t) => [uniqueIndex('auth_account_provider_uniq').on(t.providerId, t.accountId)]);
+}, (t) => [uniqueIndex('auth_account_provider_uniq').on(t.providerId, t.accountId), appAccessPolicy()]).enableRLS();
 
-export const authVerification = pgTable('auth_verification', {
-  id: text('id').primaryKey(),
-  identifier: text('identifier').notNull(),
-  value: text('value').notNull(),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-});
+export const authVerification = pgTable(
+  'auth_verification',
+  {
+    id: text('id').primaryKey(),
+    identifier: text('identifier').notNull(),
+    value: text('value').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
+  },
+  () => [appAccessPolicy()],
+).enableRLS();
 
 /**
  * One per Company. The id equals the Company's UUID (`docs/adr/0004`), so the
@@ -891,7 +1103,7 @@ export const authOrganization = pgTable('auth_organization', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   /** Nullable: Better Auth never writes it here. */
   updatedAt: timestamp('updated_at', { withTimezone: true }),
-}, (t) => [uniqueIndex('auth_organization_slug_uniq').on(t.slug)]);
+}, (t) => [uniqueIndex('auth_organization_slug_uniq').on(t.slug), authOrganizationPolicy()]).enableRLS();
 
 /** Console roles live in `role` as Better Auth stores them: `admin`, `monitor`, `approver`, or `member`. */
 export const authMember = pgTable('auth_member', {
@@ -907,7 +1119,8 @@ export const authMember = pgTable('auth_member', {
 }, (t) => [
   uniqueIndex('auth_member_org_user_uniq').on(t.organizationId, t.userId),
   index('auth_member_user_idx').on(t.userId),
-]);
+  authOrganizationIdPolicy(),
+]).enableRLS();
 
 export const authInvitation = pgTable('auth_invitation', {
   id: text('id').primaryKey(),
@@ -924,7 +1137,7 @@ export const authInvitation = pgTable('auth_invitation', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
   /** Nullable: Better Auth never writes it here. */
   updatedAt: timestamp('updated_at', { withTimezone: true }),
-});
+}, () => [authOrganizationIdPolicy()]).enableRLS();
 
 export type AuthUser = typeof authUser.$inferSelect;
 export type AuthSession = typeof authSession.$inferSelect;
@@ -950,7 +1163,7 @@ export const bugReport = pgTable('bug_report', {
   /** Raw client IP, for the rate limit and for tracing a flood. */
   ipAddress: text('ip_address').notNull(),
   createdAt,
-});
+}, () => [appAccessPolicy()]).enableRLS();
 
 export type BugReport = typeof bugReport.$inferSelect;
 
@@ -975,11 +1188,13 @@ export const platformSetting = pgTable(
   (t) => [
     check('platform_setting_single_row', sql`${t.id} = 1`),
     check('platform_setting_watchdog_interval_range', sql`${t.watchdogIntervalSec} between 15 and 300`),
+    appAccessPolicy(),
   ],
-);
+).enableRLS();
 
 /** Every table, for the truncate helper tests use between cases. */
 export const allTables = [
+  monitorAlert,
   messageLog,
   enrolment,
   approval,
@@ -1033,6 +1248,6 @@ export const companyCredential = pgTable('company_credential', {
   resendFrom: text('resend_from'),
   updatedBy: text('updated_by'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
-});
+}, () => [tenantPolicy()]).enableRLS();
 
 export type CompanyCredential = typeof companyCredential.$inferSelect;

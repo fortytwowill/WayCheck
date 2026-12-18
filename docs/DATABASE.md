@@ -14,6 +14,43 @@ Postgres 16 or newer. Drizzle ORM with the `postgres` driver and `drizzle-kit` m
 - A state column is changed only by the transition function (see `BACKEND.md`). Never update `state` anywhere else.
 - Migrations are generated, reviewed and committed. Never edit an applied migration. Never run `drizzle-kit push` against a shared database.
 
+## Row-level security
+
+Migration `0033_worried_mole_man` creates the `waycheck_app` role
+(`NOLOGIN`, `NOINHERIT`, `NOSUPERUSER`, `NOBYPASSRLS`) and enables RLS with an
+isolation policy on the Company-owned tables: `company`, the tables carrying
+`company_id`, and the Journey-scoped tables (`check_in`,
+`declared_condition`, `source_check`, `arrival_extension`). The policy reads the
+Company id from the transaction-local setting `app.company_id` through
+`app.current_company_id()`; a missing or unknown Company id sees no rows.
+
+Application connections (`web`, `worker`, `watchdog`) start with the startup
+role `waycheck_app`. Once a request, webhook or job has resolved its Company,
+the client selects a pooled connection that also starts with
+`-c app.company_id=<company uuid>`. Before that, connections are unscoped and
+can read only the global tables.
+
+Bootstrap lookups that happen before the Company is known — inbound SMS number,
+enrolment token, provider SID, voice message id, and job entity ids — call the
+security-definer functions in migration `0034_waycheck_app_lookups`, which
+return only the Company id. The owner connection (`role: 'owner'`) is kept for
+migrations, `seed`, the guarded dev console and test fixtures; it bypasses RLS.
+
+`waycheck_app` has DML privileges on the `public` tables, sequence use and
+pg-boss schema access. All 27 public tables have RLS enabled with a policy:
+- the 15 Company-owned tables use the Company policies above;
+- `auth_organization`, `auth_member`, and `auth_invitation` are scoped by the
+  Company UUID text (`id` / `organization_id` equals `app.current_company_id()`);
+- `auth_user`, `auth_session`, `auth_account`, `auth_verification` are global
+  identity tables and admit `waycheck_app` only;
+- `tz_baseline`, `heartbeat`, `outage`, `platform_setting`, and `bug_report` are
+  global tables and admit `waycheck_app` only.
+
+`app.console_membership_for_user` and `app.admin_emails` are security-definer
+lookups used before a Company context exists (session membership bootstrap and
+Watchdog admin notifications). Policies only apply to `waycheck_app`; other
+roles are denied by default once RLS is enabled.
+
 ## Enums
 
 ```sql

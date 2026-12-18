@@ -9,7 +9,7 @@ import {
   incidentTypeQuestion,
   monitorAlertIncident,
 } from '../domain/messages';
-import { queueText } from '../outbox';
+import { queueMonitorAlert } from '../monitor-alerts';
 import { reply, type FlowContext } from './flow-context';
 
 /**
@@ -40,21 +40,23 @@ export async function reportIncident(ctx: FlowContext, active: Journey): Promise
     return;
   }
 
-  await queueText(
+  await queueMonitorAlert(
     ctx.exec,
     ctx.jobs,
     {
       companyId: ctx.company.id,
-      personId: active.monitorId,
       journeyId: active.id,
+      personId: active.monitorId,
       purpose: 'monitor_alert_incident',
+      originKey: `monitor_alert_incident:${incident.id}`,
+      subjectId: incident.id,
+      arrivalRound: null,
       body: monitorAlertIncident({
         travellerName: ctx.traveller.name,
         travellerPhone: ctx.traveller.phone,
         startPoint: declaredPlace(active.startPoint, active.id),
         destination: declaredPlace(active.destination, active.id),
       }),
-      dedupeKey: `monitor_alert_incident:${incident.id}`,
     },
     ctx.now,
   );

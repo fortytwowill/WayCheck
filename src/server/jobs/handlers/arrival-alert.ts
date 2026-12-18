@@ -1,9 +1,10 @@
 import { claimArrivalMark } from '../../db/repo/journey';
-import { insertOutbound } from '../../db/repo/message-log';
 import type { Deps } from '../../deps';
 import { monitorAlertNotArrived } from '../../domain/messages';
 import { arrivalRoundKey, dueArrival } from '../../domain/schedule';
-import { QUEUE_PAYLOADS } from '../queues';
+import { queueMonitorAlert } from '../../monitor-alerts';
+import { enqueueAll } from '../../outbox';
+import { QUEUE_PAYLOADS, type PendingJob } from '../queues';
 import { loadUnderwayJourney } from '../job-guards';
 import { MS_PER_MINUTE } from '../../clock';
 
@@ -42,17 +43,21 @@ export async function runArrivalAlert(deps: Deps, payload: unknown): Promise<voi
   const { destination } = current;
   const expectedAt = dueArrival(current);
 
-  const result = await deps.db.transaction(async (tx) => {
-    const claimed = await claimArrivalMark(tx, journeyId, 'alert', current.extensionCount, now);
-    if (!claimed) return undefined;
+  const jobs: PendingJob[] = [];
+  const claimed = await deps.db.transaction(async (tx) => {
+    if (!(await claimArrivalMark(tx, journeyId, 'alert', current.extensionCount, now))) return false;
 
-    const queued = await insertOutbound(
+    await queueMonitorAlert(
       tx,
+      jobs,
       {
         companyId: current.companyId,
-        personId: current.monitorId,
         journeyId,
+        personId: current.monitorId,
         purpose: 'monitor_alert_not_arrived',
+        originKey: arrivalRoundKey('monitor_alert_not_arrived', journeyId, current.extensionCount),
+        subjectId: journeyId,
+        arrivalRound: current.extensionCount,
         body: monitorAlertNotArrived({
           travellerName: traveller.name,
           travellerPhone: traveller.phone,
@@ -60,21 +65,20 @@ export async function runArrivalAlert(deps: Deps, payload: unknown): Promise<voi
           expectedAt,
           zone: company.timeZone,
         }),
-        dedupeKey: arrivalRoundKey('monitor_alert_not_arrived', journeyId, current.extensionCount),
       },
       now,
     );
-    return { queued };
+    return true;
   });
 
-  if (!result) {
+  if (!claimed) {
     log.debug('arrival.alert: another run claimed the alert');
     return;
   }
 
-  if (result.queued) {
-    await deps.enqueue('message.send', { messageId: result.queued.id });
-  } else {
+  await enqueueAll(deps.enqueue, jobs);
+
+  if (jobs.length === 0) {
     // The Traveller's `NO` already queued this alert under the same dedupe key.
     log.warn('arrival.alert: the Monitor alert was already queued');
   }

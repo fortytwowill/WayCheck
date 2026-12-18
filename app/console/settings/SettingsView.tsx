@@ -9,6 +9,7 @@ import { ConsoleHeader } from '@/components/console-header';
 import { ContactListCard } from './ContactListCard';
 import { EmailCard } from './EmailCard';
 import { MessagingCard } from './MessagingCard';
+import { MonitorAckCard } from './MonitorAckCard';
 import { ServicesCard } from './ServicesCard';
 import { WatchdogCard } from './WatchdogCard';
 import type { SettingsJson } from './types';
@@ -85,6 +86,12 @@ export function SettingsView() {
           <ContactListCard ladder="approver" rows={data.approverList} onChanged={load} />
 
           <WatchdogCard key={data.watchdog.intervalSec} watchdog={data.watchdog} onSaved={load} />
+
+          <MonitorAckCard
+            key={data.monitorAcknowledgement.timeoutMin}
+            monitorAcknowledgement={data.monitorAcknowledgement}
+            onSaved={load}
+          />
         </Stack>
       </Stack>
     </Container>

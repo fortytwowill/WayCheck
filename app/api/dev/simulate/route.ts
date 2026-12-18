@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
+import { setCompanyContext } from '@/server/db/client';
+import { companyIdByPersonId } from '@/server/db/repo/company-scope';
 import { devDeps } from '@/dev/deps';
 import { devLogger, devRouteDenial } from '@/dev/guard';
 import { findSimulationTarget } from '@/dev/queries';
@@ -61,6 +63,11 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const deps = await devDeps();
+  const companyId = await companyIdByPersonId(deps.db, parsed.data.personId);
+  if (!companyId) {
+    return Response.json({ error: 'that person is not enrolled' }, { status: 400 });
+  }
+  setCompanyContext(companyId);
   const target = await findSimulationTarget(deps.db, parsed.data.personId);
   if (!target) {
     return Response.json({ error: 'that person is not enrolled' }, { status: 400 });

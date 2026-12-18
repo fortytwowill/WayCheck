@@ -1,6 +1,8 @@
 import { findByJourney, StaleCheckInError, transitionCheckIn } from '../db/repo/check-in';
 import { findById } from '../db/repo/journey';
+import { listOpenAlertsForJourney } from '../db/repo/monitor-alert';
 import type { Deps } from '../deps';
+import { acknowledgeMonitorAlert } from '../monitor-alerts';
 
 /**
  * A Monitor says they are calling about a flagged Check-in (`docs/BUILD-PLAN-CONSOLE.md`
@@ -40,10 +42,41 @@ export async function acknowledgeFlaggedCheckIns(
           : { kind: 'nothing_flagged' };
       }
 
-      for (const row of flagged) {
-        await transitionCheckIn(tx, row, 'acknowledged', { acknowledgedAt: now }, now);
+      // Issue C2a: a flagged Check-in's linked alert is stopped through the same
+      // operation the per-alert and SMS acknowledgements use, ascending by id.
+      // Only missed-Check-in alerts are acknowledged in bulk.
+      const covered = new Set(flagged.map((row) => row.id));
+      let count = 0;
+      const alerts = await listOpenAlertsForJourney(
+        tx,
+        input.companyId,
+        current.id,
+        'monitor_alert_missed_checkin',
+      );
+      for (const alert of alerts) {
+        if (!covered.has(alert.subjectId)) continue;
+        const outcome = await acknowledgeMonitorAlert(tx, {
+          companyId: input.companyId,
+          alertId: alert.id,
+          now,
+          actor: { source: 'console', userId: input.userId, journeyId: current.id },
+        });
+        if (outcome.kind === 'acknowledged') count += 1;
       }
-      return { kind: 'acknowledged', count: flagged.length };
+
+      // Legacy or unlinked flags still move through the transition table.
+      const after = await findByJourney(tx, current.id);
+      for (const row of after) {
+        if (row.state !== 'flagged') continue;
+        await transitionCheckIn(tx, row, 'acknowledged', { acknowledgedAt: now }, now);
+        count += 1;
+      }
+      if (count === 0) {
+        return after.some((row) => row.state === 'acknowledged')
+          ? { kind: 'already_acknowledged' }
+          : { kind: 'nothing_flagged' };
+      }
+      return { kind: 'acknowledged', count };
     });
   } catch (error) {
     // A late OK confirmed one of them between our read and our write. The throw

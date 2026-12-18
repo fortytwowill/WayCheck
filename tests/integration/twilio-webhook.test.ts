@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import twilio from 'twilio';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -10,7 +10,15 @@ import { insertOutbound } from '@/server/db/repo/message-log';
 import { findList } from '@/server/db/repo/person';
 import { upsertCredential } from '@/server/db/repo/credential';
 import { sealCredential } from '@/server/crypto/credentials';
-import { authUser, company, fallback, journey, messageLog, person } from '@/server/db/schema';
+import {
+  authUser,
+  company,
+  fallback,
+  journey,
+  messageLog,
+  monitorAlert,
+  person,
+} from '@/server/db/schema';
 
 import { POST as inbound } from '../../app/api/sms/route';
 import { POST as receipt } from '../../app/api/sms/status/route';
@@ -565,5 +573,84 @@ describe('delivery receipts', () => {
     const response = await post({ MessageSid: 'SM-unknown', MessageStatus: 'delivered' });
 
     expect(response.status).toBe(403);
+  });
+
+  // protects: a signed delivered receipt for a linked alert arms one persisted ACK deadline and one durable timeout job; replay and a late nonterminal status change neither
+  // fails_when: a replay re-arms the deadline or enqueues a second job, or a late `sent` status rewrites it
+  // no_claim: uses the signed route and the real pg-boss adapter on the test database; Twilio itself is not contacted
+  it('arms one acknowledgement deadline for a linked alert, unchanged by replay or a late status', async () => {
+    const [active] = await harness.db
+      .insert(journey)
+      .values({
+        companyId: fixture.company.id,
+        travellerId: fixture.traveller.id,
+        monitorId: fixture.monitor.id,
+        state: 'underway',
+        startPoint: 'Calgary',
+        destination: 'Red Deer',
+        plannedDeparture: new Date(START.getTime() - 30 * 60_000),
+        expectedArrival: new Date(START.getTime() + 120 * 60_000),
+        handsFree: true,
+        startedAt: new Date(START.getTime() - 30 * 60_000),
+      })
+      .returning();
+    const [alert] = await harness.db
+      .insert(monitorAlert)
+      .values({
+        companyId: fixture.company.id,
+        journeyId: active!.id,
+        purpose: 'monitor_alert_extension_denied',
+        originKey: `monitor_alert_extension_denied:${PROVIDER_SID}`,
+        subjectId: active!.id,
+        arrivalRound: null,
+      })
+      .returning();
+    const row = await insertOutbound(
+      harness.db,
+      {
+        companyId: fixture.company.id,
+        personId: fixture.monitor.id,
+        journeyId: active!.id,
+        purpose: 'monitor_alert_extension_denied',
+        body: 'Waycheck ALERT: a linked test alert.',
+        dedupeKey: `monitor_alert_extension_denied:${PROVIDER_SID}`,
+        monitorAlert: { id: alert!.id, step: 1 },
+      },
+      START,
+    );
+    await harness.db
+      .update(messageLog)
+      .set({ status: 'sent', providerSid: PROVIDER_SID })
+      .where(eq(messageLog.id, row!.id));
+
+    const first = await post({ MessageSid: PROVIDER_SID, MessageStatus: 'delivered' });
+    expect(first.status).toBe(204);
+    const [armed] = await harness.db
+      .select()
+      .from(monitorAlert)
+      .where(eq(monitorAlert.id, alert!.id));
+    expect(armed?.everDelivered).toBe(true);
+    expect(armed?.ackDueAt).not.toBeNull();
+
+    const jobsAt = async () =>
+      harness.db.execute<{ data: unknown; start_after: Date }>(
+        sql`select data, start_after from pgboss.job
+            where name = 'alert.ack-timeout' and data->>'messageId' = ${row!.id}`,
+      );
+    const jobs = await jobsAt();
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.data).toEqual({ alertId: alert!.id, messageId: row!.id });
+    expect(new Date(jobs[0]!.start_after).getTime()).toBe(armed!.ackDueAt!.getTime());
+
+    // Replay the same delivered receipt, then a late nonterminal status.
+    expect((await post({ MessageSid: PROVIDER_SID, MessageStatus: 'delivered' })).status).toBe(204);
+    expect((await post({ MessageSid: PROVIDER_SID, MessageStatus: 'sent' })).status).toBe(204);
+
+    const [after] = await harness.db
+      .select()
+      .from(monitorAlert)
+      .where(eq(monitorAlert.id, alert!.id));
+    expect(after?.ackDueAt).toEqual(armed!.ackDueAt);
+    expect(await jobsAt()).toHaveLength(1);
   });
 });

@@ -41,9 +41,17 @@ export interface WatchdogJson {
   readonly editable: boolean;
 }
 
+/** How long a Monitor has to acknowledge a delivered alert (Issue C2a). */
+export interface MonitorAcknowledgementJson {
+  readonly timeoutMin: number;
+  readonly minMinutes: number;
+  readonly maxMinutes: number;
+}
+
 export interface SettingsJson {
   readonly credentials: CredentialsJson;
   readonly watchdog: WatchdogJson;
+  readonly monitorAcknowledgement: MonitorAcknowledgementJson;
   readonly sources: SourcesJson;
   readonly email: EmailJson;
   readonly monitorList: readonly ListEntryJson[];

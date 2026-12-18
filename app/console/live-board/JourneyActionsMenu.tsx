@@ -1,19 +1,30 @@
 import { ActionIcon, Menu } from '@mantine/core';
 import { IconAlertTriangle, IconCircleCheck, IconClockPlus, IconDotsVertical, IconPhoneCall, IconTimeline } from '@tabler/icons-react';
 
+import { monitorAlertLabel } from '@/server/domain/live-board';
+
 /**
  * The per-row actions on the Live Board. The Timeline is for everyone who can
  * read the board; Add time, Resolve Incident and Close Journey only for those who
  * may act. Resolve Incident appears only while an Incident is open on the row.
+ * Each open Monitor alert offers its own acknowledgement action (Issue C2a).
  */
+
+export interface BoardAlertItem {
+  readonly id: number;
+  readonly purpose: string;
+  readonly exhaustionReason: 'undelivered' | 'unacknowledged' | null;
+}
 
 interface Props {
   readonly travellerName: string;
   readonly canAct: boolean;
   readonly canAcknowledge: boolean;
   readonly canResolveIncident: boolean;
+  readonly alerts: readonly BoardAlertItem[];
   readonly onTimeline: () => void;
   readonly onAcknowledge: () => void;
+  readonly onAcknowledgeAlert: (alert: BoardAlertItem) => void;
   readonly onExtend: () => void;
   readonly onClose: () => void;
   readonly onResolveIncident: () => void;
@@ -24,8 +35,10 @@ export function JourneyActionsMenu({
   canAct,
   canAcknowledge,
   canResolveIncident,
+  alerts,
   onTimeline,
   onAcknowledge,
+  onAcknowledgeAlert,
   onExtend,
   onClose,
   onResolveIncident,
@@ -45,9 +58,19 @@ export function JourneyActionsMenu({
           <>
             {canAcknowledge && (
               <Menu.Item leftSection={<IconPhoneCall size={14} />} onClick={onAcknowledge}>
-                Acknowledge (I am calling)
+                Acknowledge all flagged Check-ins
               </Menu.Item>
             )}
+            {alerts.map((alert) => (
+              <Menu.Item
+                key={alert.id}
+                {...(alert.exhaustionReason === null ? {} : { color: 'red' })}
+                leftSection={<IconPhoneCall size={14} />}
+                onClick={() => onAcknowledgeAlert(alert)}
+              >
+                Acknowledge {monitorAlertLabel(alert.purpose)} #{alert.id} (I am calling)
+              </Menu.Item>
+            ))}
             {canResolveIncident && (
               <Menu.Item color="red" leftSection={<IconAlertTriangle size={14} />} onClick={onResolveIncident}>
                 Resolve Incident

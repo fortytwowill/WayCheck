@@ -1,4 +1,6 @@
 import { SWEEP_PENDING_MIN_AGE_MIN } from '../../config';
+import { runWithCompanyContext } from '../../db/client';
+import { listCompanyIds } from '../../db/repo/company-scope';
 import { findPendingOlderThan, recoverStrandedClaims } from '../../db/repo/message-log';
 import type { Deps } from '../../deps';
 import { addMinutes } from '../../clock';
@@ -17,21 +19,30 @@ import { addMinutes } from '../../clock';
 export async function runMessageSweep(deps: Deps): Promise<void> {
   const now = deps.clock.now();
 
-  const recovered = await recoverStrandedClaims(
-    deps.db,
-    addMinutes(now, -deps.config.sendClaimTimeoutMin),
-    now,
-  );
-  for (const row of recovered) {
-    deps.log.warn('recovered a send claim from a worker that stopped mid-send', {
-      messageId: row.id,
-      purpose: row.purpose,
-      attempts: row.attempts,
-    });
-  }
+  for (const companyId of await listCompanyIds(deps.db)) {
+    await runWithCompanyContext(companyId, async () => {
+      const recovered = await recoverStrandedClaims(
+        deps.db,
+        addMinutes(now, -deps.config.sendClaimTimeoutMin),
+        now,
+        companyId,
+      );
+      for (const row of recovered) {
+        deps.log.warn('recovered a send claim from a worker that stopped mid-send', {
+          messageId: row.id,
+          purpose: row.purpose,
+          attempts: row.attempts,
+        });
+      }
 
-  const due = await findPendingOlderThan(deps.db, addMinutes(now, -SWEEP_PENDING_MIN_AGE_MIN));
-  for (const row of due) {
-    await deps.enqueue('message.send', { messageId: row.id });
+      const due = await findPendingOlderThan(
+        deps.db,
+        addMinutes(now, -SWEEP_PENDING_MIN_AGE_MIN),
+        companyId,
+      );
+      for (const row of due) {
+        await deps.enqueue('message.send', { messageId: row.id });
+      }
+    });
   }
 }

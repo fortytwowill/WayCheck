@@ -2,7 +2,8 @@ import { sql } from 'drizzle-orm';
 
 import { addMinutes, type Clock } from '../clock';
 import type { Config } from '../config';
-import type { Database } from '../db/client';
+import { runWithCompanyContext, type Database } from '../db/client';
+import { listCompanyIds } from '../db/repo/company-scope';
 import {
   claimAdminNotice,
   closeOutage,
@@ -90,38 +91,40 @@ async function announceDegraded(
   let sent = 0;
 
   for (const row of journeys) {
-    sent += await sendDirect(
-      deps,
-      {
-        companyId: row.companyId,
-        personId: row.travellerId,
-        journeyId: row.journeyId,
-        purpose: 'degraded_mode_traveller',
-        body: degradedModeTraveller({ monitorPhone: row.monitorPhone }),
-        fromPhone: row.companySmsNumber,
-        toPhone: row.travellerPhone,
-        dedupeKey: `degraded_mode_traveller:${episode.id}:${row.journeyId}`,
-      },
-      now,
-    );
+    await runWithCompanyContext(row.companyId, async () => {
+      sent += await sendDirect(
+        deps,
+        {
+          companyId: row.companyId,
+          personId: row.travellerId,
+          journeyId: row.journeyId,
+          purpose: 'degraded_mode_traveller',
+          body: degradedModeTraveller({ monitorPhone: row.monitorPhone }),
+          fromPhone: row.companySmsNumber,
+          toPhone: row.travellerPhone,
+          dedupeKey: `degraded_mode_traveller:${episode.id}:${row.journeyId}`,
+        },
+        now,
+      );
 
-    sent += await sendDirect(
-      deps,
-      {
-        companyId: row.companyId,
-        personId: row.monitorId,
-        journeyId: row.journeyId,
-        purpose: 'degraded_mode_monitor',
-        body: degradedModeMonitor({
-          travellerName: row.travellerName,
-          travellerPhone: row.travellerPhone,
-        }),
-        fromPhone: row.companySmsNumber,
-        toPhone: row.monitorPhone,
-        dedupeKey: `degraded_mode_monitor:${episode.id}:${row.journeyId}`,
-      },
-      now,
-    );
+      sent += await sendDirect(
+        deps,
+        {
+          companyId: row.companyId,
+          personId: row.monitorId,
+          journeyId: row.journeyId,
+          purpose: 'degraded_mode_monitor',
+          body: degradedModeMonitor({
+            travellerName: row.travellerName,
+            travellerPhone: row.travellerPhone,
+          }),
+          fromPhone: row.companySmsNumber,
+          toPhone: row.monitorPhone,
+          dedupeKey: `degraded_mode_monitor:${episode.id}:${row.journeyId}`,
+        },
+        now,
+      );
+    });
   }
 
   return sent;
@@ -138,38 +141,56 @@ async function announceRestored(
   const body = monitoringRestored();
 
   for (const row of journeys) {
-    sent += await sendDirect(
-      deps,
-      {
-        companyId: row.companyId,
-        personId: row.travellerId,
-        journeyId: row.journeyId,
-        purpose: 'monitoring_restored_traveller',
-        body,
-        fromPhone: row.companySmsNumber,
-        toPhone: row.travellerPhone,
-        dedupeKey: `monitoring_restored_traveller:${episode.id}:${row.journeyId}`,
-      },
-      now,
-    );
+    await runWithCompanyContext(row.companyId, async () => {
+      sent += await sendDirect(
+        deps,
+        {
+          companyId: row.companyId,
+          personId: row.travellerId,
+          journeyId: row.journeyId,
+          purpose: 'monitoring_restored_traveller',
+          body,
+          fromPhone: row.companySmsNumber,
+          toPhone: row.travellerPhone,
+          dedupeKey: `monitoring_restored_traveller:${episode.id}:${row.journeyId}`,
+        },
+        now,
+      );
 
-    sent += await sendDirect(
-      deps,
-      {
-        companyId: row.companyId,
-        personId: row.monitorId,
-        journeyId: row.journeyId,
-        purpose: 'monitoring_restored_monitor',
-        body,
-        fromPhone: row.companySmsNumber,
-        toPhone: row.monitorPhone,
-        dedupeKey: `monitoring_restored_monitor:${episode.id}:${row.journeyId}`,
-      },
-      now,
-    );
+      sent += await sendDirect(
+        deps,
+        {
+          companyId: row.companyId,
+          personId: row.monitorId,
+          journeyId: row.journeyId,
+          purpose: 'monitoring_restored_monitor',
+          body,
+          fromPhone: row.companySmsNumber,
+          toPhone: row.monitorPhone,
+          dedupeKey: `monitoring_restored_monitor:${episode.id}:${row.journeyId}`,
+        },
+        now,
+      );
+    });
   }
 
   return sent;
+}
+
+async function underwayJourneys(deps: WatchdogDeps): Promise<readonly UnderwayJourney[]> {
+  const journeys: UnderwayJourney[] = [];
+  for (const companyId of await listCompanyIds(deps.db)) {
+    try {
+      const rows = await runWithCompanyContext(companyId, () =>
+        findUnderwayJourneys(deps.db, companyId),
+      );
+      journeys.push(...rows);
+    } catch (error) {
+      // One Company's failure must not silence the announcement for every other Company.
+      deps.log.error('watchdog: underway lookup failed for a Company', { companyId, error });
+    }
+  }
+  return journeys;
 }
 
 /**
@@ -235,7 +256,7 @@ export async function runWatchdogCycle(deps: WatchdogDeps): Promise<HealthVerdic
 
   if (!verdict.healthy) {
     const episode = open ?? (await openOutage(deps.db, formatReasons(verdict.reasons), now));
-    const journeys = await findUnderwayJourneys(deps.db);
+    const journeys = await underwayJourneys(deps);
     const sent = await announceDegraded(deps, episode, journeys, now);
     if (await claimAdminNotice(deps.db, episode.id, now)) {
       await emailAdmins(
@@ -266,7 +287,7 @@ export async function runWatchdogCycle(deps: WatchdogDeps): Promise<HealthVerdic
   if (open) {
     const closed = await closeOutage(deps.db, open.id, now);
     if (closed) {
-      const journeys = await findUnderwayJourneys(deps.db);
+      const journeys = await underwayJourneys(deps);
       const sent = await announceRestored(deps, closed, journeys, now);
       await emailAdmins(
         deps,

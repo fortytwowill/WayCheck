@@ -1,9 +1,12 @@
 import { z } from 'zod';
 
 import { findCompanyIdByProviderSid, recordDeliveryReceipt } from '@/server/db/repo/message-log';
+import type { MessageLog } from '@/server/db/schema';
 import { mapCallStatus, mapProviderStatus, type DeliveryStatus } from '@/server/domain/delivery';
 import { verifyTwilioWebhook } from '@/server/gateway/twilio-webhook';
+import { handleAlertDeliveryReceipt } from '@/server/monitor-alerts';
 import { webContext } from '@/server/web-context';
+import { enqueueWebJob } from '@/server/web-deps';
 
 /**
  * Twilio's delivery receipts. `SPEC.md` Reliability 1: an alert counts as
@@ -109,13 +112,34 @@ export async function POST(request: Request): Promise<Response> {
     return new Response(null, { status: 204 });
   }
 
-  const row = await recordDeliveryReceipt(
-    context.db,
-    receipt.providerSid,
-    status,
-    receipt.errorCode ? `Twilio error ${receipt.errorCode}` : null,
-    context.clock.now(),
-  );
+  const now = context.clock.now();
+  const error = receipt.errorCode ? `Twilio error ${receipt.errorCode}` : null;
+  let row: MessageLog | undefined;
+  try {
+    // The signed receipt and the work it triggers commit together (Issue C2a):
+    // a receipt that armed no deadline or rolled back must not answer 204.
+    row = await context.db.transaction(async (tx) => {
+      const updated = await recordDeliveryReceipt(tx, receipt.providerSid, status, error, now);
+      if (updated && updated.monitorAlertId !== null) {
+        await handleAlertDeliveryReceipt({
+          tx,
+          enqueue: enqueueWebJob,
+          log,
+          now,
+          message: updated,
+          status,
+        });
+      }
+      return updated;
+    });
+  } catch (cause: unknown) {
+    log.error('delivery receipt failed; the receipt and its work rolled back', {
+      providerSid: receipt.providerSid,
+      providerStatus: receipt.rawStatus,
+      error: cause,
+    });
+    return new Response(null, { status: 500 });
+  }
 
   if (!row) {
     // Either the SID is unknown, or the row is already terminal and a late or

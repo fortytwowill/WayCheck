@@ -1,6 +1,6 @@
 import { systemClock, type Clock } from './clock';
 import { getConfig, type Config } from './config';
-import { getDb, type Database } from './db/client';
+import { ensureCompanyScope, getDb, type Database } from './db/client';
 import { createLogger, type Logger } from './log';
 
 /**
@@ -26,6 +26,7 @@ export interface WebContext {
 const globalForWeb = globalThis as typeof globalThis & { __waycheckWebLog?: Logger };
 
 export function webContext(): WebContext {
+  ensureCompanyScope();
   const config = getConfig();
   globalForWeb.__waycheckWebLog ??= createLogger(
     { level: config.logLevel, now: () => systemClock.now() },

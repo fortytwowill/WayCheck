@@ -225,6 +225,41 @@
       "when": 1796853844126,
       "tag": "0031_slow_susan_delgado",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797534123677,
+      "tag": "0032_late_jimmy_woo",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797544354534,
+      "tag": "0033_worried_mole_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797545606365,
+      "tag": "0034_waycheck_app_lookups",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797548523578,
+      "tag": "0035_auth_global_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797548544214,
+      "tag": "0036_auth_global_lookups",
+      "breakpoints": true
     }
   ]
 }

@@ -21,6 +21,6 @@ export async function GET(request: Request): Promise<Response> {
     return denial;
   }
 
-  const { db } = getDb(getConfig().databaseUrl);
+  const { db } = getDb(getConfig().databaseUrl, { role: 'owner' });
   return noStoreJson(await collectConsoleState(db));
 }

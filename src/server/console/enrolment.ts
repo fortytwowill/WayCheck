@@ -24,6 +24,8 @@ import {
   isReenrollableTraveller,
   isReusableContact,
 } from '../db/repo/person';
+import { setCompanyContext } from '../db/client';
+import { companyIdByEnrolmentTokenHash } from '../db/repo/company-scope';
 import { person, type Person, type PersonRole } from '../db/schema';
 import type { Deps } from '../deps';
 import {
@@ -240,9 +242,14 @@ export async function submitEnrolment(
   input: { token: string; raw: unknown },
 ): Promise<SubmitOutcome> {
   const now = deps.clock.now();
+  const tokenHash = hashEnrolmentToken(input.token);
+  const companyId = await companyIdByEnrolmentTokenHash(deps.db, tokenHash);
+  if (companyId) {
+    setCompanyContext(companyId);
+  }
 
   const result = await deps.db.transaction(async (tx) => {
-    const row = await findEnrolmentByTokenHash(tx, hashEnrolmentToken(input.token));
+    const row = await findEnrolmentByTokenHash(tx, tokenHash);
     if (!row || row.state === 'cancelled' || row.state === 'rejected') return { kind: 'not_found' } as const;
     if (row.state !== 'invited') return { kind: 'already_submitted' } as const;
     if (row.tokenExpiresAt.getTime() <= now.getTime()) return { kind: 'expired' } as const;

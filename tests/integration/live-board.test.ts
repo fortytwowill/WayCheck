@@ -12,6 +12,7 @@ import {
   journey,
   messageLog,
   messagingHealth,
+  monitorAlert,
   person,
   type Journey,
 } from '@/server/db/schema';
@@ -368,5 +369,149 @@ describe('the health banner', () => {
       messagingDetail: 'The Twilio account is suspended.',
       messagingSince: NOW,
     });
+  });
+});
+
+// protects: the board lists only source-active, unacknowledged Monitor alerts (exhausted ones included) with their red counts
+// fails_when: an acknowledged or source-resolved alert is offered, an alert is missing or out of order, a linked failed attempt inflates the per-message count, or an open exhaustion is not counted
+// no_claim: reads the repository query; the Console menu and red cell rendering are not rendered here
+describe('Monitor alerts on the board', () => {
+  it('lists only open source-active alerts in id order, including exhausted ones', async () => {
+    const active = await underwayJourney();
+    await harness.db.insert(authUser).values({
+      id: 'user-admin',
+      name: 'Admin',
+      email: 'admin@example.com',
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    const [first] = await harness.db
+      .insert(monitorAlert)
+      .values({
+        companyId: fixture.company.id,
+        journeyId: active.id,
+        purpose: 'monitor_alert_extension_denied',
+        originKey: 'monitor_alert_extension_denied:board-1',
+        subjectId: active.id,
+        arrivalRound: null,
+      })
+      .returning();
+    const [acknowledged] = await harness.db
+      .insert(monitorAlert)
+      .values({
+        companyId: fixture.company.id,
+        journeyId: active.id,
+        purpose: 'monitor_alert_extension_denied',
+        originKey: 'monitor_alert_extension_denied:board-2',
+        subjectId: active.id,
+        arrivalRound: null,
+        acknowledgedAt: NOW,
+        acknowledgedByUserId: 'user-admin',
+      })
+      .returning();
+    const [resolved] = await harness.db
+      .insert(monitorAlert)
+      .values({
+        companyId: fixture.company.id,
+        journeyId: active.id,
+        purpose: 'monitor_alert_incident',
+        originKey: 'monitor_alert_incident:board-3',
+        subjectId: active.id,
+        arrivalRound: null,
+      })
+      .returning();
+    const [exhausted] = await harness.db
+      .insert(monitorAlert)
+      .values({
+        companyId: fixture.company.id,
+        journeyId: active.id,
+        purpose: 'monitor_alert_extension_denied',
+        originKey: 'monitor_alert_extension_denied:board-4',
+        subjectId: active.id,
+        arrivalRound: null,
+        exhaustedAt: NOW,
+        exhaustionReason: 'unacknowledged',
+      })
+      .returning();
+
+    const board = await readLiveBoard(harness.db, NOW, fixture.company.id);
+    const row = board.rows[0];
+    expect(row?.monitorAlerts.map((alert) => alert.id)).toEqual([first?.id, exhausted?.id]);
+    expect(row?.monitorAlerts[1]).toEqual({
+      id: exhausted?.id,
+      purpose: 'monitor_alert_extension_denied',
+      exhaustionReason: 'unacknowledged',
+    });
+    expect(row?.unacknowledgedAlertCount).toBe(1);
+    expect(acknowledged?.acknowledgedAt).toEqual(NOW);
+    expect(resolved?.purpose).toBe('monitor_alert_incident');
+  });
+
+  // protects: linked failed attempts are not counted per message, an open undelivered exhaustion counts once, and a resolved source hides the alert
+  // fails_when: a linked failed attempt inflates the legacy count, an exhaustion is counted twice or not at all, or a closed Journey's alert still shows
+  // no_claim: the repository query only
+  it('counts one open undelivered exhaustion, excludes linked attempts, and hides a resolved source', async () => {
+    const active = await underwayJourney();
+    const [alert] = await harness.db
+      .insert(monitorAlert)
+      .values({
+        companyId: fixture.company.id,
+        journeyId: active.id,
+        purpose: 'monitor_alert_extension_denied',
+        originKey: 'monitor_alert_extension_denied:counts',
+        subjectId: active.id,
+        arrivalRound: null,
+        exhaustedAt: NOW,
+        exhaustionReason: 'undelivered',
+      })
+      .returning();
+
+    // A linked failed attempt belongs to the alert and must not add a legacy count.
+    await insertOutbound(
+      harness.db,
+      {
+        companyId: fixture.company.id,
+        personId: fixture.monitor.id,
+        journeyId: active.id,
+        purpose: 'monitor_alert_extension_denied',
+        body: 'Waycheck ALERT: linked.',
+        dedupeKey: 'monitor_alert_extension_denied:linked',
+        monitorAlert: { id: alert!.id, step: 1 },
+      },
+      NOW,
+    );
+    await harness.db
+      .update(messageLog)
+      .set({ status: 'failed' })
+      .where(eq(messageLog.dedupeKey, 'monitor_alert_extension_denied:linked'));
+
+    // An unlinked legacy failed message still counts per message.
+    await insertOutbound(
+      harness.db,
+      {
+        companyId: fixture.company.id,
+        personId: fixture.monitor.id,
+        journeyId: active.id,
+        purpose: 'monitor_alert_not_arrived',
+        body: 'Waycheck ALERT: legacy.',
+        dedupeKey: 'monitor_alert_not_arrived:legacy',
+      },
+      NOW,
+    );
+    await harness.db
+      .update(messageLog)
+      .set({ status: 'failed' })
+      .where(eq(messageLog.dedupeKey, 'monitor_alert_not_arrived:legacy'));
+
+    const board = await readLiveBoard(harness.db, NOW, fixture.company.id);
+    expect(board.rows[0]?.undeliveredAlertCount).toBe(2);
+    expect(board.rows[0]?.unacknowledgedAlertCount).toBe(0);
+    expect(board.rows[0]?.monitorAlerts).toHaveLength(1);
+
+    await harness.db
+      .update(journey)
+      .set({ state: 'arrived', arrivedAt: NOW, closeReason: 'arrived' })
+      .where(eq(journey.id, active.id));
+    expect((await readLiveBoard(harness.db, NOW, fixture.company.id)).rows).toEqual([]);
   });
 });

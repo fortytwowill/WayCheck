@@ -1,10 +1,13 @@
+import { setCompanyContext } from '../db/client';
+import { companyIdBySmsNumber } from '../db/repo/company-scope';
 import { insertInbound } from '../db/repo/message-log';
-import { findCompanyBySmsNumber, findPersonByPhone } from '../db/repo/person';
+import { findCompanyById, findPersonByPhone } from '../db/repo/person';
 import type { Deps } from '../deps';
 import type { PendingJob } from '../jobs/queues';
 import { enqueueAll } from '../outbox';
 import { routeApproverText } from './approver-flow';
 import { routeTravellerText } from './declaration-flow';
+import { handleMonitorAck, parseMonitorAck } from './monitor-ack-flow';
 
 /**
  * The only entry for an inbound text, whether it comes from `bun run sim` or, in a
@@ -29,7 +32,8 @@ export type InboundIgnoredReason =
   | 'duplicate'
   | 'not_a_traveller'
   | 'no_consent'
-  | 'no_pending_approval';
+  | 'no_pending_approval'
+  | 'no_pending_monitor_alert';
 
 export interface InboundResult {
   readonly handled: boolean;
@@ -41,11 +45,17 @@ const IGNORED = (reason: InboundIgnoredReason): InboundResult => ({ handled: fal
 export async function handleInbound(deps: Deps, msg: InboundText): Promise<InboundResult> {
   const now = deps.clock.now();
 
-  const company = await findCompanyBySmsNumber(deps.db, msg.to);
-  if (!company) {
+  const companyId = await companyIdBySmsNumber(deps.db, msg.to);
+  if (!companyId) {
     // Invariant 8: no reply to a number Waycheck does not serve. Invariant 1:
     // it is still visible, because a misrouted number is an operator problem.
     deps.log.info('inbound text to a number no Company owns', { to: msg.to });
+    return IGNORED('unknown_sender');
+  }
+  setCompanyContext(companyId);
+  const company = await findCompanyById(deps.db, companyId);
+  if (!company) {
+    deps.log.error('inbound text: Company lookup disappeared', { companyId });
     return IGNORED('unknown_sender');
   }
 
@@ -96,9 +106,30 @@ export async function handleInbound(deps: Deps, msg: InboundText): Promise<Inbou
       return IGNORED('no_pending_approval');
     }
 
+    if (sender.role === 'monitor') {
+      // Issue C2a: only an exact `ACK <id>` reference acknowledges an alert.
+      // Every other Monitor text keeps the old ignored result.
+      const alertId = parseMonitorAck(msg.body);
+      if (alertId === undefined) {
+        log.info('inbound text from a Monitor that is not an alert acknowledgement', {
+          personId: sender.id,
+        });
+        return IGNORED('not_a_traveller');
+      }
+      return handleMonitorAck({
+        deps,
+        exec: tx,
+        company,
+        monitor: sender,
+        alertId,
+        inboundId: inbound.id,
+        now,
+        jobs,
+      });
+    }
+
     if (sender.role !== 'traveller') {
-      // A Monitor acknowledging or closing a Journey is the console child issue.
-      log.info('inbound text from a Monitor, logged and ignored in this slice', {
+      log.info('inbound text from a role with no text flow, logged and ignored', {
         personId: sender.id,
       });
       return IGNORED('not_a_traveller');

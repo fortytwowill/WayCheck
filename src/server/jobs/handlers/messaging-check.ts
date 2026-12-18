@@ -1,6 +1,8 @@
+import { runWithCompanyContext } from '../../db/client';
+import { listCompanyIds } from '../../db/repo/company-scope';
 import { saveMessagingHealth } from '../../db/repo/messaging-health';
 import { listAdminEmails } from '../../db/repo/console-member';
-import { findCompanyById, listCompanies } from '../../db/repo/person';
+import { findCompanyById } from '../../db/repo/person';
 import type { Company } from '../../db/schema';
 import type { Deps } from '../../deps';
 import { messagingDownEmail, messagingRestoredEmail, type EmailBody } from '../../domain/messages';
@@ -17,18 +19,15 @@ import { QUEUE_PAYLOADS } from '../queues';
 
 export async function runMessagingCheck(deps: Deps, payload: unknown): Promise<void> {
   const { companyId } = QUEUE_PAYLOADS['messaging.check'].parse(payload);
-  for (const company of await companiesToCheck(deps, companyId)) {
-    await checkCompany(deps, company);
+  const ids = companyId === undefined ? await listCompanyIds(deps.db) : [companyId];
+  for (const id of ids) {
+    await runWithCompanyContext(id, async () => {
+      const company = await findCompanyById(deps.db, id);
+      if (company) {
+        await checkCompany(deps, company);
+      }
+    });
   }
-}
-
-async function companiesToCheck(
-  deps: Deps,
-  companyId: string | undefined,
-): Promise<readonly Company[]> {
-  if (companyId === undefined) return listCompanies(deps.db);
-  const company = await findCompanyById(deps.db, companyId);
-  return company ? [company] : [];
 }
 
 async function checkCompany(deps: Deps, company: Company): Promise<void> {

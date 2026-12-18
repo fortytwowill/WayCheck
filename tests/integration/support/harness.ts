@@ -37,7 +37,7 @@ export function testDbUrl(): string {
 }
 
 export function testDb(): Database {
-  return getDb(testDbUrl()).db;
+  return getDb(testDbUrl(), { role: 'owner' }).db;
 }
 
 /** Empties every table. Called in beforeEach so no test depends on order. */
