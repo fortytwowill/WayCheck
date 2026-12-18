@@ -531,7 +531,7 @@ export function degradedModeEmail(input: {
       (input.companiesNotChecked
         ? `Could not check ${String(input.companiesNotChecked)} ${input.companiesNotChecked === 1 ? 'Company' : 'Companies'}; their Travellers may not have been texted.\n\n`
         : '\n') +
-      'Travellers on the road and their Monitors for the Companies checked have been texted. No Journey can start ' +
+      'Travellers on the road and their Monitors have been texted for the Companies checked. No Journey can start ' +
       'until monitoring is restored. Check the worker process and the database.',
   };
 }
@@ -550,7 +550,7 @@ export function monitoringRestoredEmail(input: {
       (input.companiesNotChecked
         ? `Could not check ${String(input.companiesNotChecked)} ${input.companiesNotChecked === 1 ? 'Company' : 'Companies'}; their Travellers may not have been texted. `
         : '') +
-      'Travellers and Monitors for the Companies checked have been texted. Journeys can start again.',
+      'Travellers and Monitors have been texted for the Companies checked. Journeys can start again.',
   };
 }
 
