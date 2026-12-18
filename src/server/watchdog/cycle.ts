@@ -177,8 +177,12 @@ async function announceRestored(
   return sent;
 }
 
-async function underwayJourneys(deps: WatchdogDeps): Promise<readonly UnderwayJourney[]> {
+async function underwayJourneys(deps: WatchdogDeps): Promise<{
+  readonly journeys: readonly UnderwayJourney[];
+  readonly companiesNotChecked: number;
+}> {
   const journeys: UnderwayJourney[] = [];
+  let companiesNotChecked = 0;
   for (const companyId of await listCompanyIds(deps.db)) {
     try {
       const rows = await runWithCompanyContext(companyId, () =>
@@ -186,11 +190,13 @@ async function underwayJourneys(deps: WatchdogDeps): Promise<readonly UnderwayJo
       );
       journeys.push(...rows);
     } catch (error) {
-      // One Company's failure must not silence the announcement for every other Company.
+      // One Company's failure must not silence the announcement for every other Company,
+      // but the announcement must not claim its Travellers were reached either.
+      companiesNotChecked += 1;
       deps.log.error('watchdog: underway lookup failed for a Company', { companyId, error });
     }
   }
-  return journeys;
+  return { journeys, companiesNotChecked };
 }
 
 /**
@@ -256,7 +262,7 @@ export async function runWatchdogCycle(deps: WatchdogDeps): Promise<HealthVerdic
 
   if (!verdict.healthy) {
     const episode = open ?? (await openOutage(deps.db, formatReasons(verdict.reasons), now));
-    const journeys = await underwayJourneys(deps);
+    const { journeys, companiesNotChecked } = await underwayJourneys(deps);
     const sent = await announceDegraded(deps, episode, journeys, now);
     if (await claimAdminNotice(deps.db, episode.id, now)) {
       await emailAdmins(
@@ -266,6 +272,7 @@ export async function runWatchdogCycle(deps: WatchdogDeps): Promise<HealthVerdic
           since: episode.startedAt,
           reasons: episode.reasons,
           journeysUnderway: journeys.length,
+          companiesNotChecked,
         }),
         'Degraded Mode',
       );
@@ -277,6 +284,7 @@ export async function runWatchdogCycle(deps: WatchdogDeps): Promise<HealthVerdic
       beatAgeMs: verdict.beatAgeMs,
       overdueJobs,
       journeysUnderway: journeys.length,
+      companiesNotChecked,
       textsSent: sent,
       newEpisode: open === undefined,
     });
@@ -287,18 +295,23 @@ export async function runWatchdogCycle(deps: WatchdogDeps): Promise<HealthVerdic
   if (open) {
     const closed = await closeOutage(deps.db, open.id, now);
     if (closed) {
-      const journeys = await underwayJourneys(deps);
+      const { journeys, companiesNotChecked } = await underwayJourneys(deps);
       const sent = await announceRestored(deps, closed, journeys, now);
       await emailAdmins(
         deps,
         closed.id,
-        monitoringRestoredEmail({ startedAt: closed.startedAt, endedAt: now }),
+        monitoringRestoredEmail({
+          startedAt: closed.startedAt,
+          endedAt: now,
+          companiesNotChecked,
+        }),
         'monitoring restored',
       );
       deps.log.info('watchdog: monitoring is restored', {
         outageId: closed.id,
         startedAt: closed.startedAt.toISOString(),
         endedAt: now.toISOString(),
+        companiesNotChecked,
         textsSent: sent,
       });
     }
