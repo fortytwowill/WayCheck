@@ -180,10 +180,15 @@ async function announceRestored(
 async function underwayJourneys(deps: WatchdogDeps): Promise<readonly UnderwayJourney[]> {
   const journeys: UnderwayJourney[] = [];
   for (const companyId of await listCompanyIds(deps.db)) {
-    const rows = await runWithCompanyContext(companyId, () =>
-      findUnderwayJourneys(deps.db, companyId),
-    );
-    journeys.push(...rows);
+    try {
+      const rows = await runWithCompanyContext(companyId, () =>
+        findUnderwayJourneys(deps.db, companyId),
+      );
+      journeys.push(...rows);
+    } catch (error) {
+      // One Company's failure must not silence the announcement for every other Company.
+      deps.log.error('watchdog: underway lookup failed for a Company', { companyId, error });
+    }
   }
   return journeys;
 }
