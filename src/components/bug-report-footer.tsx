@@ -1,10 +1,19 @@
-'use client';
+"use client";
 
-import { Box, Button, FileInput, Group, Modal, Stack, Text, Textarea } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
-import { IconBug } from '@tabler/icons-react';
-import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import {
+  Box,
+  Button,
+  FileInput,
+  Group,
+  Modal,
+  Stack,
+  Text,
+  Textarea,
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { IconBug } from "@tabler/icons-react";
+import { usePathname } from "next/navigation";
+import { useState } from "react";
 
 /**
  * The Bug Report footer (`SPEC.md` UI): a centred, small, muted link on every
@@ -18,11 +27,11 @@ const SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024;
 export function BugReportFooter() {
   const pathname = usePathname();
   const [opened, setOpened] = useState(false);
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState("");
   const [screenshot, setScreenshot] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (pathname === '/sign-in') {
+  if (pathname === "/sign-in") {
     return null;
   }
 
@@ -34,7 +43,7 @@ export function BugReportFooter() {
       if (screenshot) {
         // Browser-side base64: Buffer does not exist in the browser bundle.
         const bytes = new Uint8Array(await screenshot.arrayBuffer());
-        let binary = '';
+        let binary = "";
         const CHUNK = 0x8000;
         for (let i = 0; i < bytes.length; i += CHUNK) {
           binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
@@ -42,8 +51,8 @@ export function BugReportFooter() {
         screenshotBase64 = btoa(binary);
         if (bytes.length > SCREENSHOT_MAX_BYTES) {
           notifications.show({
-            color: 'red',
-            message: 'The screenshot is larger than 2 MB.',
+            color: "red",
+            message: "The screenshot is larger than 2 MB.",
             autoClose: false,
           });
           setBusy(false);
@@ -51,9 +60,9 @@ export function BugReportFooter() {
         }
       }
 
-      const response = await fetch('/api/bug-reports', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch("/api/bug-reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           description: description.trim(),
           route: window.location.pathname,
@@ -62,24 +71,30 @@ export function BugReportFooter() {
       });
 
       if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        const body = (await response.json().catch(() => null)) as {
+          error?: string;
+        } | null;
         notifications.show({
-          color: 'red',
-          message: body?.error ?? 'The report could not be filed. Try again.',
+          color: "red",
+          message: body?.error ?? "The report could not be filed. Try again.",
           autoClose: false,
         });
         setBusy(false);
         return;
       }
 
-      notifications.show({ color: 'green', message: 'Thank you — the report is in.' });
-      setDescription('');
+      notifications.show({
+        color: "green",
+        message: "Thank you — the report is in.",
+      });
+      setDescription("");
       setScreenshot(null);
       setOpened(false);
     } catch {
       notifications.show({
-        color: 'red',
-        message: 'The report could not be filed. Check your connection and try again.',
+        color: "red",
+        message:
+          "The report could not be filed. Check your connection and try again.",
         autoClose: false,
       });
     } finally {
@@ -97,9 +112,15 @@ export function BugReportFooter() {
             event.preventDefault();
             setOpened(true);
           }}
-          style={{ color: 'var(--mantine-color-dimmed)', textDecoration: 'none' }}
+          style={{
+            color: "var(--mantine-color-dimmed)",
+            textDecoration: "none",
+          }}
         >
-          <IconBug size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+          <IconBug
+            size={12}
+            style={{ verticalAlign: "-2px", marginRight: 4 }}
+          />
           Bug Report
         </a>
       </Text>
@@ -128,19 +149,27 @@ export function BugReportFooter() {
             <FileInput
               label="Screenshot (optional)"
               accept="image/png,image/jpeg"
-              placeholder={screenshot?.name ?? 'Choose a PNG or JPEG'}
+              placeholder={screenshot?.name ?? "Choose a PNG or JPEG"}
               onChange={setScreenshot}
               clearable
             />
             <Text size="xs" c="dimmed">
-              The page you are on and your browser&apos;s user agent are included
-              automatically.
+              The page you are on and your browser&apos;s user agent are
+              included automatically.
             </Text>
             <Group justify="flex-end">
-              <Button variant="default" onClick={() => setOpened(false)} disabled={busy}>
+              <Button
+                variant="default"
+                onClick={() => setOpened(false)}
+                disabled={busy}
+              >
                 Cancel
               </Button>
-              <Button type="submit" loading={busy} disabled={description.trim().length === 0}>
+              <Button
+                type="submit"
+                loading={busy}
+                disabled={description.trim().length === 0}
+              >
                 Send report
               </Button>
             </Group>

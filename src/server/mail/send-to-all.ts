@@ -1,6 +1,6 @@
-import type { EmailBody } from '../domain/messages';
-import type { Logger } from '../log';
-import type { Mailer } from './mailer';
+import type { EmailBody } from "../domain/messages";
+import type { Logger } from "../log";
+import type { Mailer } from "./mailer";
 
 /**
  * Emails one message to each recipient. Each address is its own delivery, so a

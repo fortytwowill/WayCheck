@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from "node:fs";
 
 /**
  * Which database a local script is about to touch.
@@ -11,31 +11,33 @@ import { existsSync, readFileSync } from 'node:fs';
  */
 
 /** The `KEY=VALUE` pairs of a `.env` file; `{}` when there is none. */
-export function readEnvFile(path = '.env'): Record<string, string> {
+export function readEnvFile(path = ".env"): Record<string, string> {
   if (!existsSync(path)) {
     return {};
   }
   const pairs: Record<string, string> = {};
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
+  for (const line of readFileSync(path, "utf8").split("\n")) {
     const match = /^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
     if (!match?.[1] || !match[2]) continue;
-    pairs[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2');
+    pairs[match[1]] = match[2].replace(/^(['"])(.*)\1$/, "$2");
   }
   return pairs;
 }
 
-const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
 
 /** Whether two connection strings name the same database, loopback spellings and the default port aside. */
 export function sameDatabase(a: string, b: string): boolean {
   try {
     const left = new URL(a);
     const right = new URL(b);
-    const hostA = LOOPBACK.has(left.hostname) ? 'loopback' : left.hostname;
-    const hostB = LOOPBACK.has(right.hostname) ? 'loopback' : right.hostname;
-    const portA = left.port || '5432';
-    const portB = right.port || '5432';
-    return hostA === hostB && portA === portB && left.pathname === right.pathname;
+    const hostA = LOOPBACK.has(left.hostname) ? "loopback" : left.hostname;
+    const hostB = LOOPBACK.has(right.hostname) ? "loopback" : right.hostname;
+    const portA = left.port || "5432";
+    const portB = right.port || "5432";
+    return (
+      hostA === hostB && portA === portB && left.pathname === right.pathname
+    );
   } catch {
     return a === b;
   }
@@ -49,7 +51,9 @@ export interface DatabaseTargetInput {
 }
 
 /** The refusal to show the user, or `null` when the script may run. */
-export function databaseTargetProblem(input: DatabaseTargetInput): string | null {
+export function databaseTargetProblem(
+  input: DatabaseTargetInput,
+): string | null {
   if (input.allowTest || !input.exported) return null;
   const test = input.exportedTest ?? input.file.DATABASE_URL_TEST;
   if (!test || !sameDatabase(input.exported, test)) return null;
@@ -65,7 +69,7 @@ export function assertLocalDatabaseTarget(script: string): void {
     exported: process.env.DATABASE_URL,
     exportedTest: process.env.DATABASE_URL_TEST,
     file: readEnvFile(),
-    allowTest: process.env.ALLOW_TEST_DB === '1',
+    allowTest: process.env.ALLOW_TEST_DB === "1",
   });
   if (problem) {
     throw new Error(`${script}: ${problem}`);
@@ -82,10 +86,10 @@ export function describeDatabase(url: string): string {
   try {
     const parsed = new URL(url);
     if (!parsed.hostname) {
-      return 'a connection string without a host';
+      return "a connection string without a host";
     }
-    return `${parsed.hostname}${parsed.port ? `:${parsed.port}` : ''}${parsed.pathname}`;
+    return `${parsed.hostname}${parsed.port ? `:${parsed.port}` : ""}${parsed.pathname}`;
   } catch {
-    return 'a connection string that could not be parsed';
+    return "a connection string that could not be parsed";
   }
 }

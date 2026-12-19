@@ -1,7 +1,7 @@
-import { and, eq, sql } from 'drizzle-orm';
-import { assertLocalDatabaseTarget } from '../src/server/db/target';
-import { systemClock } from '../src/server/clock';
-import { getDb } from '../src/server/db/client';
+import { and, eq, sql } from "drizzle-orm";
+import { assertLocalDatabaseTarget } from "../src/server/db/target";
+import { systemClock } from "../src/server/clock";
+import { getDb } from "../src/server/db/client";
 import {
   authMember,
   authOrganization,
@@ -9,7 +9,7 @@ import {
   company,
   fallback,
   person,
-} from '../src/server/db/schema';
+} from "../src/server/db/schema";
 
 /**
  * Idempotent seed: one Company, one Monitor, one Traveller and one Fallback, per
@@ -21,46 +21,46 @@ import {
  */
 
 const COMPANY = {
-  name: 'Test Co',
-  timeZone: 'America/Edmonton',
-  smsNumber: '+14035550100',
+  name: "Test Co",
+  timeZone: "America/Edmonton",
+  smsNumber: "+14035550100",
 } as const;
 
 /** Position 1 on the Monitor list: the Monitor. */
 const MONITOR = {
-  name: 'Morgan Monitor',
-  phone: '+14035550102',
-  email: 'monitor@example.com',
+  name: "Morgan Monitor",
+  phone: "+14035550102",
+  email: "monitor@example.com",
 } as const;
 
 const TRAVELLER = {
-  name: 'Taylor Traveller',
-  phone: '+14035550101',
+  name: "Taylor Traveller",
+  phone: "+14035550101",
   email: null,
 } as const;
 
 /** Position 2 on the Monitor list: the first Fallback. */
 const FALLBACK = {
-  name: 'Frankie Fallback',
-  phone: '+14035550103',
-  email: 'frankie@example.com',
+  name: "Frankie Fallback",
+  phone: "+14035550103",
+  email: "frankie@example.com",
 } as const;
 
 /** The Approver list's first position: who is asked about a departure or an extension. */
 const APPROVER = {
-  name: 'Avery Approver',
-  phone: '+14035550104',
-  email: 'approver@example.com',
+  name: "Avery Approver",
+  phone: "+14035550104",
+  email: "approver@example.com",
 } as const;
 
 async function main(): Promise<void> {
-  assertLocalDatabaseTarget('seed');
+  assertLocalDatabaseTarget("seed");
   const url = process.env.DATABASE_URL;
   if (!url) {
-    throw new Error('DATABASE_URL is required. Copy .env.example to .env.');
+    throw new Error("DATABASE_URL is required. Copy .env.example to .env.");
   }
 
-  const { db, close } = getDb(url, { role: 'owner' });
+  const { db, close } = getDb(url, { role: "owner" });
 
   try {
     const [seededCompany] = await db
@@ -73,14 +73,14 @@ async function main(): Promise<void> {
       .returning();
 
     if (!seededCompany) {
-      throw new Error('Seed failed: the Company upsert returned no row.');
+      throw new Error("Seed failed: the Company upsert returned no row.");
     }
 
     for (const [role, who] of [
-      ['monitor', MONITOR],
-      ['traveller', TRAVELLER],
-      ['monitor', FALLBACK],
-      ['approver', APPROVER],
+      ["monitor", MONITOR],
+      ["traveller", TRAVELLER],
+      ["monitor", FALLBACK],
+      ["approver", APPROVER],
     ] as const) {
       await db
         .insert(person)
@@ -90,7 +90,7 @@ async function main(): Promise<void> {
           phone: who.phone,
           email: who.email,
           role,
-          consent: 'granted',
+          consent: "granted",
         })
         .onConflictDoUpdate({
           target: [person.companyId, person.phone],
@@ -98,7 +98,7 @@ async function main(): Promise<void> {
             name: who.name,
             email: who.email,
             role,
-            consent: 'granted',
+            consent: "granted",
             updatedAt: sql`now()`,
           },
         });
@@ -114,15 +114,25 @@ async function main(): Promise<void> {
       .values({
         id: seededCompany.id,
         name: COMPANY.name,
-        slug: 'test-co',
+        slug: "test-co",
         createdAt: now,
         updatedAt: now,
       })
       .onConflictDoNothing({ target: authOrganization.id });
 
     const consoleUsers = [
-      { id: 'auth-owner-test-co', email: 'owner@example.com', name: 'Test Co Admin', role: 'admin' },
-      { id: 'auth-monitor-test-co', email: 'monitor@example.com', name: MONITOR.name, role: 'monitor' },
+      {
+        id: "auth-owner-test-co",
+        email: "owner@example.com",
+        name: "Test Co Admin",
+        role: "admin",
+      },
+      {
+        id: "auth-monitor-test-co",
+        email: "monitor@example.com",
+        name: MONITOR.name,
+        role: "monitor",
+      },
     ] as const;
     for (const who of consoleUsers) {
       await db
@@ -146,7 +156,9 @@ async function main(): Promise<void> {
           role: who.role,
           createdAt: now,
         })
-        .onConflictDoNothing({ target: [authMember.organizationId, authMember.userId] });
+        .onConflictDoNothing({
+          target: [authMember.organizationId, authMember.userId],
+        });
     }
 
     // The platform operator gets an Admin login to this Company, so the one
@@ -161,15 +173,15 @@ async function main(): Promise<void> {
         .set({ email: operatorEmail, updatedAt: now })
         .where(
           and(
-            eq(authUser.id, 'auth-operator-test-co'),
+            eq(authUser.id, "auth-operator-test-co"),
             sql`not exists (select 1 from auth_user u where u.email = ${operatorEmail})`,
           ),
         );
       await db
         .insert(authUser)
         .values({
-          id: 'auth-operator-test-co',
-          name: 'Platform operator',
+          id: "auth-operator-test-co",
+          name: "Platform operator",
           email: operatorEmail,
           emailVerified: true,
           createdAt: now,
@@ -180,17 +192,22 @@ async function main(): Promise<void> {
         .select({ id: authUser.id })
         .from(authUser)
         .where(eq(authUser.email, operatorEmail));
-      if (!operator) throw new Error('Seed failed: the operator user was not found after insert.');
+      if (!operator)
+        throw new Error(
+          "Seed failed: the operator user was not found after insert.",
+        );
       await db
         .insert(authMember)
         .values({
           id: `member-${operator.id}`,
           organizationId: seededCompany.id,
           userId: operator.id,
-          role: 'admin',
+          role: "admin",
           createdAt: now,
         })
-        .onConflictDoNothing({ target: [authMember.organizationId, authMember.userId] });
+        .onConflictDoNothing({
+          target: [authMember.organizationId, authMember.userId],
+        });
     }
 
     // The Monitor list, so every new Journey has a Monitor and the escalation
@@ -211,20 +228,37 @@ async function main(): Promise<void> {
     const avery = listed.find((who) => who.phone === APPROVER.phone);
 
     if (!morgan || !frankie || !avery) {
-      throw new Error('Seed failed: the Monitor, the Fallback or the Approver was not found after upsert.');
+      throw new Error(
+        "Seed failed: the Monitor, the Fallback or the Approver was not found after upsert.",
+      );
     }
 
     await db
       .insert(fallback)
       .values([
-        { companyId: seededCompany.id, ladder: 'monitor', personId: morgan.id, position: 1 },
-        { companyId: seededCompany.id, ladder: 'monitor', personId: frankie.id, position: 2 },
+        {
+          companyId: seededCompany.id,
+          ladder: "monitor",
+          personId: morgan.id,
+          position: 1,
+        },
+        {
+          companyId: seededCompany.id,
+          ladder: "monitor",
+          personId: frankie.id,
+          position: 2,
+        },
       ])
       .onConflictDoNothing();
 
     await db
       .insert(fallback)
-      .values({ companyId: seededCompany.id, ladder: 'approver', personId: avery.id, position: 1 })
+      .values({
+        companyId: seededCompany.id,
+        ladder: "approver",
+        personId: avery.id,
+        position: 1,
+      })
       .onConflictDoNothing();
 
     const counts = await db.execute<{ companies: string; people: string }>(sql`
@@ -236,7 +270,7 @@ async function main(): Promise<void> {
     const row = counts[0];
     console.log(
       `Seeded Company "${COMPANY.name}" (${COMPANY.timeZone}). ` +
-        `Rows now: ${row?.companies ?? '?'} company, ${row?.people ?? '?'} person.`,
+        `Rows now: ${row?.companies ?? "?"} company, ${row?.people ?? "?"} person.`,
     );
   } finally {
     await close();

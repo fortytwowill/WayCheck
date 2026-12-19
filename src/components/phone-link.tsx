@@ -1,7 +1,7 @@
-import { Anchor, Button } from '@mantine/core';
-import { IconPhone } from '@tabler/icons-react';
+import { Anchor, Button } from "@mantine/core";
+import { IconPhone } from "@tabler/icons-react";
 
-import { E164, formatPhone } from '@/server/domain/phone';
+import { E164, formatPhone } from "@/server/domain/phone";
 
 /**
  * A stored phone number a person can press to call. A valid E.164 number is a
@@ -13,14 +13,25 @@ export function PhoneLink({ phone }: { readonly phone: string }) {
     return <span className="phone-link">{formatPhone(phone)}</span>;
   }
   return (
-    <Anchor href={`tel:${phone}`} className="phone-link" underline="always" inherit>
+    <Anchor
+      href={`tel:${phone}`}
+      className="phone-link"
+      underline="always"
+      inherit
+    >
       {formatPhone(phone)}
     </Anchor>
   );
 }
 
 /** The button under a dialog's "call them first" instruction. */
-export function CallButton({ name, phone }: { readonly name: string; readonly phone: string }) {
+export function CallButton({
+  name,
+  phone,
+}: {
+  readonly name: string;
+  readonly phone: string;
+}) {
   if (!E164.test(phone)) {
     return (
       <Button variant="light" leftSection={<IconPhone size={16} />} disabled>
@@ -29,7 +40,12 @@ export function CallButton({ name, phone }: { readonly name: string; readonly ph
     );
   }
   return (
-    <Button component="a" href={`tel:${phone}`} variant="light" leftSection={<IconPhone size={16} />}>
+    <Button
+      component="a"
+      href={`tel:${phone}`}
+      variant="light"
+      leftSection={<IconPhone size={16} />}
+    >
       Call {name}
     </Button>
   );

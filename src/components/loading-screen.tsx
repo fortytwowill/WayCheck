@@ -1,6 +1,6 @@
-import { Text } from '@mantine/core';
+import { Text } from "@mantine/core";
 
-import { WaycheckLogo } from '@/components/waycheck-logo';
+import { WaycheckLogo } from "@/components/waycheck-logo";
 
 /**
  * The full-screen loading state: the logo and one

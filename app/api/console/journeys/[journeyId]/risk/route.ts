@@ -1,16 +1,19 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-import { systemClock } from '@/server/clock';
-import { RISK_SCORE_THRESHOLD_DEFAULT } from '@/server/config';
-import { consoleGate } from '@/server/console/api';
-import { noStoreJson } from '@/server/web-response';
-import { webContext } from '@/server/web-context';
-import { findDeclaredCondition } from '@/server/db/repo/declared-condition';
-import { findById } from '@/server/db/repo/journey';
-import { findCompanyById, findPersonById } from '@/server/db/repo/person';
-import { findSourceCheck } from '@/server/db/repo/source-check';
-import { buildRiskEvaluation } from '@/server/domain/risk-evaluation';
-import { SourceCheckResultSchema, type SourceCheckResult } from '@/server/domain/source-check';
+import { systemClock } from "@/server/clock";
+import { RISK_SCORE_THRESHOLD_DEFAULT } from "@/server/config";
+import { consoleGate } from "@/server/console/api";
+import { noStoreJson } from "@/server/web-response";
+import { webContext } from "@/server/web-context";
+import { findDeclaredCondition } from "@/server/db/repo/declared-condition";
+import { findById } from "@/server/db/repo/journey";
+import { findCompanyById, findPersonById } from "@/server/db/repo/person";
+import { findSourceCheck } from "@/server/db/repo/source-check";
+import { buildRiskEvaluation } from "@/server/domain/risk-evaluation";
+import {
+  SourceCheckResultSchema,
+  type SourceCheckResult,
+} from "@/server/domain/source-check";
 
 /**
  * One Traveller's risk evaluation (`docs/adr/0011`), for Monitors, Approvers and
@@ -20,9 +23,9 @@ import { SourceCheckResultSchema, type SourceCheckResult } from '@/server/domain
  * not exist.
  */
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-const NOT_FOUND = { error: 'No such Journey' };
+const NOT_FOUND = { error: "No such Journey" };
 
 export async function GET(
   request: Request,
@@ -31,7 +34,9 @@ export async function GET(
   const { db, log } = webContext();
   const now = systemClock.now();
 
-  const access = await consoleGate(request, db, now, { refusal: 'Risk evaluations are for Monitors, Approvers and Admins' });
+  const access = await consoleGate(request, db, now, {
+    refusal: "Risk evaluations are for Monitors, Approvers and Admins",
+  });
   if (access instanceof Response) return access;
 
   const id = z.uuid().safeParse((await params).journeyId);
@@ -58,10 +63,9 @@ export async function GET(
     } else {
       // Invariant 1: a stored check nobody can read is a fault to find later,
       // not a reason to hide the Traveller's own answers.
-      log.error(
-        'risk evaluation: the stored source check could not be read',
-        { journeyId: journey.id },
-      );
+      log.error("risk evaluation: the stored source check could not be read", {
+        journeyId: journey.id,
+      });
     }
   }
 
@@ -69,7 +73,9 @@ export async function GET(
     zone: company.timeZone,
     // After an Arrival Extension the score counts the longer Journey, so the
     // "Journey length" row must show that length, from the real start.
-    departure: journey.arrivalExtendedTo ? journey.startedAt : journey.plannedDeparture,
+    departure: journey.arrivalExtendedTo
+      ? journey.startedAt
+      : journey.plannedDeparture,
     arrival: journey.arrivalExtendedTo ?? journey.expectedArrival,
     answers: {
       minutesSlept: condition?.minutesSlept ?? null,

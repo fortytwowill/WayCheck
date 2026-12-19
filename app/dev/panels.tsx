@@ -1,8 +1,17 @@
-'use client';
+"use client";
 
-import { Alert, Button, Code, NativeSelect, Stack, Table, Text, Textarea } from '@mantine/core';
+import {
+  Alert,
+  Button,
+  Code,
+  NativeSelect,
+  Stack,
+  Table,
+  Text,
+  Textarea,
+} from "@mantine/core";
 
-import type { DevJourney, DevJobs, DevMessage, DevPerson } from '@/dev/queries';
+import type { DevJourney, DevJobs, DevMessage, DevPerson } from "@/dev/queries";
 
 /**
  * The dev console's four panels (docs/DEVTOOLS.md). Three are read-only: the
@@ -16,14 +25,20 @@ import type { DevJourney, DevJobs, DevMessage, DevPerson } from '@/dev/queries';
 
 /** Instants are shown in full UTC: a dev tool must not be ambiguous about time. */
 function stamp(value: Date | null): string {
-  return value ? value.toISOString().replace('T', ' ').replace('.000Z', 'Z') : '-';
+  return value
+    ? value.toISOString().replace("T", " ").replace(".000Z", "Z")
+    : "-";
 }
 
 function Empty({ what }: { what: string }) {
   return <Text c="dimmed">No {what} yet.</Text>;
 }
 
-export function MessagesTable({ messages }: { messages: readonly DevMessage[] }) {
+export function MessagesTable({
+  messages,
+}: {
+  messages: readonly DevMessage[];
+}) {
   if (messages.length === 0) {
     return <Empty what="messages" />;
   }
@@ -47,12 +62,12 @@ export function MessagesTable({ messages }: { messages: readonly DevMessage[] })
           <Table.Tr key={message.id}>
             <Table.Td ff="monospace">{stamp(message.createdAt)}</Table.Td>
             <Table.Td>{message.direction}</Table.Td>
-            <Table.Td>{message.person ?? 'unknown sender'}</Table.Td>
+            <Table.Td>{message.person ?? "unknown sender"}</Table.Td>
             <Table.Td>{message.purpose}</Table.Td>
             <Table.Td>{message.status}</Table.Td>
             <Table.Td>{message.attempts}</Table.Td>
             <Table.Td>{message.body}</Table.Td>
-            <Table.Td>{message.error ?? '-'}</Table.Td>
+            <Table.Td>{message.error ?? "-"}</Table.Td>
           </Table.Tr>
         ))}
       </Table.Tbody>
@@ -69,15 +84,22 @@ function CheckInList({ journey }: { journey: DevJourney }) {
     <Stack gap={2}>
       {journey.checkIns.map((checkIn) => (
         <Text key={checkIn.seq} fz="xs" ff="monospace">
-          {checkIn.seq} of {checkIn.total}: {checkIn.state}, due {stamp(checkIn.dueAt)}
-          {checkIn.flagAlertedAt ? `, Monitor alerted ${stamp(checkIn.flagAlertedAt)}` : ''}
+          {checkIn.seq} of {checkIn.total}: {checkIn.state}, due{" "}
+          {stamp(checkIn.dueAt)}
+          {checkIn.flagAlertedAt
+            ? `, Monitor alerted ${stamp(checkIn.flagAlertedAt)}`
+            : ""}
         </Text>
       ))}
     </Stack>
   );
 }
 
-export function JourneysTable({ journeys }: { journeys: readonly DevJourney[] }) {
+export function JourneysTable({
+  journeys,
+}: {
+  journeys: readonly DevJourney[];
+}) {
   if (journeys.length === 0) {
     return <Empty what="Journeys" />;
   }
@@ -103,13 +125,15 @@ export function JourneysTable({ journeys }: { journeys: readonly DevJourney[] })
           <Table.Tr key={journey.id}>
             <Table.Td>{journey.traveller}</Table.Td>
             <Table.Td>{journey.state}</Table.Td>
-            <Table.Td>{journey.step ?? '-'}</Table.Td>
-            <Table.Td>{journey.startPoint ?? '-'}</Table.Td>
-            <Table.Td>{journey.destination ?? '-'}</Table.Td>
-            <Table.Td ff="monospace">{stamp(journey.plannedDeparture)}</Table.Td>
+            <Table.Td>{journey.step ?? "-"}</Table.Td>
+            <Table.Td>{journey.startPoint ?? "-"}</Table.Td>
+            <Table.Td>{journey.destination ?? "-"}</Table.Td>
+            <Table.Td ff="monospace">
+              {stamp(journey.plannedDeparture)}
+            </Table.Td>
             <Table.Td ff="monospace">{stamp(journey.expectedArrival)}</Table.Td>
             <Table.Td ff="monospace">{stamp(journey.startedAt)}</Table.Td>
-            <Table.Td>{journey.closeReason ?? '-'}</Table.Td>
+            <Table.Td>{journey.closeReason ?? "-"}</Table.Td>
             <Table.Td>
               <CheckInList journey={journey} />
             </Table.Td>
@@ -121,7 +145,7 @@ export function JourneysTable({ journeys }: { journeys: readonly DevJourney[] })
 }
 
 export function JobsTable({ jobs }: { jobs: DevJobs }) {
-  if ('unavailable' in jobs) {
+  if ("unavailable" in jobs) {
     // Invariant 1: say why the tab is empty rather than showing nothing.
     return (
       <Alert color="yellow" title="The job queue cannot be read">
@@ -147,7 +171,9 @@ export function JobsTable({ jobs }: { jobs: DevJobs }) {
       </Table.Thead>
       <Table.Tbody>
         {jobs.rows.map((job) => (
-          <Table.Tr key={`${job.queue}-${job.createdOn.toISOString()}-${job.state}`}>
+          <Table.Tr
+            key={`${job.queue}-${job.createdOn.toISOString()}-${job.state}`}
+          >
             <Table.Td>{job.queue}</Table.Td>
             <Table.Td>{job.state}</Table.Td>
             <Table.Td>{job.retries}</Table.Td>
@@ -164,7 +190,8 @@ export function SimulateForm({ people }: { people: readonly DevPerson[] }) {
   if (people.length === 0) {
     return (
       <Alert color="yellow" title="Nobody is enrolled">
-        Run <Code>bun run seed</Code> to create the Company, the Monitor and the Traveller.
+        Run <Code>bun run seed</Code> to create the Company, the Monitor and the
+        Traveller.
       </Alert>
     );
   }

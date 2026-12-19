@@ -1,8 +1,14 @@
-import { and, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 
-import { assertEnrolmentTransition } from '../../domain/transitions';
-import type { Executor } from '../client';
-import { authUser, enrolment, type Enrolment, type EnrolmentState, type PersonRole } from '../schema';
+import { assertEnrolmentTransition } from "../../domain/transitions";
+import type { Executor } from "../client";
+import {
+  authUser,
+  enrolment,
+  type Enrolment,
+  type EnrolmentState,
+  type PersonRole,
+} from "../schema";
 
 /**
  * Queries against `enrolment`, plus the one function allowed to write
@@ -12,7 +18,7 @@ import { authUser, enrolment, type Enrolment, type EnrolmentState, type PersonRo
 
 /** The state moved between the read and the write; another Admin or a second submit won the race. */
 export class StaleEnrolmentError extends Error {
-  override readonly name = 'StaleEnrolmentError';
+  override readonly name = "StaleEnrolmentError";
 
   constructor(
     readonly enrolmentId: string,
@@ -22,7 +28,7 @@ export class StaleEnrolmentError extends Error {
   }
 }
 
-const OPEN: readonly EnrolmentState[] = ['invited', 'submitted'];
+const OPEN: readonly EnrolmentState[] = ["invited", "submitted"];
 
 export async function insertEnrolment(
   exec: Executor,
@@ -37,12 +43,18 @@ export async function insertEnrolment(
   },
   now: Date,
 ): Promise<Enrolment> {
-  assertEnrolmentTransition(null, 'invited');
+  assertEnrolmentTransition(null, "invited");
   const [row] = await exec
     .insert(enrolment)
-    .values({ ...input, state: 'invited', linkSentAt: now, createdAt: now, updatedAt: now })
+    .values({
+      ...input,
+      state: "invited",
+      linkSentAt: now,
+      createdAt: now,
+      updatedAt: now,
+    })
     .returning();
-  if (!row) throw new Error('insertEnrolment: the insert returned no row');
+  if (!row) throw new Error("insertEnrolment: the insert returned no row");
   return row;
 }
 
@@ -50,7 +62,10 @@ export async function findEnrolmentByTokenHash(
   exec: Executor,
   tokenHash: string,
 ): Promise<Enrolment | undefined> {
-  const [row] = await exec.select().from(enrolment).where(eq(enrolment.tokenHash, tokenHash));
+  const [row] = await exec
+    .select()
+    .from(enrolment)
+    .where(eq(enrolment.tokenHash, tokenHash));
   return row;
 }
 
@@ -94,13 +109,17 @@ export async function findOpenEnrolments(
 export async function rotateEnrolmentToken(
   exec: Executor,
   current: Enrolment,
-  next: { readonly tokenHash: string; readonly tokenExpiresAt: Date; readonly invitedByUserId: string },
+  next: {
+    readonly tokenHash: string;
+    readonly tokenExpiresAt: Date;
+    readonly invitedByUserId: string;
+  },
   now: Date,
 ): Promise<Enrolment | undefined> {
   const [row] = await exec
     .update(enrolment)
     .set({ ...next, linkSentAt: now, updatedAt: now })
-    .where(and(eq(enrolment.id, current.id), eq(enrolment.state, 'invited')))
+    .where(and(eq(enrolment.id, current.id), eq(enrolment.state, "invited")))
     .returning();
   return row;
 }
@@ -108,18 +127,18 @@ export async function rotateEnrolmentToken(
 export type EnrolmentPatch = Partial<
   Pick<
     Enrolment,
-    | 'name'
-    | 'phone'
-    | 'email'
-    | 'emergencyContactName'
-    | 'emergencyContactPhone'
-    | 'emergencyContactRelationship'
-    | 'consentedAt'
-    | 'dutiesAcceptedAt'
-    | 'submittedAt'
-    | 'decidedByUserId'
-    | 'decidedAt'
-    | 'personId'
+    | "name"
+    | "phone"
+    | "email"
+    | "emergencyContactName"
+    | "emergencyContactPhone"
+    | "emergencyContactRelationship"
+    | "consentedAt"
+    | "dutiesAcceptedAt"
+    | "submittedAt"
+    | "decidedByUserId"
+    | "decidedAt"
+    | "personId"
   >
 >;
 
@@ -134,7 +153,9 @@ export async function transitionEnrolment(
   const [row] = await exec
     .update(enrolment)
     .set({ ...patch, state: to, updatedAt: now })
-    .where(and(eq(enrolment.id, current.id), eq(enrolment.state, current.state)))
+    .where(
+      and(eq(enrolment.id, current.id), eq(enrolment.state, current.state)),
+    )
     .returning();
   if (!row) throw new StaleEnrolmentError(current.id, current.state);
   return row;
@@ -148,12 +169,17 @@ export async function listEnrolments(
   return exec
     .select()
     .from(enrolment)
-    .where(and(eq(enrolment.companyId, companyId), inArray(enrolment.state, states)))
+    .where(
+      and(eq(enrolment.companyId, companyId), inArray(enrolment.state, states)),
+    )
     .orderBy(desc(enrolment.createdAt));
 }
 
 /** The email of the Admin who sent the invitation, or undefined when that user is gone. */
-export async function findInviterEmail(exec: Executor, row: Enrolment): Promise<string | undefined> {
+export async function findInviterEmail(
+  exec: Executor,
+  row: Enrolment,
+): Promise<string | undefined> {
   const [inviter] = await exec
     .select({ email: authUser.email })
     .from(authUser)

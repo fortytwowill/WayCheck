@@ -1,7 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from "vitest";
 
-import type { Logger } from '@/server/log';
-import { startWatchdogLoop } from '@/server/watchdog/loop';
+import type { Logger } from "@/server/log";
+import { startWatchdogLoop } from "@/server/watchdog/loop";
 
 /**
  * card:
@@ -57,7 +57,9 @@ function fakeTime() {
   return clock;
 }
 
-function start(overrides: Partial<Parameters<typeof startWatchdogLoop>[0]> = {}) {
+function start(
+  overrides: Partial<Parameters<typeof startWatchdogLoop>[0]> = {},
+) {
   const time = fakeTime();
   const log = fakeLog();
   const runCycle = overrides.runCycle ?? vi.fn(() => Promise.resolve());
@@ -73,8 +75,8 @@ function start(overrides: Partial<Parameters<typeof startWatchdogLoop>[0]> = {})
   return { time, log, runCycle: runCycle as ReturnType<typeof vi.fn>, loop };
 }
 
-describe('startWatchdogLoop', () => {
-  it('waits out the stored interval, polling on the way', async () => {
+describe("startWatchdogLoop", () => {
+  it("waits out the stored interval, polling on the way", async () => {
     const { time, runCycle } = start();
     await time.runFor(59_999);
     expect(runCycle).toHaveBeenCalledTimes(1);
@@ -82,18 +84,20 @@ describe('startWatchdogLoop', () => {
     expect(runCycle).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps watching at the last interval when the setting cannot be read', async () => {
+  it("keeps watching at the last interval when the setting cannot be read", async () => {
     const { time, runCycle, log } = start({
-      readIntervalSec: () => Promise.reject(new Error('database is down')),
+      readIntervalSec: () => Promise.reject(new Error("database is down")),
     });
     await time.runFor(60_000);
     expect(runCycle).toHaveBeenCalledTimes(2);
     expect(log.error).toHaveBeenCalled();
   });
 
-  it('uses a newly saved interval for the next wait', async () => {
+  it("uses a newly saved interval for the next wait", async () => {
     let saved: number | undefined = undefined;
-    const { time, runCycle } = start({ readIntervalSec: () => Promise.resolve(saved) });
+    const { time, runCycle } = start({
+      readIntervalSec: () => Promise.resolve(saved),
+    });
     await settle();
     saved = 30;
     await time.runFor(60_000);
@@ -104,8 +108,10 @@ describe('startWatchdogLoop', () => {
     expect(runCycle).toHaveBeenCalledTimes(3);
   });
 
-  it('falls back to the default and warns when the stored value is out of bounds', async () => {
-    const { time, runCycle, log } = start({ readIntervalSec: () => Promise.resolve(5) });
+  it("falls back to the default and warns when the stored value is out of bounds", async () => {
+    const { time, runCycle, log } = start({
+      readIntervalSec: () => Promise.resolve(5),
+    });
     await time.runFor(59_999);
     expect(runCycle).toHaveBeenCalledTimes(1);
     await time.runFor(1);
@@ -113,7 +119,7 @@ describe('startWatchdogLoop', () => {
     expect(log.warn).toHaveBeenCalled();
   });
 
-  it('runs a pass before the interval is up when a check was requested', async () => {
+  it("runs a pass before the interval is up when a check was requested", async () => {
     let requested = false;
     const { time, runCycle } = start({
       claimCheckRequest: () => {
@@ -134,7 +140,7 @@ describe('startWatchdogLoop', () => {
     expect(runCycle).toHaveBeenCalledTimes(2);
   });
 
-  it('applies an interval saved together with a request at once', async () => {
+  it("applies an interval saved together with a request at once", async () => {
     let saved: number | undefined = undefined;
     let requested = false;
     const { time, runCycle } = start({
@@ -156,7 +162,7 @@ describe('startWatchdogLoop', () => {
     expect(runCycle).toHaveBeenCalledTimes(3);
   });
 
-  it('answers a request made during a pass with one follow-up pass, never two at once', async () => {
+  it("answers a request made during a pass with one follow-up pass, never two at once", async () => {
     let requested = false;
     let active = 0;
     let maxActive = 0;
@@ -196,11 +202,13 @@ describe('startWatchdogLoop', () => {
     expect(maxActive).toBe(1);
   });
 
-  it('keeps the schedule and warns once while check requests cannot be read', async () => {
+  it("keeps the schedule and warns once while check requests cannot be read", async () => {
     let failing = true;
     const { time, runCycle, log } = start({
       claimCheckRequest: () =>
-        failing ? Promise.reject(new Error('database is down')) : Promise.resolve(false),
+        failing
+          ? Promise.reject(new Error("database is down"))
+          : Promise.resolve(false),
     });
     await time.runFor(60_000);
     // The due pass still ran although every claim failed.
@@ -209,10 +217,12 @@ describe('startWatchdogLoop', () => {
 
     failing = false;
     await time.runFor(4_000);
-    expect(log.info).toHaveBeenCalledWith('watchdog: check requests are readable again');
+    expect(log.info).toHaveBeenCalledWith(
+      "watchdog: check requests are readable again",
+    );
   });
 
-  it('does not run another pass once stopped', async () => {
+  it("does not run another pass once stopped", async () => {
     const { time, runCycle, loop } = start();
     await settle();
     loop.stop();

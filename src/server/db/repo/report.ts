@@ -1,4 +1,4 @@
-import { sql, type SQL } from 'drizzle-orm';
+import { sql, type SQL } from "drizzle-orm";
 
 import type {
   ReportCheckIn,
@@ -6,11 +6,11 @@ import type {
   ReportJourneySummary,
   ReportMessage,
   ReportOutage,
-} from '../../domain/report';
-import type { Executor } from '../client';
-import type { ApprovalState, DenialCause, JourneyState } from '../schema';
-import { WATCHDOG_PURPOSES_SQL } from './message-log';
-import { toDate, toDateOrNull, type RawTimestamp } from './raw-timestamp';
+} from "../../domain/report";
+import type { Executor } from "../client";
+import type { ApprovalState, DenialCause, JourneyState } from "../schema";
+import { WATCHDOG_PURPOSES_SQL } from "./message-log";
+import { toDate, toDateOrNull, type RawTimestamp } from "./raw-timestamp";
 
 /**
  * Queries behind the Reports screen and its workbook. Hand-written SQL in the
@@ -35,8 +35,10 @@ export function finishedFilter(companyId: string, range: ReportRange): SQL {
     sql`j.state in ('arrived', 'cancelled', 'expired')`,
   ];
   // `execute` does not serialise a Date parameter, so instants go in as ISO text.
-  if (range.from) parts.push(sql`j.created_at >= ${range.from.toISOString()}::timestamptz`);
-  if (range.to) parts.push(sql`j.created_at < ${range.to.toISOString()}::timestamptz`);
+  if (range.from)
+    parts.push(sql`j.created_at >= ${range.from.toISOString()}::timestamptz`);
+  if (range.to)
+    parts.push(sql`j.created_at < ${range.to.toISOString()}::timestamptz`);
   return sql.join(parts, sql` and `);
 }
 
@@ -161,7 +163,10 @@ export async function readReportBounds(
   exec: Executor,
   companyId: string,
 ): Promise<{ earliest: Date; latest: Date } | null> {
-  const [row] = await exec.execute<{ earliest: RawTimestamp | null; latest: RawTimestamp | null }>(sql`
+  const [row] = await exec.execute<{
+    earliest: RawTimestamp | null;
+    latest: RawTimestamp | null;
+  }>(sql`
     select min(j.created_at) as earliest, max(j.created_at) as latest
     from journey j
     where ${finishedFilter(companyId, { from: null, to: null })}
@@ -170,7 +175,10 @@ export async function readReportBounds(
   return { earliest: toDate(row.earliest), latest: toDate(row.latest) };
 }
 
-export function readCheckInsFor(exec: Executor, where: SQL): Promise<readonly ReportCheckIn[]> {
+export function readCheckInsFor(
+  exec: Executor,
+  where: SQL,
+): Promise<readonly ReportCheckIn[]> {
   return exec
     .execute<{
       journey_id: string;
@@ -184,7 +192,8 @@ export function readCheckInsFor(exec: Executor, where: SQL): Promise<readonly Re
       replied_at: RawTimestamp | null;
       flag_alerted_at: RawTimestamp | null;
       acknowledged_at: RawTimestamp | null;
-    }>(sql`
+    }>(
+      sql`
       select c.journey_id, t.name as traveller_name, c.seq, c.total, c.due_at, c.state,
              c.prompt_sent_at, c.voice_called_at, c.replied_at, c.flag_alerted_at, c.acknowledged_at
       from check_in c
@@ -192,7 +201,8 @@ export function readCheckInsFor(exec: Executor, where: SQL): Promise<readonly Re
       join person t on t.id = j.traveller_id
       where ${where}
       order by j.created_at desc, c.seq asc
-    `)
+    `,
+    )
     .then((rows) =>
       rows.map((r) => ({
         journeyId: r.journey_id,
@@ -210,13 +220,16 @@ export function readCheckInsFor(exec: Executor, where: SQL): Promise<readonly Re
     );
 }
 
-export function readMessagesFor(exec: Executor, where: SQL): Promise<readonly ReportMessage[]> {
+export function readMessagesFor(
+  exec: Executor,
+  where: SQL,
+): Promise<readonly ReportMessage[]> {
   return exec
     .execute<{
       journey_id: string;
       at: RawTimestamp;
-      direction: 'inbound' | 'outbound';
-      channel: 'sms' | 'voice';
+      direction: "inbound" | "outbound";
+      channel: "sms" | "voice";
       person_name: string | null;
       person_role: string | null;
       purpose: string;
@@ -224,7 +237,8 @@ export function readMessagesFor(exec: Executor, where: SQL): Promise<readonly Re
       attempts: number;
       body: string;
       error: string | null;
-    }>(sql`
+    }>(
+      sql`
       select ml.journey_id, ml.created_at as at, ml.direction, ml.channel,
              p.name as person_name, p.role as person_role,
              ml.purpose, ml.status, ml.attempts, ml.body, ml.error
@@ -233,7 +247,8 @@ export function readMessagesFor(exec: Executor, where: SQL): Promise<readonly Re
       left join person p on p.id = ml.person_id
       where ${where}
       order by j.created_at desc, ml.created_at asc, ml.id asc
-    `)
+    `,
+    )
     .then((rows) =>
       rows.map((r) => ({
         journeyId: r.journey_id,
@@ -251,7 +266,10 @@ export function readMessagesFor(exec: Executor, where: SQL): Promise<readonly Re
     );
 }
 
-export function readExtensionsFor(exec: Executor, where: SQL): Promise<readonly ReportExtension[]> {
+export function readExtensionsFor(
+  exec: Executor,
+  where: SQL,
+): Promise<readonly ReportExtension[]> {
   return exec
     .execute<{
       journey_id: string;
@@ -269,7 +287,8 @@ export function readExtensionsFor(exec: Executor, where: SQL): Promise<readonly 
       asked_at: RawTimestamp | null;
       decided_by_name: string | null;
       decided_at: RawTimestamp | null;
-    }>(sql`
+    }>(
+      sql`
       select e.journey_id, t.name as traveller_name, e.seq, e.created_at as at,
              coalesce(nullif(trim(u.name), ''), u.email) as requested_by_name,
              e.previous_arrival, e.new_arrival, e.reason,
@@ -284,7 +303,8 @@ export function readExtensionsFor(exec: Executor, where: SQL): Promise<readonly 
       left join person d on d.id = a.decided_by_person_id
       where ${where}
       order by j.created_at desc, e.seq asc
-    `)
+    `,
+    )
     .then((rows) =>
       rows.map((r) => ({
         journeyId: r.journey_id,
@@ -306,12 +326,21 @@ export function readExtensionsFor(exec: Executor, where: SQL): Promise<readonly 
     );
 }
 
-export const readReportCheckIns = (exec: Executor, companyId: string, range: ReportRange) =>
-  readCheckInsFor(exec, finishedFilter(companyId, range));
-export const readReportMessages = (exec: Executor, companyId: string, range: ReportRange) =>
-  readMessagesFor(exec, finishedFilter(companyId, range));
-export const readReportExtensions = (exec: Executor, companyId: string, range: ReportRange) =>
-  readExtensionsFor(exec, finishedFilter(companyId, range));
+export const readReportCheckIns = (
+  exec: Executor,
+  companyId: string,
+  range: ReportRange,
+) => readCheckInsFor(exec, finishedFilter(companyId, range));
+export const readReportMessages = (
+  exec: Executor,
+  companyId: string,
+  range: ReportRange,
+) => readMessagesFor(exec, finishedFilter(companyId, range));
+export const readReportExtensions = (
+  exec: Executor,
+  companyId: string,
+  range: ReportRange,
+) => readExtensionsFor(exec, finishedFilter(companyId, range));
 
 /** Platform outages overlapping the range. They are not per Company, so the Report shows them whole. */
 export async function readOutagesInRange(
@@ -319,8 +348,12 @@ export async function readOutagesInRange(
   range: ReportRange,
 ): Promise<readonly ReportOutage[]> {
   const parts = [sql`true`];
-  if (range.to) parts.push(sql`started_at < ${range.to.toISOString()}::timestamptz`);
-  if (range.from) parts.push(sql`(ended_at is null or ended_at >= ${range.from.toISOString()}::timestamptz)`);
+  if (range.to)
+    parts.push(sql`started_at < ${range.to.toISOString()}::timestamptz`);
+  if (range.from)
+    parts.push(
+      sql`(ended_at is null or ended_at >= ${range.from.toISOString()}::timestamptz)`,
+    );
   const rows = await exec.execute<{
     started_at: RawTimestamp;
     ended_at: RawTimestamp | null;

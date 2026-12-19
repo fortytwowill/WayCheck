@@ -1,10 +1,10 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-import { verifyTwilioWebhook } from '@/server/gateway/twilio-webhook';
-import { companyIdBySmsNumber } from '@/server/db/repo/company-scope';
-import { handleInbound } from '@/server/inbound/handle-inbound';
-import { webContext } from '@/server/web-context';
-import { webDeps } from '@/server/web-deps';
+import { verifyTwilioWebhook } from "@/server/gateway/twilio-webhook";
+import { companyIdBySmsNumber } from "@/server/db/repo/company-scope";
+import { handleInbound } from "@/server/inbound/handle-inbound";
+import { webContext } from "@/server/web-context";
+import { webDeps } from "@/server/web-deps";
 
 /**
  * Twilio's inbound SMS webhook: the only way a real text enters Waycheck.
@@ -20,7 +20,7 @@ import { webDeps } from '@/server/web-deps';
  * (invariant 2).
  */
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 /**
  * The fields Waycheck needs. Twilio posts many more; zod at the boundary keeps
@@ -39,8 +39,8 @@ export async function POST(request: Request): Promise<Response> {
   const verified = await verifyTwilioWebhook(
     request,
     context,
-    '/api/sms',
-    'inbound webhook',
+    "/api/sms",
+    "inbound webhook",
     async (params) => {
       if (!params.To) return undefined;
       return companyIdBySmsNumber(context.db, params.To);
@@ -51,9 +51,12 @@ export async function POST(request: Request): Promise<Response> {
   const parsed = inboundSchema.safeParse(verified.params);
 
   if (!parsed.success) {
-    context.log.error('inbound webhook rejected: a signed request was missing fields', {
-      fields: Object.keys(verified.params).sort().join(','),
-    });
+    context.log.error(
+      "inbound webhook rejected: a signed request was missing fields",
+      {
+        fields: Object.keys(verified.params).sort().join(","),
+      },
+    );
     return new Response(null, { status: 400 });
   }
 

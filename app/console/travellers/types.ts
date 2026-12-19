@@ -1,4 +1,4 @@
-import type { PersonRole } from '@/server/db/schema';
+import type { PersonRole } from "@/server/db/schema";
 
 export interface InvitedJson {
   readonly enrolmentId: string;
@@ -50,11 +50,13 @@ export type TravellersJson =
       readonly submitted: readonly SubmittedJson[];
       readonly travellers: readonly TravellerJson[];
     }
-  | { readonly manage: false; readonly travellers: readonly TravellerSummaryJson[] };
+  | {
+      readonly manage: false;
+      readonly travellers: readonly TravellerSummaryJson[];
+    };
 
 export const ROLE_LABEL: Readonly<Record<PersonRole, string>> = {
-  traveller: 'Traveller',
-  monitor: 'Monitor',
-  approver: 'Approver',
+  traveller: "Traveller",
+  monitor: "Monitor",
+  approver: "Approver",
 };
-

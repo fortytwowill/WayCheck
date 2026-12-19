@@ -1,15 +1,26 @@
-'use client';
+"use client";
 
-import { Alert, Badge, Button, Card, Group, Modal, Stack, Table, Text, Title } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
-import { IconArrowDown, IconArrowUp } from '@tabler/icons-react';
-import Link from 'next/link';
-import { useCallback, useState } from 'react';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Group,
+  Modal,
+  Stack,
+  Table,
+  Text,
+  Title,
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
+import Link from "next/link";
+import { useCallback, useState } from "react";
 
-import { PhoneDisclosure } from '@/components/phone-disclosure';
-import { sendJson } from '@/components/send-json';
+import { PhoneDisclosure } from "@/components/phone-disclosure";
+import { sendJson } from "@/components/send-json";
 
-import type { Ladder, ListEntryJson } from './types';
+import type { Ladder, ListEntryJson } from "./types";
 
 interface Props {
   readonly ladder: Ladder;
@@ -18,29 +29,34 @@ interface Props {
 }
 
 const TITLE: Record<Ladder, string> = {
-  monitor: 'Monitor and Fallbacks',
-  approver: 'Approver and Fallbacks',
+  monitor: "Monitor and Fallbacks",
+  approver: "Approver and Fallbacks",
 };
 
 const DESCRIPTION: Record<Ladder, string> = {
   monitor:
-    'The person at the top is the Monitor every new Journey gets. Everyone below is a Fallback, tried in order when the Monitor does not answer an alert: texted first, then called. Move someone to the top to make them the Monitor.',
+    "The person at the top is the Monitor every new Journey gets. Everyone below is a Fallback, tried in order when the Monitor does not answer an alert: texted first, then called. Move someone to the top to make them the Monitor.",
   approver:
-    'The person at the top is asked by text to approve when added time pushes a Journey’s Risk Score above the threshold. Everyone below is tried in order if they do not answer.',
+    "The person at the top is asked by text to approve when added time pushes a Journey’s Risk Score above the threshold. Everyone below is tried in order if they do not answer.",
 };
 
-const ROLE: Record<Ladder, string> = { monitor: 'Monitor', approver: 'Approver' };
+const ROLE: Record<Ladder, string> = {
+  monitor: "Monitor",
+  approver: "Approver",
+};
 
 const EMPTY: Record<Ladder, string> = {
-  monitor: 'No Monitor yet. New Journeys cannot be declared until someone is on this list.',
-  approver: 'No Approver yet. The first person you approve becomes the Approver.',
+  monitor:
+    "No Monitor yet. New Journeys cannot be declared until someone is on this list.",
+  approver:
+    "No Approver yet. The first person you approve becomes the Approver.",
 };
 
 const REMOVE_WARNING: Record<Ladder, string> = {
   monitor:
-    'They will stop getting alerts and lose their Console access as a Monitor. To add them back, send them a new invitation from the Travellers page.',
+    "They will stop getting alerts and lose their Console access as a Monitor. To add them back, send them a new invitation from the Travellers page.",
   approver:
-    'They will stop being asked for Approvals and lose their Console access as an Approver. To add them back, send them a new invitation from the Travellers page.',
+    "They will stop being asked for Approvals and lose their Console access as an Approver. To add them back, send them a new invitation from the Travellers page.",
 };
 
 /**
@@ -75,16 +91,16 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
   });
 
   // The last Monitor cannot be removed: every new Journey needs one.
-  const onlyMonitor = ladder === 'monitor' && shown.length === 1;
+  const onlyMonitor = ladder === "monitor" && shown.length === 1;
 
   const remove = useCallback(
     async (who: ListEntryJson) => {
       const { ok, body } = await sendJson(
         `/api/console/contacts?ladder=${ladder}&personId=${encodeURIComponent(who.personId)}`,
-        'DELETE',
+        "DELETE",
       );
       if (!ok) {
-        setRemoveError(body?.error ?? 'The contact was not removed.');
+        setRemoveError(body?.error ?? "The contact was not removed.");
         return;
       }
       setRemoving(null);
@@ -106,15 +122,20 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
       setOptimistic({
         base: rows,
         list: order.flatMap((personId, position) => {
-          const row = shown.find((candidate) => candidate.personId === personId);
+          const row = shown.find(
+            (candidate) => candidate.personId === personId,
+          );
           return row ? [{ ...row, position: position + 1 }] : [];
         }),
       });
-      const { ok, body } = await sendJson('/api/console/contacts', 'PATCH', { ladder, order });
+      const { ok, body } = await sendJson("/api/console/contacts", "PATCH", {
+        ladder,
+        order,
+      });
       if (!ok) {
         notifications.show({
-          color: 'red',
-          message: body?.error ?? 'The new order was not saved.',
+          color: "red",
+          message: body?.error ?? "The new order was not saved.",
           autoClose: false,
         });
         setOptimistic(null);
@@ -128,7 +149,9 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
     <>
       <Card withBorder p="lg">
         <Stack gap="sm">
-          <Title order={2} size="h4">{TITLE[ladder]}</Title>
+          <Title order={2} size="h4">
+            {TITLE[ladder]}
+          </Title>
           <Text size="sm" c="dimmed">
             {DESCRIPTION[ladder]}
           </Text>
@@ -164,7 +187,7 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
                       <Table.Td data-label="Phone">
                         <PhoneDisclosure phone={row.phone} name={row.name} />
                       </Table.Td>
-                      <Table.Td data-label="Email">{row.email ?? '—'}</Table.Td>
+                      <Table.Td data-label="Email">{row.email ?? "—"}</Table.Td>
                       <Table.Td data-label="Order">
                         <Group gap="xs">
                           <Button
@@ -172,8 +195,16 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
                             size="compact-xs"
                             aria-label={`Move ${row.name} up`}
                             loading={pending === `up:${row.personId}`}
-                            disabled={index === 0 || (pending !== null && pending !== `up:${row.personId}`)}
-                            onClick={() => void run(`up:${row.personId}`, () => move(index, -1))}
+                            disabled={
+                              index === 0 ||
+                              (pending !== null &&
+                                pending !== `up:${row.personId}`)
+                            }
+                            onClick={() =>
+                              void run(`up:${row.personId}`, () =>
+                                move(index, -1),
+                              )
+                            }
                           >
                             <IconArrowUp size={14} />
                           </Button>
@@ -184,9 +215,14 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
                             loading={pending === `down:${row.personId}`}
                             disabled={
                               index === shown.length - 1 ||
-                              (pending !== null && pending !== `down:${row.personId}`)
+                              (pending !== null &&
+                                pending !== `down:${row.personId}`)
                             }
-                            onClick={() => void run(`down:${row.personId}`, () => move(index, 1))}
+                            onClick={() =>
+                              void run(`down:${row.personId}`, () =>
+                                move(index, 1),
+                              )
+                            }
                           >
                             <IconArrowDown size={14} />
                           </Button>
@@ -220,11 +256,16 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
 
           <Group justify="space-between" align="center" wrap="wrap">
             <Text size="sm" c="dimmed">
-              To add someone, invite them from the Travellers page. They join the bottom of this list once you approve
-              them.
+              To add someone, invite them from the Travellers page. They join
+              the bottom of this list once you approve them.
             </Text>
-            <Button component={Link} href="/console/travellers" variant="light" size="compact-sm">
-              {ladder === 'monitor' ? 'Invite a Monitor' : 'Invite an Approver'}
+            <Button
+              component={Link}
+              href="/console/travellers"
+              variant="light"
+              size="compact-sm"
+            >
+              {ladder === "monitor" ? "Invite a Monitor" : "Invite an Approver"}
             </Button>
           </Group>
         </Stack>
@@ -233,7 +274,7 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
       <Modal
         opened={removing !== null}
         onClose={() => setRemoving(null)}
-        title={`Remove ${removing?.name ?? ''} from the ${ROLE[ladder]} list?`}
+        title={`Remove ${removing?.name ?? ""} from the ${ROLE[ladder]} list?`}
       >
         <Stack gap="sm">
           <Text size="sm">{REMOVE_WARNING[ladder]}</Text>
@@ -244,9 +285,12 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
             </Button>
             <Button
               color="red"
-              {...busy(`remove:${removing?.personId ?? ''}`)}
+              {...busy(`remove:${removing?.personId ?? ""}`)}
               onClick={() => {
-                if (removing) void run(`remove:${removing.personId}`, () => remove(removing));
+                if (removing)
+                  void run(`remove:${removing.personId}`, () =>
+                    remove(removing),
+                  );
               }}
             >
               Remove

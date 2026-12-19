@@ -1,8 +1,8 @@
-import { createTransport, type Transporter } from 'nodemailer';
+import { createTransport, type Transporter } from "nodemailer";
 
-import type { Logger } from '../log';
-import { withSpan } from '../tracing';
-import { MailFailedError, type Mailer, type SendMailInput } from './mailer';
+import type { Logger } from "../log";
+import { withSpan } from "../tracing";
+import { MailFailedError, type Mailer, type SendMailInput } from "./mailer";
 
 /**
  * SMTP, which is Mailpit in development and Resend in production through the
@@ -56,7 +56,7 @@ export class SmtpMailer implements Mailer {
   }
 
   async send(input: SendMailInput): Promise<void> {
-    return withSpan('mailer.send', async () => {
+    return withSpan("mailer.send", async () => {
       try {
         await this.#transport.sendMail({
           from: this.#from,
@@ -66,7 +66,7 @@ export class SmtpMailer implements Mailer {
           ...(input.html ? { html: input.html } : {}),
         });
 
-        this.#log.info('email sent', { to: input.to, subject: input.subject });
+        this.#log.info("email sent", { to: input.to, subject: input.subject });
       } catch (error: unknown) {
         const reason = error instanceof Error ? error.message : String(error);
         throw new MailFailedError(`SMTP refused the message: ${reason}`);

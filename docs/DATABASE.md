@@ -38,6 +38,7 @@ migrations, `seed`, the guarded dev console and test fixtures; it bypasses RLS.
 
 `waycheck_app` has DML privileges on the `public` tables, sequence use and
 pg-boss schema access. All 27 public tables have RLS enabled with a policy:
+
 - the 15 Company-owned tables use the Company policies above;
 - `auth_organization`, `auth_member`, and `auth_invitation` are scoped by the
   Company UUID text (`id` / `organization_id` equals `app.current_company_id()`);
@@ -205,21 +206,21 @@ An Admin's invitation to one would-be Traveller, Monitor or Approver and what th
 (`GLOSSARY.md`, "Enrolment"). A `person` row is created or re-granted only on
 approval; until then the number is unknown to `handleInbound`.
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | uuid PK | |
-| `company_id` | uuid NOT NULL → `company` | restrict on delete |
-| `role` | `person_role` NOT NULL DEFAULT `traveller` | who the invitation is for. The default fills rows written before Monitors and Approvers could be invited |
-| `invited_phone`, `invited_email` | text | what the Admin typed: E.164 and lower-case. At least one is set |
-| `token_hash` | text NOT NULL UNIQUE | SHA-256 of the link's token. The token itself is never stored |
-| `token_expires_at` | timestamptz NOT NULL | `ENROLMENT_LINK_TTL_DAYS` after the link was sent |
-| `link_sent_at` | timestamptz NOT NULL | moves on every resend |
-| `invited_by_user_id` | text NOT NULL → `auth_user` | |
-| `state` | `enrolment_state` NOT NULL DEFAULT `invited` | `invited`, `submitted`, `approved`, `rejected`, `cancelled`. Written only through `transitionEnrolment` |
-| `name`, `phone`, `email`, `emergency_contact_name`, `emergency_contact_phone`, `emergency_contact_relationship`, `consented_at`, `duties_accepted_at`, `submitted_at` | text / timestamptz | what the person sent. `name`, `phone`, `email`, `consented_at` and `submitted_at` are set once `state` is `submitted` or later. A Traveller also sends the emergency contact; a Monitor or Approver instead sends `duties_accepted_at`, when they ticked that they accept the role's duties |
-| `decided_by_user_id`, `decided_at` | text → `auth_user`, timestamptz | the Admin's decision |
-| `person_id` | uuid → `person` | set on approval, and only then |
-| `created_at`, `updated_at` | timestamptz NOT NULL | |
+| Column                                                                                                                                                                | Type                                         | Notes                                                                                                                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                                                                                                                                                                  | uuid PK                                      |                                                                                                                                                                                                                                                                                             |
+| `company_id`                                                                                                                                                          | uuid NOT NULL → `company`                    | restrict on delete                                                                                                                                                                                                                                                                          |
+| `role`                                                                                                                                                                | `person_role` NOT NULL DEFAULT `traveller`   | who the invitation is for. The default fills rows written before Monitors and Approvers could be invited                                                                                                                                                                                    |
+| `invited_phone`, `invited_email`                                                                                                                                      | text                                         | what the Admin typed: E.164 and lower-case. At least one is set                                                                                                                                                                                                                             |
+| `token_hash`                                                                                                                                                          | text NOT NULL UNIQUE                         | SHA-256 of the link's token. The token itself is never stored                                                                                                                                                                                                                               |
+| `token_expires_at`                                                                                                                                                    | timestamptz NOT NULL                         | `ENROLMENT_LINK_TTL_DAYS` after the link was sent                                                                                                                                                                                                                                           |
+| `link_sent_at`                                                                                                                                                        | timestamptz NOT NULL                         | moves on every resend                                                                                                                                                                                                                                                                       |
+| `invited_by_user_id`                                                                                                                                                  | text NOT NULL → `auth_user`                  |                                                                                                                                                                                                                                                                                             |
+| `state`                                                                                                                                                               | `enrolment_state` NOT NULL DEFAULT `invited` | `invited`, `submitted`, `approved`, `rejected`, `cancelled`. Written only through `transitionEnrolment`                                                                                                                                                                                     |
+| `name`, `phone`, `email`, `emergency_contact_name`, `emergency_contact_phone`, `emergency_contact_relationship`, `consented_at`, `duties_accepted_at`, `submitted_at` | text / timestamptz                           | what the person sent. `name`, `phone`, `email`, `consented_at` and `submitted_at` are set once `state` is `submitted` or later. A Traveller also sends the emergency contact; a Monitor or Approver instead sends `duties_accepted_at`, when they ticked that they accept the role's duties |
+| `decided_by_user_id`, `decided_at`                                                                                                                                    | text → `auth_user`, timestamptz              | the Admin's decision                                                                                                                                                                                                                                                                        |
+| `person_id`                                                                                                                                                           | uuid → `person`                              | set on approval, and only then                                                                                                                                                                                                                                                              |
+| `created_at`, `updated_at`                                                                                                                                            | timestamptz NOT NULL                         |                                                                                                                                                                                                                                                                                             |
 
 Constraints: `enrolment_has_contact`, `enrolment_submitted_complete`
 and `enrolment_approved_has_person` (checks). Two partial unique
@@ -235,14 +236,14 @@ gets and positions 2 and up are their Fallbacks; the `approver` list works the
 same way. `company` no longer points at a Monitor or Approver: the top row is
 the Monitor (or Approver).
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | uuid PK | |
-| `company_id` | uuid NOT NULL → `company` | restrict on delete |
-| `person_id` | uuid NOT NULL → `person` | restrict on delete |
-| `ladder` | `fallback_ladder` NOT NULL DEFAULT `monitor` | `monitor` or `approver`: each ladder has its own position run |
-| `position` | integer NOT NULL | 1-based. Position 1 is the Monitor (or Approver); 2 and up are Fallbacks |
-| `created_at`, `updated_at` | timestamptz NOT NULL | |
+| Column                     | Type                                         | Notes                                                                    |
+| -------------------------- | -------------------------------------------- | ------------------------------------------------------------------------ |
+| `id`                       | uuid PK                                      |                                                                          |
+| `company_id`               | uuid NOT NULL → `company`                    | restrict on delete                                                       |
+| `person_id`                | uuid NOT NULL → `person`                     | restrict on delete                                                       |
+| `ladder`                   | `fallback_ladder` NOT NULL DEFAULT `monitor` | `monitor` or `approver`: each ladder has its own position run            |
+| `position`                 | integer NOT NULL                             | 1-based. Position 1 is the Monitor (or Approver); 2 and up are Fallbacks |
+| `created_at`, `updated_at` | timestamptz NOT NULL                         |                                                                          |
 
 Constraints: `unique (company_id, ladder, position)`, `unique (company_id, ladder, person_id)`
 and `check (position > 0)`. A repeated position or a person listed twice would
@@ -260,13 +261,13 @@ its last person.
 What one process computed as a time-zone offset, so every other can check that
 it agrees. Added by the time-zone guard.
 
-| Column | Type | Notes |
-|---|---|---|
-| `zone` | text PK | IANA zone, as held on `company.time_zone` |
-| `probe_offset_min` | integer NOT NULL | minutes from UTC at `TZ_PROBE_INSTANT`; negative west of Greenwich |
-| `tzdata` | text NOT NULL | the recording runtime's tzdata release, for the error message |
-| `recorded_by` | text NOT NULL | `web`, `worker` or `watchdog` |
-| `created_at`, `updated_at` | timestamptz NOT NULL | |
+| Column                     | Type                 | Notes                                                              |
+| -------------------------- | -------------------- | ------------------------------------------------------------------ |
+| `zone`                     | text PK              | IANA zone, as held on `company.time_zone`                          |
+| `probe_offset_min`         | integer NOT NULL     | minutes from UTC at `TZ_PROBE_INSTANT`; negative west of Greenwich |
+| `tzdata`                   | text NOT NULL        | the recording runtime's tzdata release, for the error message      |
+| `recorded_by`              | text NOT NULL        | `web`, `worker` or `watchdog`                                      |
+| `created_at`, `updated_at` | timestamptz NOT NULL |                                                                    |
 
 The primary key settles the race: the first process to start writes, and every
 later one reads and compares. A mismatch refuses to start
@@ -278,11 +279,11 @@ deliberate runtime upgrade.
 Written by a long-running process on a timer, read by the Watchdog. Added by the
 Watchdog child issue.
 
-| Column | Type | Notes |
-|---|---|---|
-| `process` | text PK | `worker` and `watchdog`. A second worker replica writes its own row under its own name |
-| `beat_at` | timestamptz NOT NULL | the last beat: every `WORKER_HEARTBEAT_SEC` for `worker`; the start of the last check for `watchdog`, from which the Live Board counts down |
-| `updated_at` | timestamptz NOT NULL | |
+| Column       | Type                 | Notes                                                                                                                                       |
+| ------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `process`    | text PK              | `worker` and `watchdog`. A second worker replica writes its own row under its own name                                                      |
+| `beat_at`    | timestamptz NOT NULL | the last beat: every `WORKER_HEARTBEAT_SEC` for `worker`; the start of the last check for `watchdog`, from which the Live Board counts down |
+| `updated_at` | timestamptz NOT NULL |                                                                                                                                             |
 
 The beat is written on a plain timer, never as a job. A job would prove only
 that the queue runs jobs, and the point of the beat is that this process wrote
@@ -293,14 +294,14 @@ it, so its absence means this process is gone.
 A period in Degraded Mode: both the current state and the record afterwards.
 Added by the Watchdog child issue.
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | uuid PK | |
-| `started_at` | timestamptz NOT NULL | when the Watchdog first found the system unhealthy |
-| `ended_at` | timestamptz NULL | null while the outage is open |
-| `reasons` | text NOT NULL | the failing checks, comma-separated, from `src/server/domain/health.ts` |
-| `admins_emailed_at` | timestamptz NULL | when the Admins were emailed about this episode; null until then, so the email goes out once |
-| `created_at`, `updated_at` | timestamptz NOT NULL | |
+| Column                     | Type                 | Notes                                                                                        |
+| -------------------------- | -------------------- | -------------------------------------------------------------------------------------------- |
+| `id`                       | uuid PK              |                                                                                              |
+| `started_at`               | timestamptz NOT NULL | when the Watchdog first found the system unhealthy                                           |
+| `ended_at`                 | timestamptz NULL     | null while the outage is open                                                                |
+| `reasons`                  | text NOT NULL        | the failing checks, comma-separated, from `src/server/domain/health.ts`                      |
+| `admins_emailed_at`        | timestamptz NULL     | when the Admins were emailed about this episode; null until then, so the email goes out once |
+| `created_at`, `updated_at` | timestamptz NOT NULL |                                                                                              |
 
 Indexes:
 
@@ -313,14 +314,14 @@ the outage period that Reliability 5 and the Reports need.
 
 The hourly messaging health check's latest verdict for one Company, written by the `messaging.check` job. The START gate and the Live Board read it.
 
-| Column | Type | Notes |
-|---|---|---|
-| `company_id` | uuid PK | references `company(id)` ON DELETE CASCADE |
-| `ok` | boolean NOT NULL | the latest verdict |
-| `detail` | text NOT NULL | what the check found, shown on the Live Board |
-| `checked_at` | timestamptz NOT NULL | when the check ran |
-| `failing_since` | timestamptz NULL | when the current run of failures began; null while `ok` |
-| `updated_at` | timestamptz NOT NULL | |
+| Column          | Type                 | Notes                                                   |
+| --------------- | -------------------- | ------------------------------------------------------- |
+| `company_id`    | uuid PK              | references `company(id)` ON DELETE CASCADE              |
+| `ok`            | boolean NOT NULL     | the latest verdict                                      |
+| `detail`        | text NOT NULL        | what the check found, shown on the Live Board           |
+| `checked_at`    | timestamptz NOT NULL | when the check ran                                      |
+| `failing_since` | timestamptz NULL     | when the current run of failures began; null while `ok` |
+| `updated_at`    | timestamptz NOT NULL |                                                         |
 
 Check `messaging_health_failing_since`: `(ok) = (failing_since is null)`.
 
@@ -328,19 +329,19 @@ Check `messaging_health_failing_since`: `(ok) = (failing_since is null)`.
 
 A problem the Traveller reports on an underway Journey (`docs/adr/0015`). While one is open, the timer jobs do nothing for that Journey. The Monitor resolves it from the Console with a note.
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | uuid PK | |
-| `company_id` | uuid NOT NULL | references `company(id)` ON DELETE RESTRICT |
-| `journey_id` | uuid NOT NULL | references `journey(id)` ON DELETE RESTRICT |
-| `state` | incident_state NOT NULL | `open` or `resolved`, default `open`; written only through `transitions.ts` |
-| `type` | text NULL | `breakdown`, `road_closure`, `accident`, `weather_change` or `other`; null until the Traveller answers |
-| `reported_at` | timestamptz NOT NULL | |
-| `resolved_at` | timestamptz NULL | set with `resolution` when resolved |
-| `resolution` | text NULL | `resumed`, `closed` or `arrived` |
-| `resolved_by_user_id` | text NULL | references `auth_user(id)` ON DELETE RESTRICT; the Monitor who resolved it |
-| `note` | text NULL | the Monitor's note, 1 to 500 characters |
-| `created_at`, `updated_at` | timestamptz NOT NULL | |
+| Column                     | Type                    | Notes                                                                                                  |
+| -------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| `id`                       | uuid PK                 |                                                                                                        |
+| `company_id`               | uuid NOT NULL           | references `company(id)` ON DELETE RESTRICT                                                            |
+| `journey_id`               | uuid NOT NULL           | references `journey(id)` ON DELETE RESTRICT                                                            |
+| `state`                    | incident_state NOT NULL | `open` or `resolved`, default `open`; written only through `transitions.ts`                            |
+| `type`                     | text NULL               | `breakdown`, `road_closure`, `accident`, `weather_change` or `other`; null until the Traveller answers |
+| `reported_at`              | timestamptz NOT NULL    |                                                                                                        |
+| `resolved_at`              | timestamptz NULL        | set with `resolution` when resolved                                                                    |
+| `resolution`               | text NULL               | `resumed`, `closed` or `arrived`                                                                       |
+| `resolved_by_user_id`      | text NULL               | references `auth_user(id)` ON DELETE RESTRICT; the Monitor who resolved it                             |
+| `note`                     | text NULL               | the Monitor's note, 1 to 500 characters                                                                |
+| `created_at`, `updated_at` | timestamptz NOT NULL    |                                                                                                        |
 
 Indexes and checks:
 
@@ -352,11 +353,11 @@ Indexes and checks:
 
 `bun run seed` is idempotent (upsert on the unique keys) and creates:
 
-| Row | Values |
-|---|---|
-| Company | name "Test Co", time zone `America/Edmonton`, sms number `+14035550100` |
-| Monitor | "Morgan Monitor", `+14035550102`, consent `granted` |
-| Traveller | "Taylor Traveller", `+14035550101`, consent `granted` |
+| Row          | Values                                                                                                                                                                                                                           |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Company      | name "Test Co", time zone `America/Edmonton`, sms number `+14035550100`                                                                                                                                                          |
+| Monitor      | "Morgan Monitor", `+14035550102`, consent `granted`                                                                                                                                                                              |
+| Traveller    | "Taylor Traveller", `+14035550101`, consent `granted`                                                                                                                                                                            |
 | Monitor list | "Morgan Monitor" at `fallback.position` 1 on the `monitor` ladder, so Morgan is the Monitor; "Frankie Fallback", `+14035550103`, at position 2. Settings manages the lists from here, and a re-seed keeps an Admin's later order |
 
 When `OPERATOR_EMAIL` is set the seed gives that address an Admin login to Test Co. `person.email` is nullable: older rows have none.
@@ -388,9 +389,9 @@ An Approver's sign-off on an Arrival Extension that raised the Risk Score above 
 
 What the outside sources said about a declared Journey, kept for audit and never read by the Risk Score. One row per Journey, written by the `sources.check` job.
 
-| Column | Type | Notes |
-|---|---|---|
-| `journey_id` | uuid PK → `journey` | restrict on delete |
-| `checked_at` | timestamptz NOT NULL | when the sources were asked |
-| `result` | jsonb NOT NULL | geocoded places, current weather at both ends, sunrise and sunset, the driving route, and road events near the straight line between the places. Validated on read with `SourceCheckResultSchema` (`src/server/domain/source-check.ts`); a row that no longer parses is treated as not checked. It holds no key and no URL |
-| `created_at` | timestamptz NOT NULL | |
+| Column       | Type                 | Notes                                                                                                                                                                                                                                                                                                                      |
+| ------------ | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `journey_id` | uuid PK → `journey`  | restrict on delete                                                                                                                                                                                                                                                                                                         |
+| `checked_at` | timestamptz NOT NULL | when the sources were asked                                                                                                                                                                                                                                                                                                |
+| `result`     | jsonb NOT NULL       | geocoded places, current weather at both ends, sunrise and sunset, the driving route, and road events near the straight line between the places. Validated on read with `SourceCheckResultSchema` (`src/server/domain/source-check.ts`); a row that no longer parses is treated as not checked. It holds no key and no URL |
+| `created_at` | timestamptz NOT NULL |                                                                                                                                                                                                                                                                                                                            |

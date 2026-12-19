@@ -1,14 +1,14 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-import { TWILIO_WEBHOOK_MAX_BYTES } from '../config';
-import { openCredential } from '../crypto/credentials';
-import { setCompanyContext, type Database } from '../db/client';
-import { companyIdByMessageId } from '../db/repo/company-scope';
-import { findCredential } from '../db/repo/credential';
-import { BodyTooLargeError, readBoundedText } from '../http-body';
-import type { Logger } from '../log';
-import type { WebContext } from '../web-context';
-import { isValidTwilioSignature } from './twilio-signature';
+import { TWILIO_WEBHOOK_MAX_BYTES } from "../config";
+import { openCredential } from "../crypto/credentials";
+import { setCompanyContext, type Database } from "../db/client";
+import { companyIdByMessageId } from "../db/repo/company-scope";
+import { findCredential } from "../db/repo/credential";
+import { BodyTooLargeError, readBoundedText } from "../http-body";
+import type { Logger } from "../log";
+import type { WebContext } from "../web-context";
+import { isValidTwilioSignature } from "./twilio-signature";
 
 /**
  * What every Twilio webhook route does before it trusts a field: refuse unless
@@ -42,7 +42,12 @@ export type CompanyOfRequest = (
   query: URLSearchParams,
 ) => Promise<string | undefined>;
 
-function refuse(log: Logger, what: string, status: number, reason: string): Response {
+function refuse(
+  log: Logger,
+  what: string,
+  status: number,
+  reason: string,
+): Response {
   log.warn(`${what} rejected: ${reason}`);
   return new Response(null, { status });
 }
@@ -58,19 +63,32 @@ async function readFormParams(
   what: string,
   log: Logger,
 ): Promise<Readonly<Record<string, string>> | Response> {
-  const contentType = request.headers.get('content-type');
-  const mediaType = contentType?.split(';')[0]?.trim().toLowerCase();
-  if (contentType !== null && mediaType !== 'application/x-www-form-urlencoded') {
-    return refuse(log, what, 415, 'the body must be application/x-www-form-urlencoded');
+  const contentType = request.headers.get("content-type");
+  const mediaType = contentType?.split(";")[0]?.trim().toLowerCase();
+  if (
+    contentType !== null &&
+    mediaType !== "application/x-www-form-urlencoded"
+  ) {
+    return refuse(
+      log,
+      what,
+      415,
+      "the body must be application/x-www-form-urlencoded",
+    );
   }
   if (request.body === null) {
     return {};
   }
   if (mediaType === undefined) {
-    return refuse(log, what, 415, 'the body must be application/x-www-form-urlencoded');
+    return refuse(
+      log,
+      what,
+      415,
+      "the body must be application/x-www-form-urlencoded",
+    );
   }
 
-  const advertised = request.headers.get('content-length');
+  const advertised = request.headers.get("content-length");
   if (
     advertised !== null &&
     /^\d+$/.test(advertised) &&
@@ -81,7 +99,7 @@ async function readFormParams(
     } catch {
       // A failed cancel must not hide the size refusal.
     }
-    return refuse(log, what, 413, 'the request body exceeds the size limit');
+    return refuse(log, what, 413, "the request body exceeds the size limit");
   }
 
   let raw: string;
@@ -89,16 +107,16 @@ async function readFormParams(
     raw = await readBoundedText(request.body, TWILIO_WEBHOOK_MAX_BYTES);
   } catch (error: unknown) {
     if (error instanceof BodyTooLargeError) {
-      return refuse(log, what, 413, 'the request body exceeds the size limit');
+      return refuse(log, what, 413, "the request body exceeds the size limit");
     }
-    return refuse(log, what, 400, 'the request body could not be read');
+    return refuse(log, what, 400, "the request body could not be read");
   }
 
   const params: Record<string, string> = Object.create(null);
   const seen = new Set<string>();
   for (const [name, value] of new URLSearchParams(raw)) {
     if (seen.has(name)) {
-      return refuse(log, what, 400, 'the form repeats a field name');
+      return refuse(log, what, 400, "the form repeats a field name");
     }
     seen.add(name);
     params[name] = value;
@@ -117,16 +135,22 @@ async function savedAuthToken(
 ): Promise<string | undefined> {
   const credential = await findCredential(context.db, companyId);
   if (!credential?.twilioAuthTokenEncrypted) {
-    context.log.warn(`${what} rejected: the Company has no Twilio token saved`, { companyId });
+    context.log.warn(
+      `${what} rejected: the Company has no Twilio token saved`,
+      { companyId },
+    );
     return undefined;
   }
   try {
     return openCredential(context.config, credential.twilioAuthTokenEncrypted);
   } catch (error: unknown) {
-    context.log.error(`${what} rejected: the saved Twilio token could not be opened`, {
-      companyId,
-      error,
-    });
+    context.log.error(
+      `${what} rejected: the saved Twilio token could not be opened`,
+      {
+        companyId,
+        error,
+      },
+    );
     return undefined;
   }
 }
@@ -153,21 +177,22 @@ export async function verifyTwilioWebhook(
 
   // The webhook exists only for a Twilio deployment. On a `fake` deployment it
   // is not a route that happens to reject: it is not there at all.
-  if (config.smsProvider !== 'twilio') {
+  if (config.smsProvider !== "twilio") {
     return new Response(null, { status: 404 });
   }
 
-  const signature = request.headers.get('x-twilio-signature');
+  const signature = request.headers.get("x-twilio-signature");
   if (!signature || signature.trim().length === 0) {
-    return refuse(log, what, 403, 'the Twilio signature is missing');
+    return refuse(log, what, 403, "the Twilio signature is missing");
   }
 
   const publicBaseUrl = config.publicBaseUrl;
   if (!publicBaseUrl) {
-    return refuse(log, what, 403, 'PUBLIC_BASE_URL is not configured');
+    return refuse(log, what, 403, "PUBLIC_BASE_URL is not configured");
   }
 
-  const params = request.method === 'GET' ? {} : await readFormParams(request, what, log);
+  const params =
+    request.method === "GET" ? {} : await readFormParams(request, what, log);
   if (params instanceof Response) {
     return params;
   }
@@ -175,7 +200,7 @@ export async function verifyTwilioWebhook(
   const search = new URL(request.url).search;
   const companyId = await companyOf(params, new URLSearchParams(search));
   if (!companyId) {
-    return refuse(log, what, 403, 'no Company matches this request');
+    return refuse(log, what, 403, "no Company matches this request");
   }
   setCompanyContext(companyId);
 
@@ -192,7 +217,7 @@ export async function verifyTwilioWebhook(
   });
 
   if (!valid) {
-    return refuse(log, what, 403, 'the Twilio signature did not verify');
+    return refuse(log, what, 403, "the Twilio signature did not verify");
   }
 
   return { params, companyId, publicBaseUrl };
@@ -204,7 +229,7 @@ export async function verifyTwilioWebhook(
  */
 export function companyOfMessageId(db: Database): CompanyOfRequest {
   return async (_params, query) => {
-    const messageId = z.uuid().safeParse(query.get('messageId'));
+    const messageId = z.uuid().safeParse(query.get("messageId"));
     if (!messageId.success) return undefined;
     return companyIdByMessageId(db, messageId.data);
   };
@@ -214,6 +239,6 @@ export function companyOfMessageId(db: Database): CompanyOfRequest {
 export function twimlResponse(body: string): Response {
   return new Response(body, {
     status: 200,
-    headers: { 'content-type': 'text/xml; charset=utf-8' },
+    headers: { "content-type": "text/xml; charset=utf-8" },
   });
 }

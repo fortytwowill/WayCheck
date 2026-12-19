@@ -1,8 +1,8 @@
-import { sql } from 'drizzle-orm';
+import { sql } from "drizzle-orm";
 
-import { FixedClock } from '@/server/clock';
-import { loadConfig, type Config } from '@/server/config';
-import { getDb, type Database } from '@/server/db/client';
+import { FixedClock } from "@/server/clock";
+import { loadConfig, type Config } from "@/server/config";
+import { getDb, type Database } from "@/server/db/client";
 import {
   allTables,
   company,
@@ -10,12 +10,12 @@ import {
   person,
   type Company,
   type Person,
-} from '@/server/db/schema';
-import { FakeGateway } from '@/server/gateway/fake-gateway';
-import { LogMailer } from '@/server/mail/log-mailer';
-import { createLogger, type LogLevel, type Logger } from '@/server/log';
-import type { Deps } from '@/server/deps';
-import type { EnqueueOptions, QueueName } from '@/server/jobs/queues';
+} from "@/server/db/schema";
+import { FakeGateway } from "@/server/gateway/fake-gateway";
+import { LogMailer } from "@/server/mail/log-mailer";
+import { createLogger, type LogLevel, type Logger } from "@/server/log";
+import type { Deps } from "@/server/deps";
+import type { EnqueueOptions, QueueName } from "@/server/jobs/queues";
 
 /**
  * Integration test harness: a real test database, a clock the test drives, a
@@ -30,14 +30,14 @@ export function testDbUrl(): string {
   const url = process.env.DATABASE_URL_TEST;
   if (!url) {
     throw new Error(
-      'DATABASE_URL_TEST is not set. Copy .env.example to .env and run: kiri compose up -d db-test',
+      "DATABASE_URL_TEST is not set. Copy .env.example to .env and run: kiri compose up -d db-test",
     );
   }
   return url;
 }
 
 export function testDb(): Database {
-  return getDb(testDbUrl(), { role: 'owner' }).db;
+  return getDb(testDbUrl(), { role: "owner" }).db;
 }
 
 /** Empties every table. Called in beforeEach so no test depends on order. */
@@ -101,7 +101,7 @@ export interface Harness {
  */
 function testConfig(overrides: Readonly<Record<string, string>> = {}): Config {
   return loadConfig({
-    NODE_ENV: 'test',
+    NODE_ENV: "test",
     DATABASE_URL: testDbUrl(),
     ...overrides,
   });
@@ -118,7 +118,7 @@ export function createHarness(
   const enqueued: RecordedJob[] = [];
 
   const log = createLogger({
-    level: 'debug',
+    level: "debug",
     now: () => clock.now(),
     sink: (line) => {
       logs.push(JSON.parse(line) as CapturedLog);
@@ -153,38 +153,47 @@ export interface Fixture {
 export async function seedFixture(db: Database): Promise<Fixture> {
   const [seededCompany] = await db
     .insert(company)
-    .values({ name: 'Test Co', timeZone: 'America/Edmonton', smsNumber: '+14035550100' })
+    .values({
+      name: "Test Co",
+      timeZone: "America/Edmonton",
+      smsNumber: "+14035550100",
+    })
     .returning();
-  if (!seededCompany) throw new Error('fixture: the Company insert returned no row');
+  if (!seededCompany)
+    throw new Error("fixture: the Company insert returned no row");
 
   const people = await db
     .insert(person)
     .values([
       {
         companyId: seededCompany.id,
-        name: 'Taylor Traveller',
-        phone: '+14035550101',
-        role: 'traveller',
-        consent: 'granted',
+        name: "Taylor Traveller",
+        phone: "+14035550101",
+        role: "traveller",
+        consent: "granted",
       },
       {
         companyId: seededCompany.id,
-        name: 'Morgan Monitor',
-        phone: '+14035550102',
-        role: 'monitor',
-        consent: 'granted',
+        name: "Morgan Monitor",
+        phone: "+14035550102",
+        role: "monitor",
+        consent: "granted",
       },
     ])
     .returning();
 
-  const traveller = people.find((p) => p.role === 'traveller');
-  const monitor = people.find((p) => p.role === 'monitor');
-  if (!traveller || !monitor) throw new Error('fixture: the person insert returned no row');
+  const traveller = people.find((p) => p.role === "traveller");
+  const monitor = people.find((p) => p.role === "monitor");
+  if (!traveller || !monitor)
+    throw new Error("fixture: the person insert returned no row");
 
   // Position 1 on the Monitor list is the Monitor every new Journey gets.
-  await db
-    .insert(fallback)
-    .values({ companyId: seededCompany.id, ladder: 'monitor', personId: monitor.id, position: 1 });
+  await db.insert(fallback).values({
+    companyId: seededCompany.id,
+    ladder: "monitor",
+    personId: monitor.id,
+    position: 1,
+  });
 
   return { company: seededCompany, traveller, monitor };
 }

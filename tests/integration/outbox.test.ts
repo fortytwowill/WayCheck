@@ -1,14 +1,23 @@
-import { eq } from 'drizzle-orm';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { MAX_SEND_ATTEMPTS, SWEEP_PENDING_MIN_AGE_MIN } from '@/server/config';
-import { insertOutbound, recordDeliveryReceipt } from '@/server/db/repo/message-log';
-import { messageLog, type MessageLog } from '@/server/db/schema';
-import { runMessageSend } from '@/server/jobs/handlers/message-send';
-import { runMessageSweep } from '@/server/jobs/handlers/message-sweep';
-import type { MessageGateway } from '@/server/gateway/message-gateway';
+import { MAX_SEND_ATTEMPTS, SWEEP_PENDING_MIN_AGE_MIN } from "@/server/config";
+import {
+  insertOutbound,
+  recordDeliveryReceipt,
+} from "@/server/db/repo/message-log";
+import { messageLog, type MessageLog } from "@/server/db/schema";
+import { runMessageSend } from "@/server/jobs/handlers/message-send";
+import { runMessageSweep } from "@/server/jobs/handlers/message-sweep";
+import type { MessageGateway } from "@/server/gateway/message-gateway";
 
-import { createHarness, seedFixture, truncateAll, type Fixture, type Harness } from './support/harness';
+import {
+  createHarness,
+  seedFixture,
+  truncateAll,
+  type Fixture,
+  type Harness,
+} from "./support/harness";
 
 /**
  * card:
@@ -23,7 +32,7 @@ import { createHarness, seedFixture, truncateAll, type Fixture, type Harness } f
  *     recorded, and pg-boss itself is proven by the durability test
  */
 
-const START = new Date('2026-07-15T16:00:00.000Z');
+const START = new Date("2026-07-15T16:00:00.000Z");
 
 let harness: Harness;
 let fixture: Fixture;
@@ -38,50 +47,55 @@ beforeEach(async () => {
   fixture = await seedFixture(harness.db);
 });
 
-async function queuePrompt(dedupeKey = 'checkin_prompt:1'): Promise<MessageLog> {
+async function queuePrompt(
+  dedupeKey = "checkin_prompt:1",
+): Promise<MessageLog> {
   const row = await insertOutbound(
     harness.db,
     {
       companyId: fixture.company.id,
       personId: fixture.traveller.id,
-      purpose: 'checkin_prompt',
-      body: 'Waycheck check-in 1 of 2: reply OK if you are safe.',
+      purpose: "checkin_prompt",
+      body: "Waycheck check-in 1 of 2: reply OK if you are safe.",
       dedupeKey,
     },
     harness.clock.now(),
   );
-  if (!row) throw new Error('expected the outbound insert to return a row');
+  if (!row) throw new Error("expected the outbound insert to return a row");
   return row;
 }
 
 async function reread(id: string): Promise<MessageLog> {
-  const [row] = await harness.db.select().from(messageLog).where(eq(messageLog.id, id));
+  const [row] = await harness.db
+    .select()
+    .from(messageLog)
+    .where(eq(messageLog.id, id));
   if (!row) throw new Error(`message_log row ${id} vanished`);
   return row;
 }
 
-describe('inserting an outbound row', () => {
-  it('writes it pending, unsent, at the clock instant', async () => {
+describe("inserting an outbound row", () => {
+  it("writes it pending, unsent, at the clock instant", async () => {
     const row = await queuePrompt();
 
-    expect(row.status).toBe('pending');
-    expect(row.direction).toBe('outbound');
+    expect(row.status).toBe("pending");
+    expect(row.direction).toBe("outbound");
     expect(row.attempts).toBe(0);
     expect(row.providerSid).toBeNull();
     expect(row.createdAt.toISOString()).toBe(START.toISOString());
     expect(harness.gateway.sent).toHaveLength(0);
   });
 
-  it('is a no-op the second time the same dedupe key arrives', async () => {
-    const first = await queuePrompt('checkin_prompt:same');
+  it("is a no-op the second time the same dedupe key arrives", async () => {
+    const first = await queuePrompt("checkin_prompt:same");
     const second = await insertOutbound(
       harness.db,
       {
         companyId: fixture.company.id,
         personId: fixture.traveller.id,
-        purpose: 'checkin_prompt',
-        body: 'a duplicate the caller did not know was a duplicate',
-        dedupeKey: 'checkin_prompt:same',
+        purpose: "checkin_prompt",
+        body: "a duplicate the caller did not know was a duplicate",
+        dedupeKey: "checkin_prompt:same",
       },
       harness.clock.now(),
     );
@@ -93,8 +107,8 @@ describe('inserting an outbound row', () => {
   });
 });
 
-describe('sending a queued message', () => {
-  it('sends it once and records the provider SID', async () => {
+describe("sending a queued message", () => {
+  it("sends it once and records the provider SID", async () => {
     const row = await queuePrompt();
 
     await runMessageSend(harness.deps, { messageId: row.id });
@@ -108,12 +122,12 @@ describe('sending a queued message', () => {
     });
 
     const after = await reread(row.id);
-    expect(after.status).toBe('sent');
+    expect(after.status).toBe("sent");
     expect(after.attempts).toBe(1);
     expect(after.providerSid).toBe(harness.gateway.sent[0]?.providerSid);
   });
 
-  it('sends one text when the job runs twice', async () => {
+  it("sends one text when the job runs twice", async () => {
     const row = await queuePrompt();
 
     await runMessageSend(harness.deps, { messageId: row.id });
@@ -121,54 +135,62 @@ describe('sending a queued message', () => {
 
     expect(harness.gateway.sent).toHaveLength(1);
     const after = await reread(row.id);
-    expect(after.status).toBe('sent');
+    expect(after.status).toBe("sent");
     expect(after.attempts).toBe(1);
   });
 
-  it('delivers one text with attempts = 3 when the gateway fails twice first', async () => {
+  it("delivers one text with attempts = 3 when the gateway fails twice first", async () => {
     const row = await queuePrompt();
     harness.gateway.failTimes(2);
 
-    await expect(runMessageSend(harness.deps, { messageId: row.id })).rejects.toThrow();
-    expect((await reread(row.id)).status).toBe('pending');
+    await expect(
+      runMessageSend(harness.deps, { messageId: row.id }),
+    ).rejects.toThrow();
+    expect((await reread(row.id)).status).toBe("pending");
 
-    await expect(runMessageSend(harness.deps, { messageId: row.id })).rejects.toThrow();
+    await expect(
+      runMessageSend(harness.deps, { messageId: row.id }),
+    ).rejects.toThrow();
 
     await runMessageSend(harness.deps, { messageId: row.id });
 
     expect(harness.gateway.sent).toHaveLength(1);
     const after = await reread(row.id);
-    expect(after.status).toBe('sent');
+    expect(after.status).toBe("sent");
     expect(after.attempts).toBe(3);
     expect(after.error).toBeNull();
   });
 
-  it('gives up after MAX_SEND_ATTEMPTS, marks the row failed and logs an error', async () => {
+  it("gives up after MAX_SEND_ATTEMPTS, marks the row failed and logs an error", async () => {
     const row = await queuePrompt();
     harness.gateway.failAlways();
 
     for (let attempt = 1; attempt < MAX_SEND_ATTEMPTS; attempt += 1) {
-      await expect(runMessageSend(harness.deps, { messageId: row.id })).rejects.toThrow();
+      await expect(
+        runMessageSend(harness.deps, { messageId: row.id }),
+      ).rejects.toThrow();
     }
     // The last attempt is terminal: the row records the failure, so the job
     // must not keep retrying a message nobody will ever accept.
     await runMessageSend(harness.deps, { messageId: row.id });
 
     const after = await reread(row.id);
-    expect(after.status).toBe('failed');
+    expect(after.status).toBe("failed");
     expect(after.attempts).toBe(MAX_SEND_ATTEMPTS);
     expect(after.error).toBeTruthy();
 
-    const errors = harness.logs.filter((record) => record.level === 'error');
+    const errors = harness.logs.filter((record) => record.level === "error");
     expect(errors).toHaveLength(1);
     expect(errors[0]?.messageId).toBe(row.id);
   });
 
-  it('refuses to send a failed row again', async () => {
+  it("refuses to send a failed row again", async () => {
     const row = await queuePrompt();
     harness.gateway.failAlways();
     for (let attempt = 1; attempt < MAX_SEND_ATTEMPTS; attempt += 1) {
-      await expect(runMessageSend(harness.deps, { messageId: row.id })).rejects.toThrow();
+      await expect(
+        runMessageSend(harness.deps, { messageId: row.id }),
+      ).rejects.toThrow();
     }
     await runMessageSend(harness.deps, { messageId: row.id });
 
@@ -176,16 +198,18 @@ describe('sending a queued message', () => {
     await runMessageSend(harness.deps, { messageId: row.id });
 
     expect(harness.gateway.sent).toHaveLength(0);
-    expect((await reread(row.id)).status).toBe('failed');
+    expect((await reread(row.id)).status).toBe("failed");
   });
 
-  it('rejects a payload that is not a message id', async () => {
-    await expect(runMessageSend(harness.deps, { messageId: 'not-a-uuid' })).rejects.toThrow();
+  it("rejects a payload that is not a message id", async () => {
+    await expect(
+      runMessageSend(harness.deps, { messageId: "not-a-uuid" }),
+    ).rejects.toThrow();
   });
 });
 
-describe('the sweep', () => {
-  it('enqueues a pending row once it is older than the minimum age', async () => {
+describe("the sweep", () => {
+  it("enqueues a pending row once it is older than the minimum age", async () => {
     const row = await queuePrompt();
 
     await runMessageSweep(harness.deps);
@@ -195,11 +219,15 @@ describe('the sweep', () => {
     await runMessageSweep(harness.deps);
 
     expect(harness.enqueued).toEqual([
-      { queue: 'message.send', payload: { messageId: row.id }, options: undefined },
+      {
+        queue: "message.send",
+        payload: { messageId: row.id },
+        options: undefined,
+      },
     ]);
   });
 
-  it('leaves a sent row alone', async () => {
+  it("leaves a sent row alone", async () => {
     const row = await queuePrompt();
     await runMessageSend(harness.deps, { messageId: row.id });
     const afterSend = harness.enqueued.length;
@@ -211,39 +239,45 @@ describe('the sweep', () => {
     // a Check-in prompt arms a `message.confirm` so an undelivered prompt can
     // bring the Voice Confirmation forward.
     expect(harness.enqueued).toHaveLength(afterSend);
-    expect(harness.enqueued.filter((job) => job.queue === 'message.send')).toEqual([]);
+    expect(
+      harness.enqueued.filter((job) => job.queue === "message.send"),
+    ).toEqual([]);
   });
 
-  it('recovers a claim a dead worker left behind, and warns', async () => {
+  it("recovers a claim a dead worker left behind, and warns", async () => {
     const row = await queuePrompt();
     // A worker that claims the row and dies leaves it in `sending`. Without
     // recovery the message would never go out and nobody would be told.
     await harness.db
       .update(messageLog)
-      .set({ status: 'sending', attempts: 1, updatedAt: harness.clock.now() })
+      .set({ status: "sending", attempts: 1, updatedAt: harness.clock.now() })
       .where(eq(messageLog.id, row.id));
 
     harness.clock.advanceMinutes(harness.config.sendClaimTimeoutMin + 1);
     await runMessageSweep(harness.deps);
 
-    expect((await reread(row.id)).status).toBe('pending');
+    expect((await reread(row.id)).status).toBe("pending");
     expect(harness.enqueued).toEqual([
-      { queue: 'message.send', payload: { messageId: row.id }, options: undefined },
+      {
+        queue: "message.send",
+        payload: { messageId: row.id },
+        options: undefined,
+      },
     ]);
-    expect(harness.logs.some((record) => record.level === 'warn')).toBe(true);
+    expect(harness.logs.some((record) => record.level === "warn")).toBe(true);
   });
 
-  it('leaves a fresh claim alone, so two workers do not both send it', async () => {
+  it("leaves a fresh claim alone, so two workers do not both send it", async () => {
     const row = await queuePrompt();
     await harness.db
       .update(messageLog)
-      .set({ status: 'sending', attempts: 1, updatedAt: harness.clock.now() })
+      .set({ status: "sending", attempts: 1, updatedAt: harness.clock.now() })
       .where(eq(messageLog.id, row.id));
 
     harness.clock.advanceMinutes(harness.config.sendClaimTimeoutMin - 1);
     await runMessageSweep(harness.deps);
 
-    expect((await reread(row.id)).status).toBe('sending');
+    expect((await reread(row.id)).status).toBe("sending");
     expect(harness.enqueued).toHaveLength(0);
   });
 });
@@ -264,11 +298,12 @@ function stallingGateway(
   return {
     sendSms: answer,
     placeCall: answer,
-    probe: () => Promise.reject(new Error('the outbox test does not check messaging')),
+    probe: () =>
+      Promise.reject(new Error("the outbox test does not check messaging")),
   };
 }
 
-describe('a worker whose gateway call outlives its claim', () => {
+describe("a worker whose gateway call outlives its claim", () => {
   // protects: invariant 3 when the sweep recovers a claim whose gateway call is merely slow,
   //   not dead: the first worker's late answer must not undo the second worker's send
   // fails_when: a stale worker's retry release reopens a sent row (a second text), its give-up
@@ -284,72 +319,108 @@ describe('a worker whose gateway call outlives its claim', () => {
   }
 
   it.each([
-    ['releases it for a retry', 0],
-    ['gives up on it', MAX_SEND_ATTEMPTS - 1],
-  ])('leaves the second worker\'s send standing when the stale one %s', async (_label, priorAttempts) => {
+    ["releases it for a retry", 0],
+    ["gives up on it", MAX_SEND_ATTEMPTS - 1],
+  ])(
+    "leaves the second worker's send standing when the stale one %s",
+    async (_label, priorAttempts) => {
+      const row = await queuePrompt();
+      await harness.db
+        .update(messageLog)
+        .set({ attempts: priorAttempts })
+        .where(eq(messageLog.id, row.id));
+      const stalled = stallingGateway(
+        () => recoverAndSendAgain(row),
+        new Error("gateway timed out"),
+      );
+
+      await runMessageSend(
+        { ...harness.deps, gateway: stalled },
+        { messageId: row.id },
+      ).catch(() => undefined);
+
+      const after = await reread(row.id);
+      expect(harness.gateway.sent).toHaveLength(1);
+      expect(after.status).toBe("sent");
+      expect(after.providerSid).toBe(harness.gateway.sent[0]?.providerSid);
+      const lostClaim = harness.logs.filter(
+        (record) =>
+          record.messageId === row.id &&
+          /another worker/.test(String(record.msg)),
+      );
+      expect(lostClaim.map((record) => record.level)).toEqual(["warn"]);
+    },
+  );
+
+  it("never pulls a delivered row back to sent", async () => {
     const row = await queuePrompt();
-    await harness.db.update(messageLog).set({ attempts: priorAttempts }).where(eq(messageLog.id, row.id));
-    const stalled = stallingGateway(() => recoverAndSendAgain(row), new Error('gateway timed out'));
-
-    await runMessageSend({ ...harness.deps, gateway: stalled }, { messageId: row.id }).catch(() => undefined);
-
-    const after = await reread(row.id);
-    expect(harness.gateway.sent).toHaveLength(1);
-    expect(after.status).toBe('sent');
-    expect(after.providerSid).toBe(harness.gateway.sent[0]?.providerSid);
-    const lostClaim = harness.logs.filter(
-      (record) => record.messageId === row.id && /another worker/.test(String(record.msg)),
+    const stalled = stallingGateway(
+      async () => {
+        await recoverAndSendAgain(row);
+        const secondSid = harness.gateway.sent[0]?.providerSid ?? "";
+        await recordDeliveryReceipt(
+          harness.db,
+          secondSid,
+          "delivered",
+          null,
+          harness.clock.now(),
+        );
+      },
+      { providerSid: "STALE-FIRST-CALL" },
     );
-    expect(lostClaim.map((record) => record.level)).toEqual(['warn']);
-  });
 
-  it('never pulls a delivered row back to sent', async () => {
-    const row = await queuePrompt();
-    const stalled = stallingGateway(async () => {
-      await recoverAndSendAgain(row);
-      const secondSid = harness.gateway.sent[0]?.providerSid ?? '';
-      await recordDeliveryReceipt(harness.db, secondSid, 'delivered', null, harness.clock.now());
-    }, { providerSid: 'STALE-FIRST-CALL' });
-
-    await runMessageSend({ ...harness.deps, gateway: stalled }, { messageId: row.id });
+    await runMessageSend(
+      { ...harness.deps, gateway: stalled },
+      { messageId: row.id },
+    );
 
     const after = await reread(row.id);
-    expect(after.status).toBe('delivered');
+    expect(after.status).toBe("delivered");
     expect(after.providerSid).toBe(harness.gateway.sent[0]?.providerSid);
   });
 
-  it('records its late success when the retry failed, so the text is not sent twice', async () => {
+  it("records its late success when the retry failed, so the text is not sent twice", async () => {
     const row = await queuePrompt();
-    const stalled = stallingGateway(async () => {
-      harness.gateway.failTimes(1);
-      await recoverAndSendAgain(row).catch(() => undefined);
-    }, { providerSid: 'LATE-FIRST-CALL' });
+    const stalled = stallingGateway(
+      async () => {
+        harness.gateway.failTimes(1);
+        await recoverAndSendAgain(row).catch(() => undefined);
+      },
+      { providerSid: "LATE-FIRST-CALL" },
+    );
 
-    await runMessageSend({ ...harness.deps, gateway: stalled }, { messageId: row.id });
+    await runMessageSend(
+      { ...harness.deps, gateway: stalled },
+      { messageId: row.id },
+    );
     harness.clock.advanceMinutes(SWEEP_PENDING_MIN_AGE_MIN + 1);
     const before = harness.enqueued.length;
     await runMessageSweep(harness.deps);
 
     const after = await reread(row.id);
-    expect(after.status).toBe('sent');
-    expect(after.providerSid).toBe('LATE-FIRST-CALL');
-    expect(harness.enqueued.slice(before).filter((job) => job.queue === 'message.send')).toEqual([]);
+    expect(after.status).toBe("sent");
+    expect(after.providerSid).toBe("LATE-FIRST-CALL");
+    expect(
+      harness.enqueued
+        .slice(before)
+        .filter((job) => job.queue === "message.send"),
+    ).toEqual([]);
   });
 });
 
-describe('an outbound row with nobody to send to', () => {
+describe("an outbound row with nobody to send to", () => {
   // protects: invariant 1 at the database: an outbound text always names a person or a phone
   // fails_when: the message_log_outbound_has_recipient check is dropped and such a row inserts
   // no_claim: does not prove the send job's behaviour for a row it finds without a recipient
-  it('is refused by the database', async () => {
+  it("is refused by the database", async () => {
     await expect(
       harness.db.insert(messageLog).values({
         companyId: fixture.company.id,
-        direction: 'outbound',
-        purpose: 'checkin_prompt',
-        body: 'nobody',
-        status: 'pending',
-        dedupeKey: 'no-recipient',
+        direction: "outbound",
+        purpose: "checkin_prompt",
+        body: "nobody",
+        status: "pending",
+        dedupeKey: "no-recipient",
       }),
     ).rejects.toThrow();
   });

@@ -1,9 +1,14 @@
-import { sql } from 'drizzle-orm';
+import { sql } from "drizzle-orm";
 
-import type { JourneyDetail } from '../../domain/journey-timeline';
-import type { Executor } from '../client';
-import { readCheckInsFor, readExtensionsFor, readMessagesFor, selectJourneySummaries } from './report';
-import { findCompanyById } from './person';
+import type { JourneyDetail } from "../../domain/journey-timeline";
+import type { Executor } from "../client";
+import {
+  readCheckInsFor,
+  readExtensionsFor,
+  readMessagesFor,
+  selectJourneySummaries,
+} from "./report";
+import { findCompanyById } from "./person";
 
 /**
  * Everything the Timeline dialog needs for one Journey of one Company, in any

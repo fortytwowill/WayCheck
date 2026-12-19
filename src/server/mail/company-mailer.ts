@@ -1,10 +1,14 @@
-import { RESEND_SMTP_HOST, RESEND_SMTP_PORT, RESEND_SMTP_USER } from '../config';
-import { openCredential } from '../crypto/credentials';
-import { findCredential } from '../db/repo/credential';
-import type { Deps } from '../deps';
-import type { Logger } from '../log';
-import type { Mailer } from './mailer';
-import { SmtpMailer } from './smtp-mailer';
+import {
+  RESEND_SMTP_HOST,
+  RESEND_SMTP_PORT,
+  RESEND_SMTP_USER,
+} from "../config";
+import { openCredential } from "../crypto/credentials";
+import { findCredential } from "../db/repo/credential";
+import type { Deps } from "../deps";
+import type { Logger } from "../log";
+import type { Mailer } from "./mailer";
+import { SmtpMailer } from "./smtp-mailer";
 
 /**
  * A mailer on a Company's own Resend key (`docs/adr/0010`). For mail sent on
@@ -31,13 +35,16 @@ export function createCompanyMailer(
  * one is saved, the operator's transport otherwise.
  */
 export async function resolveCompanyMailer(
-  deps: Pick<Deps, 'db' | 'config' | 'log' | 'mailer'>,
+  deps: Pick<Deps, "db" | "config" | "log" | "mailer">,
   companyId: string,
 ): Promise<Mailer> {
   const credential = await findCredential(deps.db, companyId);
   if (credential?.resendApiKeyEncrypted && credential.resendFrom) {
     return createCompanyMailer(
-      { apiKey: openCredential(deps.config, credential.resendApiKeyEncrypted), from: credential.resendFrom },
+      {
+        apiKey: openCredential(deps.config, credential.resendApiKeyEncrypted),
+        from: credential.resendFrom,
+      },
       deps.log,
     );
   }

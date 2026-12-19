@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { messageLog, person } from '@/server/db/schema';
-import { handleInbound } from '@/server/inbound/handle-inbound';
+import { messageLog, person } from "@/server/db/schema";
+import { handleInbound } from "@/server/inbound/handle-inbound";
 
 import {
   createHarness,
@@ -10,7 +10,7 @@ import {
   truncateAll,
   type Fixture,
   type Harness,
-} from './support/harness';
+} from "./support/harness";
 
 /**
  * card:
@@ -24,7 +24,7 @@ import {
  *     does not prove the declaration flow itself; that is declaration.test.ts
  */
 
-const START = new Date('2026-07-15T16:00:00.000Z');
+const START = new Date("2026-07-15T16:00:00.000Z");
 
 let harness: Harness;
 let fixture: Fixture;
@@ -39,7 +39,7 @@ beforeEach(async () => {
 
 function nextSid(): string {
   sid += 1;
-  return `SM${String(sid).padStart(4, '0')}`;
+  return `SM${String(sid).padStart(4, "0")}`;
 }
 
 async function inbound(from: string, body: string, providerSid = nextSid()) {
@@ -52,109 +52,120 @@ async function inbound(from: string, body: string, providerSid = nextSid()) {
 }
 
 async function outboundRows() {
-  return harness.db.select().from(messageLog).where(eq(messageLog.direction, 'outbound'));
+  return harness.db
+    .select()
+    .from(messageLog)
+    .where(eq(messageLog.direction, "outbound"));
 }
 
-describe('a sender Waycheck does not know', () => {
-  it('gets no reply, and the number never reaches a log line in full', async () => {
-    const stranger = '+14035550999';
+describe("a sender Waycheck does not know", () => {
+  it("gets no reply, and the number never reaches a log line in full", async () => {
+    const stranger = "+14035550999";
 
-    const result = await inbound(stranger, 'JOURNEY');
+    const result = await inbound(stranger, "JOURNEY");
 
-    expect(result).toEqual({ handled: false, reason: 'unknown_sender' });
+    expect(result).toEqual({ handled: false, reason: "unknown_sender" });
     expect(await outboundRows()).toHaveLength(0);
     expect(harness.gateway.sent).toHaveLength(0);
     expect(harness.enqueued).toHaveLength(0);
 
     const printed = JSON.stringify(harness.logs);
     expect(printed).not.toContain(stranger);
-    expect(printed).toContain('***0999');
+    expect(printed).toContain("***0999");
   });
 
-  it('is logged, so a wrong number is visible rather than silent', async () => {
-    await inbound('+14035550999', 'JOURNEY');
-    expect(harness.logs.some((record) => record.level === 'info')).toBe(true);
+  it("is logged, so a wrong number is visible rather than silent", async () => {
+    await inbound("+14035550999", "JOURNEY");
+    expect(harness.logs.some((record) => record.level === "info")).toBe(true);
   });
 
-  it('gets no reply when the text arrives at a number no Company owns', async () => {
+  it("gets no reply when the text arrives at a number no Company owns", async () => {
     const result = await handleInbound(harness.deps, {
-      to: '+14035559999',
+      to: "+14035559999",
       from: fixture.traveller.phone,
-      body: 'JOURNEY',
+      body: "JOURNEY",
       providerSid: nextSid(),
     });
 
-    expect(result).toEqual({ handled: false, reason: 'unknown_sender' });
+    expect(result).toEqual({ handled: false, reason: "unknown_sender" });
     expect(await outboundRows()).toHaveLength(0);
   });
 });
 
-describe('a text the provider delivers twice', () => {
-  it('is processed once: no second Journey and no second reply', async () => {
-    const providerSid = 'SMREPLAY';
+describe("a text the provider delivers twice", () => {
+  it("is processed once: no second Journey and no second reply", async () => {
+    const providerSid = "SMREPLAY";
 
-    const first = await inbound(fixture.traveller.phone, 'JOURNEY', providerSid);
+    const first = await inbound(
+      fixture.traveller.phone,
+      "JOURNEY",
+      providerSid,
+    );
     const before = await outboundRows();
 
-    const second = await inbound(fixture.traveller.phone, 'JOURNEY', providerSid);
+    const second = await inbound(
+      fixture.traveller.phone,
+      "JOURNEY",
+      providerSid,
+    );
 
     expect(first.handled).toBe(true);
-    expect(second).toEqual({ handled: false, reason: 'duplicate' });
+    expect(second).toEqual({ handled: false, reason: "duplicate" });
     expect(await outboundRows()).toHaveLength(before.length);
 
     const inboundRows = await harness.db
       .select()
       .from(messageLog)
-      .where(eq(messageLog.direction, 'inbound'));
+      .where(eq(messageLog.direction, "inbound"));
     expect(inboundRows).toHaveLength(1);
   });
 });
 
-describe('a Monitor texting in', () => {
-  it('is logged and ignored in the slice, and gets no reply', async () => {
-    const result = await inbound(fixture.monitor.phone, 'OK');
+describe("a Monitor texting in", () => {
+  it("is logged and ignored in the slice, and gets no reply", async () => {
+    const result = await inbound(fixture.monitor.phone, "OK");
 
-    expect(result).toEqual({ handled: false, reason: 'not_a_traveller' });
+    expect(result).toEqual({ handled: false, reason: "not_a_traveller" });
     expect(await outboundRows()).toHaveLength(0);
 
     const inboundRows = await harness.db
       .select()
       .from(messageLog)
-      .where(eq(messageLog.direction, 'inbound'));
+      .where(eq(messageLog.direction, "inbound"));
     expect(inboundRows).toHaveLength(1);
     expect(inboundRows[0]?.personId).toBe(fixture.monitor.id);
   });
 });
 
-describe('a Traveller who has not consented', () => {
-  it('gets no reply, because Waycheck may not monitor them yet', async () => {
+describe("a Traveller who has not consented", () => {
+  it("gets no reply, because Waycheck may not monitor them yet", async () => {
     await harness.db
       .update(person)
-      .set({ consent: 'pending' })
+      .set({ consent: "pending" })
       .where(eq(person.id, fixture.traveller.id));
 
-    const result = await inbound(fixture.traveller.phone, 'JOURNEY');
+    const result = await inbound(fixture.traveller.phone, "JOURNEY");
 
-    expect(result).toEqual({ handled: false, reason: 'no_consent' });
+    expect(result).toEqual({ handled: false, reason: "no_consent" });
     expect(await outboundRows()).toHaveLength(0);
-    expect(harness.logs.some((record) => record.level === 'warn')).toBe(true);
+    expect(harness.logs.some((record) => record.level === "warn")).toBe(true);
   });
 });
 
-describe('the inbound row itself', () => {
-  it('records the text against the person, at the clock instant', async () => {
-    await inbound(fixture.traveller.phone, 'JOURNEY', 'SMKEEP');
+describe("the inbound row itself", () => {
+  it("records the text against the person, at the clock instant", async () => {
+    await inbound(fixture.traveller.phone, "JOURNEY", "SMKEEP");
 
     const [row] = await harness.db
       .select()
       .from(messageLog)
-      .where(eq(messageLog.providerSid, 'SMKEEP'));
+      .where(eq(messageLog.providerSid, "SMKEEP"));
 
-    expect(row?.direction).toBe('inbound');
-    expect(row?.status).toBe('received');
+    expect(row?.direction).toBe("inbound");
+    expect(row?.status).toBe("received");
     expect(row?.personId).toBe(fixture.traveller.id);
     expect(row?.companyId).toBe(fixture.company.id);
-    expect(row?.body).toBe('JOURNEY');
+    expect(row?.body).toBe("JOURNEY");
     expect(row?.createdAt.toISOString()).toBe(START.toISOString());
   });
 });

@@ -1,13 +1,13 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-import { isAdmin } from '@/server/console/access';
-import { ADMIN_ONLY, consoleGate, readJson } from '@/server/console/api';
-import { noStoreJson } from '@/server/web-response';
-import { sendInvitation } from '@/server/console/enrolment';
-import { listEnrolments } from '@/server/db/repo/enrolment';
-import { listTravellers } from '@/server/db/repo/person';
-import { parseInvite } from '@/server/domain/enrolment';
-import { webDeps } from '@/server/web-deps';
+import { isAdmin } from "@/server/console/access";
+import { ADMIN_ONLY, consoleGate, readJson } from "@/server/console/api";
+import { noStoreJson } from "@/server/web-response";
+import { sendInvitation } from "@/server/console/enrolment";
+import { listEnrolments } from "@/server/db/repo/enrolment";
+import { listTravellers } from "@/server/db/repo/person";
+import { parseInvite } from "@/server/domain/enrolment";
+import { webDeps } from "@/server/web-deps";
 
 /**
  * Enrolment from the Console (`GLOSSARY.md`): the invitations an Admin has
@@ -17,12 +17,14 @@ import { webDeps } from '@/server/web-deps';
  * or Approver by text, email or both. Admin only.
  */
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request): Promise<Response> {
   const deps = await webDeps();
   const now = deps.clock.now();
-  const access = await consoleGate(request, deps.db, now, { refusal: 'The Travellers list is for Monitors, Approvers and Admins' });
+  const access = await consoleGate(request, deps.db, now, {
+    refusal: "The Travellers list is for Monitors, Approvers and Admins",
+  });
   if (access instanceof Response) return access;
 
   const travellers = await listTravellers(deps.db, access.companyId);
@@ -42,8 +44,8 @@ export async function GET(request: Request): Promise<Response> {
   }
 
   const [invited, submitted] = await Promise.all([
-    listEnrolments(deps.db, access.companyId, ['invited']),
-    listEnrolments(deps.db, access.companyId, ['submitted']),
+    listEnrolments(deps.db, access.companyId, ["invited"]),
+    listEnrolments(deps.db, access.companyId, ["submitted"]),
   ]);
 
   return noStoreJson({
@@ -82,7 +84,12 @@ export async function GET(request: Request): Promise<Response> {
 
 export async function POST(request: Request): Promise<Response> {
   const deps = await webDeps();
-  const access = await consoleGate(request, deps.db, deps.clock.now(), ADMIN_ONLY);
+  const access = await consoleGate(
+    request,
+    deps.db,
+    deps.clock.now(),
+    ADMIN_ONLY,
+  );
   if (access instanceof Response) return access;
   const raw = await readJson(request, z.unknown());
   if (raw instanceof Response) return raw;
@@ -95,13 +102,16 @@ export async function POST(request: Request): Promise<Response> {
     userId: access.userId,
     ...invite.value,
   });
-  if (outcome.kind === 'conflict') {
+  if (outcome.kind === "conflict") {
     return noStoreJson({ error: outcome.message }, 409);
   }
-  return noStoreJson({
-    enrolmentId: outcome.enrolmentId,
-    resent: outcome.kind === 'resent',
-    smsQueued: outcome.smsQueued,
-    emailSent: outcome.emailSent,
-  }, 201);
+  return noStoreJson(
+    {
+      enrolmentId: outcome.enrolmentId,
+      resent: outcome.kind === "resent",
+      smsQueued: outcome.smsQueued,
+      emailSent: outcome.emailSent,
+    },
+    201,
+  );
 }

@@ -1,21 +1,21 @@
-import { parseArgs } from 'node:util';
+import { parseArgs } from "node:util";
 
-import { asc, eq } from 'drizzle-orm';
-import { z } from 'zod';
+import { asc, eq } from "drizzle-orm";
+import { z } from "zod";
 
-import { systemClock } from '../src/server/clock';
-import { getConfig } from '../src/server/config';
-import { assertLocalDatabaseTarget } from '../src/server/db/target';
-import { getDb, setCompanyContext } from '../src/server/db/client';
-import { listCompanyIds } from '../src/server/db/repo/company-scope';
-import { company, messageLog } from '../src/server/db/schema';
-import type { Deps } from '../src/server/deps';
-import { parsePhone } from '../src/server/domain/phone';
-import { FakeGateway } from '../src/server/gateway/fake-gateway';
-import { handleInbound } from '../src/server/inbound/handle-inbound';
-import { startBoss } from '../src/server/jobs/boss';
-import { createLogger } from '../src/server/log';
-import { LogMailer } from '../src/server/mail/log-mailer';
+import { systemClock } from "../src/server/clock";
+import { getConfig } from "../src/server/config";
+import { assertLocalDatabaseTarget } from "../src/server/db/target";
+import { getDb, setCompanyContext } from "../src/server/db/client";
+import { listCompanyIds } from "../src/server/db/repo/company-scope";
+import { company, messageLog } from "../src/server/db/schema";
+import type { Deps } from "../src/server/deps";
+import { parsePhone } from "../src/server/domain/phone";
+import { FakeGateway } from "../src/server/gateway/fake-gateway";
+import { handleInbound } from "../src/server/inbound/handle-inbound";
+import { startBoss } from "../src/server/jobs/boss";
+import { createLogger } from "../src/server/log";
+import { LogMailer } from "../src/server/mail/log-mailer";
 
 /**
  * Stands in for the Twilio webhook, which is a later child issue. Delivers one
@@ -29,8 +29,10 @@ import { LogMailer } from '../src/server/mail/log-mailer';
  */
 
 const argsSchema = z.object({
-  from: z.string().min(1, { error: '--from is required, for example +14035550101' }),
-  body: z.string().min(1, { error: '--body is required, for example START' }),
+  from: z
+    .string()
+    .min(1, { error: "--from is required, for example +14035550101" }),
+  body: z.string().min(1, { error: "--body is required, for example START" }),
   to: z.string().optional(),
   sid: z.string().optional(),
 });
@@ -38,27 +40,32 @@ const argsSchema = z.object({
 function readArgs(): z.infer<typeof argsSchema> {
   const { values } = parseArgs({
     options: {
-      from: { type: 'string' },
-      body: { type: 'string' },
-      to: { type: 'string' },
-      sid: { type: 'string' },
+      from: { type: "string" },
+      body: { type: "string" },
+      to: { type: "string" },
+      sid: { type: "string" },
     },
   });
 
   const parsed = argsSchema.safeParse(values);
   if (!parsed.success) {
-    const problems = parsed.error.issues.map((issue) => issue.message).join('; ');
+    const problems = parsed.error.issues
+      .map((issue) => issue.message)
+      .join("; ");
     throw new Error(`bun run sim: ${problems}`);
   }
   return parsed.data;
 }
 
 async function main(): Promise<void> {
-  assertLocalDatabaseTarget('sim');
+  assertLocalDatabaseTarget("sim");
   const args = readArgs();
   const config = getConfig();
   const { db, close } = getDb(config.databaseUrl);
-  const log = createLogger({ level: config.logLevel, now: () => systemClock.now() });
+  const log = createLogger({
+    level: config.logLevel,
+    now: () => systemClock.now(),
+  });
 
   const boss = await startBoss({ connectionString: config.databaseUrl, log });
 
@@ -66,7 +73,9 @@ async function main(): Promise<void> {
     const to = args.to ?? (await soleCompanySmsNumber(db));
     const from = parsePhone(args.from);
     if (!from.ok) {
-      throw new Error(`bun run sim: --from is not a usable number (${from.error.code})`);
+      throw new Error(
+        `bun run sim: --from is not a usable number (${from.error.code})`,
+      );
     }
 
     // A synthetic SID stands in for Twilio's. Re-running with the same --sid
@@ -87,9 +96,16 @@ async function main(): Promise<void> {
     };
 
     const before = systemClock.now();
-    const result = await handleInbound(deps, { to, from: from.value, body: args.body, providerSid });
+    const result = await handleInbound(deps, {
+      to,
+      from: from.value,
+      body: args.body,
+      providerSid,
+    });
 
-    console.log(`sim -> ${to}: ${JSON.stringify(args.body)} (sid ${providerSid})`);
+    console.log(
+      `sim -> ${to}: ${JSON.stringify(args.body)} (sid ${providerSid})`,
+    );
     console.log(`result: ${JSON.stringify(result)}`);
     await printQueuedReplies(db, before);
   } finally {
@@ -98,7 +114,9 @@ async function main(): Promise<void> {
   }
 }
 
-async function soleCompanySmsNumber(db: ReturnType<typeof getDb>['db']): Promise<string> {
+async function soleCompanySmsNumber(
+  db: ReturnType<typeof getDb>["db"],
+): Promise<string> {
   const ids = await listCompanyIds(db);
   if (ids.length !== 1 || !ids[0]) {
     throw new Error(
@@ -108,32 +126,34 @@ async function soleCompanySmsNumber(db: ReturnType<typeof getDb>['db']): Promise
   setCompanyContext(ids[0]);
   const [only] = await db.select().from(company).where(eq(company.id, ids[0]));
   if (!only) {
-    throw new Error('bun run sim: the Company lookup returned no row');
+    throw new Error("bun run sim: the Company lookup returned no row");
   }
   return only.smsNumber;
 }
 
 /** Shows what the text earned, so a manual run is readable without the worker. */
 async function printQueuedReplies(
-  db: ReturnType<typeof getDb>['db'],
+  db: ReturnType<typeof getDb>["db"],
   since: Date,
 ): Promise<void> {
   const rows = await db
     .select()
     .from(messageLog)
-    .where(eq(messageLog.direction, 'outbound'))
+    .where(eq(messageLog.direction, "outbound"))
     .orderBy(asc(messageLog.createdAt));
 
   const fresh = rows.filter((row) => row.createdAt >= since);
   if (fresh.length === 0) {
-    console.log('queued: nothing (an unknown sender, a duplicate, or no reply was due)');
+    console.log(
+      "queued: nothing (an unknown sender, a duplicate, or no reply was due)",
+    );
     return;
   }
 
   for (const row of fresh) {
     console.log(`queued [${row.purpose}] ${row.body}`);
   }
-  console.log('Run bun run worker to send them.');
+  console.log("Run bun run worker to send them.");
 }
 
 await main();

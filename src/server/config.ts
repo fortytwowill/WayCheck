@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from "zod";
 
 /**
  * Safety invariant 7: secrets come from the environment and are validated at
@@ -12,36 +12,40 @@ import { z } from 'zod';
 
 /** Minutes. Every timing in the product is a whole number of minutes. */
 const minutesSchema = z.coerce
-  .number({ error: 'must be a whole number of minutes' })
-  .int({ error: 'must be a whole number of minutes' })
-  .positive({ error: 'must be greater than zero' });
+  .number({ error: "must be a whole number of minutes" })
+  .int({ error: "must be a whole number of minutes" })
+  .positive({ error: "must be greater than zero" });
 
 /** Seconds. The Watchdog's cadence is finer than a minute by design. */
 const secondsSchema = z.coerce
-  .number({ error: 'must be a whole number of seconds' })
-  .int({ error: 'must be a whole number of seconds' })
-  .positive({ error: 'must be greater than zero' });
+  .number({ error: "must be a whole number of seconds" })
+  .int({ error: "must be a whole number of seconds" })
+  .positive({ error: "must be greater than zero" });
 
 /** Mirrors the Sentry SDK's own DSN rule, so a value it would ignore fails here instead. */
 const SENTRY_DSN_PATTERN = /^https?:\/\/\w+(:\w*)?@[\w.-]+(:\d+)?\/(.+\/)?\d+$/;
 
 const envSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).optional(),
+  NODE_ENV: z.enum(["development", "test", "production"]).optional(),
   /** Better Auth signing secret. Required in production; dev gets a per-boot random. */
   BETTER_AUTH_SECRET: z.string().min(32).optional(),
   /** AES key material for per-Company credential storage (ADR 0001). */
   WAYCHECK_CREDENTIALS_KEY: z.string().min(16).optional(),
-  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).optional(),
-  DATABASE_URL: z.string({ error: 'is required' }).min(1, { error: 'is required' }),
+  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).optional(),
+  DATABASE_URL: z
+    .string({ error: "is required" })
+    .min(1, { error: "is required" }),
   DATABASE_URL_TEST: z.string().min(1).optional(),
-  DEV_TOOLS_ENABLED: z.enum(['true', 'false'], { error: 'must be "true" or "false"' }).optional(),
+  DEV_TOOLS_ENABLED: z
+    .enum(["true", "false"], { error: 'must be "true" or "false"' })
+    .optional(),
   /**
    * Secret for the dev console unlock page. 64 lowercase hex characters, as
    * `openssl rand -hex 32` prints. Required when the dev tools are enabled.
    */
   DEV_TOOLS_TOKEN: z
     .string()
-    .regex(/^[0-9a-f]{64}$/, { error: 'must be 64 lowercase hex characters' })
+    .regex(/^[0-9a-f]{64}$/, { error: "must be 64 lowercase hex characters" })
     .optional(),
   CHECKIN_REPLY_WINDOW_MIN: minutesSchema.optional(),
   ARRIVAL_ALERT_WAIT_MIN: minutesSchema.optional(),
@@ -57,27 +61,35 @@ const envSchema = z.object({
    * outside witness: if the whole host dies, including the Watchdog, nobody is
    * told. `src/watchdog.ts` warns at startup when it is unset.
    */
-  DEADMAN_URL: z.url({ error: 'must be an absolute http(s) URL' }).optional(),
+  DEADMAN_URL: z.url({ error: "must be an absolute http(s) URL" }).optional(),
   /**
    * Which gateway sends texts. `fake` prints them. Defaults to `fake` whatever
    * `NODE_ENV` says: sending for real is an explicit act, not a side effect of
    * deploying (invariant 5).
    */
-  SMS_PROVIDER: z.enum(['fake', 'twilio'], { error: 'must be "fake" or "twilio"' }).optional(),
+  SMS_PROVIDER: z
+    .enum(["fake", "twilio"], { error: 'must be "fake" or "twilio"' })
+    .optional(),
   /**
    * Which maps service answers Routes. `fake` gives one fixed made-up Route for tests
    * and local runs; a real Traveller needs `google`, and SMS_PROVIDER=twilio refuses
    * to start without it (docs/adr/0014).
    */
-  MAPS_PROVIDER: z.enum(['fake', 'google'], { error: 'must be "fake" or "google"' }).optional(),
-  TWILIO_STATUS_CALLBACK_URL: z.url({ error: 'must be an absolute http(s) URL' }).optional(),
+  MAPS_PROVIDER: z
+    .enum(["fake", "google"], { error: 'must be "fake" or "google"' })
+    .optional(),
+  TWILIO_STATUS_CALLBACK_URL: z
+    .url({ error: "must be an absolute http(s) URL" })
+    .optional(),
   /**
    * The public origin Twilio was configured to call, for example
    * `https://waycheck.example.com`. Twilio signs that URL, and behind a tunnel
    * or a load balancer it is not the URL this process sees, so the signature
    * check uses this when it is set.
    */
-  PUBLIC_BASE_URL: z.url({ error: 'must be an absolute http(s) URL' }).optional(),
+  PUBLIC_BASE_URL: z
+    .url({ error: "must be an absolute http(s) URL" })
+    .optional(),
   /**
    * Shared secret set only by the trusted HTTPS proxy on bug-report requests.
    * Required in production so client-supplied X-Real-IP cannot set the bucket.
@@ -94,8 +106,14 @@ const envSchema = z.object({
    */
   VOICE_REPLY_WINDOW_MIN: minutesSchema.optional(),
   SMTP_HOST: z.string().min(1).optional(),
-  SMTP_PORT: z.coerce.number({ error: 'must be a port number' }).int().positive().optional(),
-  SMTP_SECURE: z.enum(['true', 'false'], { error: 'must be "true" or "false"' }).optional(),
+  SMTP_PORT: z.coerce
+    .number({ error: "must be a port number" })
+    .int()
+    .positive()
+    .optional(),
+  SMTP_SECURE: z
+    .enum(["true", "false"], { error: 'must be "true" or "false"' })
+    .optional(),
   SMTP_USER: z.string().min(1).optional(),
   SMTP_PASSWORD: z.string().min(1).optional(),
   MAIL_FROM: z.string().min(1).optional(),
@@ -107,7 +125,11 @@ const envSchema = z.object({
   OPERATOR_EMAIL: z
     .string()
     .trim()
-    .pipe(z.email({ error: 'must be an email address with a domain, e.g. ops@example.com' }))
+    .pipe(
+      z.email({
+        error: "must be an email address with a domain, e.g. ops@example.com",
+      }),
+    )
     .optional(),
   /**
    * Optional Sentry DSN. Unset means the error reporter never starts and
@@ -115,7 +137,9 @@ const envSchema = z.object({
    */
   SENTRY_DSN: z
     .string()
-    .regex(SENTRY_DSN_PATTERN, { error: 'must look like https://<key>@<host>/<project-id>' })
+    .regex(SENTRY_DSN_PATTERN, {
+      error: "must look like https://<key>@<host>/<project-id>",
+    })
     .optional(),
 });
 
@@ -227,9 +251,9 @@ export const ROAD_EVENT_CORRIDOR_KM = 25;
 export const ROAD_EVENT_LIMIT = 20;
 
 /** Resend's SMTP relay: user is `resend`, password is the API key. */
-export const RESEND_SMTP_HOST = 'smtp.resend.com';
+export const RESEND_SMTP_HOST = "smtp.resend.com";
 export const RESEND_SMTP_PORT = 465;
-export const RESEND_SMTP_USER = 'resend';
+export const RESEND_SMTP_USER = "resend";
 /**
  * How old a `pending` message_log row must be before the sweep enqueues it. The
  * send job is enqueued as soon as the row commits, so anything younger than this
@@ -264,10 +288,10 @@ export const JOB_RETRY_LIMIT = 10;
 export const JOB_RETRY_DELAY_SECONDS = 15;
 
 /** The sweep runs every minute, which is the resolution the outbox needs. */
-export const MESSAGE_SWEEP_CRON = '* * * * *';
+export const MESSAGE_SWEEP_CRON = "* * * * *";
 
 /** The messaging health check runs at the top of every hour. Not editable per Company. */
-export const MESSAGING_CHECK_CRON = '0 * * * *';
+export const MESSAGING_CHECK_CRON = "0 * * * *";
 
 /** Defaults for the overridable timings. Minutes. */
 const DEFAULTS = {
@@ -319,13 +343,13 @@ const MAIL_DEFAULTS = {
   DELIVERY_WAIT_MIN: 5,
   /** Mailpit's SMTP port, which is also the conventional local one. */
   SMTP_PORT: 1025,
-  MAIL_FROM: 'waycheck@localhost',
+  MAIL_FROM: "waycheck@localhost",
 } as const;
 
 export interface Config {
-  readonly nodeEnv: 'development' | 'test' | 'production';
+  readonly nodeEnv: "development" | "test" | "production";
   readonly betterAuthSecret: string | undefined;
-  readonly logLevel: 'debug' | 'info' | 'warn' | 'error';
+  readonly logLevel: "debug" | "info" | "warn" | "error";
   readonly databaseUrl: string;
   readonly databaseUrlTest: string | undefined;
   readonly devToolsEnabled: boolean;
@@ -341,8 +365,8 @@ export interface Config {
   readonly heartbeatStaleSec: number;
   readonly jobOverdueGraceMin: number;
   readonly deadmanUrl: string | undefined;
-  readonly smsProvider: 'fake' | 'twilio';
-  readonly mapsProvider: 'fake' | 'google';
+  readonly smsProvider: "fake" | "twilio";
+  readonly mapsProvider: "fake" | "google";
   readonly twilioStatusCallbackUrl: string | undefined;
   readonly publicBaseUrl: string | undefined;
   readonly deliveryWaitMin: number;
@@ -360,7 +384,7 @@ export interface Config {
 }
 
 export class ConfigError extends Error {
-  override readonly name = 'ConfigError';
+  override readonly name = "ConfigError";
 }
 
 /**
@@ -379,88 +403,96 @@ export function loadConfig(env: RawEnv): Config {
 
   if (!parsed.success) {
     const problems = parsed.error.issues
-      .map((issue) => `${issue.path.join('.') || '(root)'} ${issue.message}`)
-      .join('; ');
+      .map((issue) => `${issue.path.join(".") || "(root)"} ${issue.message}`)
+      .join("; ");
     throw new ConfigError(`Invalid environment: ${problems}`);
   }
 
   const value = parsed.data;
-  const nodeEnv = value.NODE_ENV ?? 'development';
-  const devToolsEnabled = value.DEV_TOOLS_ENABLED === 'true';
+  const nodeEnv = value.NODE_ENV ?? "development";
+  const devToolsEnabled = value.DEV_TOOLS_ENABLED === "true";
 
   // Safety invariant 9: development tools never reach production.
-  if (nodeEnv === 'production' && devToolsEnabled) {
+  if (nodeEnv === "production" && devToolsEnabled) {
     throw new ConfigError(
-      'DEV_TOOLS_ENABLED must be false when NODE_ENV=production. Development tools never reach production.',
+      "DEV_TOOLS_ENABLED must be false when NODE_ENV=production. Development tools never reach production.",
     );
   }
 
   if (devToolsEnabled && !value.DEV_TOOLS_TOKEN) {
-    throw new ConfigError('DEV_TOOLS_ENABLED=true requires DEV_TOOLS_TOKEN.');
+    throw new ConfigError("DEV_TOOLS_ENABLED=true requires DEV_TOOLS_TOKEN.");
   }
 
-  if (nodeEnv === 'production' && !value.BUG_REPORT_PROXY_SECRET) {
+  if (nodeEnv === "production" && !value.BUG_REPORT_PROXY_SECRET) {
     throw new ConfigError(
-      'BUG_REPORT_PROXY_SECRET is required in production to authenticate the trusted proxy.',
+      "BUG_REPORT_PROXY_SECRET is required in production to authenticate the trusted proxy.",
     );
   }
 
-
-  const smsProvider = value.SMS_PROVIDER ?? 'fake';
+  const smsProvider = value.SMS_PROVIDER ?? "fake";
 
   // Invariant 5 and invariant 7. A process that asks to send real texts without
   // credentials must not start: starting it would print every alert to a log
   // while the Traveller believed a Monitor could be reached.
-  if (smsProvider === 'twilio' && !value.WAYCHECK_CREDENTIALS_KEY) {
+  if (smsProvider === "twilio" && !value.WAYCHECK_CREDENTIALS_KEY) {
     throw new ConfigError(
-      'SMS_PROVIDER=twilio requires WAYCHECK_CREDENTIALS_KEY: each Company\'s Twilio token is stored sealed with it.',
+      "SMS_PROVIDER=twilio requires WAYCHECK_CREDENTIALS_KEY: each Company's Twilio token is stored sealed with it.",
     );
   }
 
   // The inbound webhook and the delivery receipts are both signed with the auth
   // token, so a Twilio deployment with no token could not verify either.
-  if (smsProvider === 'twilio' && !value.PUBLIC_BASE_URL) {
+  if (smsProvider === "twilio" && !value.PUBLIC_BASE_URL) {
     throw new ConfigError(
-      'SMS_PROVIDER=twilio requires PUBLIC_BASE_URL: Twilio signs the URL it calls, ' +
-        'and the signature cannot be checked against the URL this process sees behind a proxy.',
+      "SMS_PROVIDER=twilio requires PUBLIC_BASE_URL: Twilio signs the URL it calls, " +
+        "and the signature cannot be checked against the URL this process sees behind a proxy.",
     );
   }
 
-  const mapsProvider = value.MAPS_PROVIDER ?? 'fake';
+  const mapsProvider = value.MAPS_PROVIDER ?? "fake";
   // Routes set the arrival a Journey is held to. A made-up Route for a real
   // Traveller would promise an arrival nobody computed.
-  if (smsProvider === 'twilio' && mapsProvider !== 'google') {
+  if (smsProvider === "twilio" && mapsProvider !== "google") {
     throw new ConfigError(
-      'SMS_PROVIDER=twilio requires MAPS_PROVIDER=google: a real Traveller must never be offered a made-up Route.',
+      "SMS_PROVIDER=twilio requires MAPS_PROVIDER=google: a real Traveller must never be offered a made-up Route.",
     );
   }
 
   return {
     nodeEnv,
-    logLevel: value.LOG_LEVEL ?? 'info',
+    logLevel: value.LOG_LEVEL ?? "info",
     databaseUrl: value.DATABASE_URL,
     databaseUrlTest: value.DATABASE_URL_TEST,
     devToolsEnabled,
     devToolsToken: value.DEV_TOOLS_TOKEN,
-    checkInReplyWindowMin: value.CHECKIN_REPLY_WINDOW_MIN ?? DEFAULTS.CHECKIN_REPLY_WINDOW_MIN,
-    arrivalAlertWaitMin: value.ARRIVAL_ALERT_WAIT_MIN ?? DEFAULTS.ARRIVAL_ALERT_WAIT_MIN,
-    approvalTimeoutMin: value.APPROVAL_TIMEOUT_MIN ?? DEFAULTS.APPROVAL_TIMEOUT_MIN,
-    declarationIdleMin: value.DECLARATION_IDLE_MIN ?? DEFAULTS.DECLARATION_IDLE_MIN,
+    checkInReplyWindowMin:
+      value.CHECKIN_REPLY_WINDOW_MIN ?? DEFAULTS.CHECKIN_REPLY_WINDOW_MIN,
+    arrivalAlertWaitMin:
+      value.ARRIVAL_ALERT_WAIT_MIN ?? DEFAULTS.ARRIVAL_ALERT_WAIT_MIN,
+    approvalTimeoutMin:
+      value.APPROVAL_TIMEOUT_MIN ?? DEFAULTS.APPROVAL_TIMEOUT_MIN,
+    declarationIdleMin:
+      value.DECLARATION_IDLE_MIN ?? DEFAULTS.DECLARATION_IDLE_MIN,
     readyExpiryMin: value.READY_EXPIRY_MIN ?? DEFAULTS.READY_EXPIRY_MIN,
-    sendClaimTimeoutMin: value.SEND_CLAIM_TIMEOUT_MIN ?? DEFAULTS.SEND_CLAIM_TIMEOUT_MIN,
-    workerHeartbeatSec: value.WORKER_HEARTBEAT_SEC ?? WATCHDOG_DEFAULTS.WORKER_HEARTBEAT_SEC,
-    heartbeatStaleSec: value.HEARTBEAT_STALE_SEC ?? WATCHDOG_DEFAULTS.HEARTBEAT_STALE_SEC,
-    jobOverdueGraceMin: value.JOB_OVERDUE_GRACE_MIN ?? WATCHDOG_DEFAULTS.JOB_OVERDUE_GRACE_MIN,
+    sendClaimTimeoutMin:
+      value.SEND_CLAIM_TIMEOUT_MIN ?? DEFAULTS.SEND_CLAIM_TIMEOUT_MIN,
+    workerHeartbeatSec:
+      value.WORKER_HEARTBEAT_SEC ?? WATCHDOG_DEFAULTS.WORKER_HEARTBEAT_SEC,
+    heartbeatStaleSec:
+      value.HEARTBEAT_STALE_SEC ?? WATCHDOG_DEFAULTS.HEARTBEAT_STALE_SEC,
+    jobOverdueGraceMin:
+      value.JOB_OVERDUE_GRACE_MIN ?? WATCHDOG_DEFAULTS.JOB_OVERDUE_GRACE_MIN,
     deadmanUrl: value.DEADMAN_URL,
     smsProvider,
     mapsProvider,
     twilioStatusCallbackUrl: value.TWILIO_STATUS_CALLBACK_URL,
     publicBaseUrl: value.PUBLIC_BASE_URL,
     deliveryWaitMin: value.DELIVERY_WAIT_MIN ?? MAIL_DEFAULTS.DELIVERY_WAIT_MIN,
-    voiceReplyWindowMin: value.VOICE_REPLY_WINDOW_MIN ?? WATCHDOG_DEFAULTS.VOICE_REPLY_WINDOW_MIN,
+    voiceReplyWindowMin:
+      value.VOICE_REPLY_WINDOW_MIN ?? WATCHDOG_DEFAULTS.VOICE_REPLY_WINDOW_MIN,
     smtpHost: value.SMTP_HOST,
     smtpPort: value.SMTP_PORT ?? MAIL_DEFAULTS.SMTP_PORT,
-    smtpSecure: value.SMTP_SECURE === 'true',
+    smtpSecure: value.SMTP_SECURE === "true",
     smtpUser: value.SMTP_USER,
     smtpPassword: value.SMTP_PASSWORD,
     mailFrom: value.MAIL_FROM ?? MAIL_DEFAULTS.MAIL_FROM,

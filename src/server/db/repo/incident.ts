@@ -1,9 +1,9 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from "drizzle-orm";
 
-import { assertIncidentTransition } from '../../domain/transitions';
-import type { IncidentType } from '../../domain/incident';
-import type { Executor } from '../client';
-import { incident, type Incident } from '../schema';
+import { assertIncidentTransition } from "../../domain/transitions";
+import type { IncidentType } from "../../domain/incident";
+import type { Executor } from "../client";
+import { incident, type Incident } from "../schema";
 
 /**
  * Queries against `incident`, plus the one function allowed to write
@@ -11,22 +11,25 @@ import { incident, type Incident } from '../schema';
  * before it writes.
  */
 
-export type IncidentResolution = 'resumed' | 'closed' | 'arrived';
+export type IncidentResolution = "resumed" | "closed" | "arrived";
 
 /** A resolve that lost the race: the Incident was no longer open. Thrown so no caller acts on stale state. */
 export class StaleIncidentError extends Error {
-  override readonly name = 'StaleIncidentError';
+  override readonly name = "StaleIncidentError";
 
   constructor(readonly incidentId: string) {
     super(`Incident ${incidentId} is no longer open`);
   }
 }
 
-export async function findOpenIncident(exec: Executor, journeyId: string): Promise<Incident | undefined> {
+export async function findOpenIncident(
+  exec: Executor,
+  journeyId: string,
+): Promise<Incident | undefined> {
   const [row] = await exec
     .select()
     .from(incident)
-    .where(and(eq(incident.journeyId, journeyId), eq(incident.state, 'open')));
+    .where(and(eq(incident.journeyId, journeyId), eq(incident.state, "open")));
   return row;
 }
 
@@ -63,7 +66,13 @@ export async function setIncidentType(
   const [row] = await exec
     .update(incident)
     .set({ type, updatedAt: now })
-    .where(and(eq(incident.id, incidentId), eq(incident.state, 'open'), isNull(incident.type)))
+    .where(
+      and(
+        eq(incident.id, incidentId),
+        eq(incident.state, "open"),
+        isNull(incident.type),
+      ),
+    )
     .returning();
   return row;
 }
@@ -81,12 +90,12 @@ export async function resolveIncident(
   patch: IncidentResolvePatch,
   now: Date,
 ): Promise<Incident> {
-  assertIncidentTransition(current.state, 'resolved');
+  assertIncidentTransition(current.state, "resolved");
 
   const [row] = await exec
     .update(incident)
     .set({
-      state: 'resolved',
+      state: "resolved",
       resolution: patch.resolution,
       resolvedByUserId: patch.resolvedByUserId,
       note: patch.note,

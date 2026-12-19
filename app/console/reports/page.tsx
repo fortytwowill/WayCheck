@@ -1,11 +1,11 @@
-import type { Metadata } from 'next';
+import type { Metadata } from "next";
 
-import { Alert, Container } from '@mantine/core';
+import { Alert, Container } from "@mantine/core";
 
-import { isAdmin } from '@/server/console/access';
+import { isAdmin } from "@/server/console/access";
 
-import { consolePageAccess } from '../page-access';
-import { ReportsView } from './ReportsView';
+import { consolePageAccess } from "../page-access";
+import { ReportsView } from "./ReportsView";
 
 /**
  * The Reports page (`GLOSSARY.md`: Report). Same server-side gate as the Live
@@ -13,9 +13,9 @@ import { ReportsView } from './ReportsView';
  * refusal, and nothing about a Traveller is fetched before that is settled.
  */
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: 'Reports' };
+export const metadata: Metadata = { title: "Reports" };
 
 export default async function ReportsPage() {
   const { access } = await consolePageAccess();
@@ -24,8 +24,8 @@ export default async function ReportsPage() {
     return (
       <Container size="sm" py="xl">
         <Alert color="red" title="Not allowed">
-          Reports are for Monitors, Approvers and Admins of their Company. This account (
-          {access.reason.replace('_', ' ')}) cannot open them.
+          Reports are for Monitors, Approvers and Admins of their Company. This
+          account ({access.reason.replace("_", " ")}) cannot open them.
         </Alert>
       </Container>
     );

@@ -28,5 +28,5 @@ export interface Mailer {
  * delivered message (invariant 1).
  */
 export class MailFailedError extends Error {
-  override readonly name = 'MailFailedError';
+  override readonly name = "MailFailedError";
 }

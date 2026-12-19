@@ -1,6 +1,14 @@
-import { and, asc, eq, getTableColumns, isNull, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  isNull,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 
-import type { Executor } from '../client';
+import type { Executor } from "../client";
 import {
   journey,
   messageLog,
@@ -9,7 +17,7 @@ import {
   type MonitorAlert,
   type MonitorAlertPurpose,
   type MonitorAlertStage,
-} from '../schema';
+} from "../schema";
 
 /**
  * Queries against `monitor_alert` and its linked `message_log` attempts
@@ -34,7 +42,10 @@ export interface MonitorAlertInput {
  * purpose-specific source check. The alert's subject row is looked up against
  * the alert's own Journey, so a subject that moved cannot keep an alert alive.
  */
-export function monitorAlertSourceActiveSql(alertRef: SQL, journeyRef: SQL): SQL {
+export function monitorAlertSourceActiveSql(
+  alertRef: SQL,
+  journeyRef: SQL,
+): SQL {
   return sql`(${journeyRef}.state = 'underway'
     and ${journeyRef}.company_id = ${alertRef}.company_id
     and (
@@ -57,10 +68,10 @@ export function monitorAlertSourceActiveSql(alertRef: SQL, journeyRef: SQL): SQL
 /** Joins the alert to its Journey and answers the shared predicate. */
 export async function isAlertSourceActive(
   exec: Executor,
-  alert: Pick<MonitorAlert, 'id' | 'companyId'>,
+  alert: Pick<MonitorAlert, "id" | "companyId">,
 ): Promise<boolean> {
   const rows = await exec.execute<{ active: boolean }>(sql`
-    select ${monitorAlertSourceActiveSql(sql.raw('a'), sql.raw('j'))} as active
+    select ${monitorAlertSourceActiveSql(sql.raw("a"), sql.raw("j"))} as active
     from monitor_alert a
     join journey j on j.id = a.journey_id
     where a.id = ${alert.id} and a.company_id = ${alert.companyId}
@@ -99,7 +110,12 @@ export async function findAlertByOriginKey(
   const [row] = await exec
     .select()
     .from(monitorAlert)
-    .where(and(eq(monitorAlert.companyId, companyId), eq(monitorAlert.originKey, originKey)));
+    .where(
+      and(
+        eq(monitorAlert.companyId, companyId),
+        eq(monitorAlert.originKey, originKey),
+      ),
+    );
   return row;
 }
 
@@ -107,17 +123,23 @@ export async function findAlertById(
   exec: Executor,
   alertId: number,
 ): Promise<MonitorAlert | undefined> {
-  const [row] = await exec.select().from(monitorAlert).where(eq(monitorAlert.id, alertId));
+  const [row] = await exec
+    .select()
+    .from(monitorAlert)
+    .where(eq(monitorAlert.id, alertId));
   return row;
 }
 
 /** Locks one alert row until the transaction ends. */
-export async function lockAlert(exec: Executor, alertId: number): Promise<MonitorAlert | undefined> {
+export async function lockAlert(
+  exec: Executor,
+  alertId: number,
+): Promise<MonitorAlert | undefined> {
   const [row] = await exec
     .select()
     .from(monitorAlert)
     .where(eq(monitorAlert.id, alertId))
-    .for('update');
+    .for("update");
   return row;
 }
 
@@ -130,8 +152,10 @@ export async function lockCompanyAlert(
   const [row] = await exec
     .select()
     .from(monitorAlert)
-    .where(and(eq(monitorAlert.id, alertId), eq(monitorAlert.companyId, companyId)))
-    .for('update');
+    .where(
+      and(eq(monitorAlert.id, alertId), eq(monitorAlert.companyId, companyId)),
+    )
+    .for("update");
   return row;
 }
 
@@ -189,7 +213,12 @@ export async function advanceAlertStep(
 ): Promise<boolean> {
   const rows = await exec
     .update(monitorAlert)
-    .set({ currentStep: next.step, stage: next.stage, ackDueAt: null, updatedAt: now })
+    .set({
+      currentStep: next.step,
+      stage: next.stage,
+      ackDueAt: null,
+      updatedAt: now,
+    })
     .where(
       and(
         eq(monitorAlert.id, alertId),
@@ -206,7 +235,7 @@ export async function advanceAlertStep(
 export async function markAlertExhausted(
   exec: Executor,
   alertId: number,
-  reason: 'undelivered' | 'unacknowledged',
+  reason: "undelivered" | "unacknowledged",
   now: Date,
 ): Promise<boolean> {
   const rows = await exec
@@ -238,12 +267,14 @@ export async function markAlertAcknowledged(
     .update(monitorAlert)
     .set({
       acknowledgedAt: now,
-      acknowledgedByPersonId: 'personId' in actor ? actor.personId : null,
-      acknowledgedByUserId: 'userId' in actor ? actor.userId : null,
+      acknowledgedByPersonId: "personId" in actor ? actor.personId : null,
+      acknowledgedByUserId: "userId" in actor ? actor.userId : null,
       ackDueAt: null,
       updatedAt: now,
     })
-    .where(and(eq(monitorAlert.id, alertId), isNull(monitorAlert.acknowledgedAt)))
+    .where(
+      and(eq(monitorAlert.id, alertId), isNull(monitorAlert.acknowledgedAt)),
+    )
     .returning({ id: monitorAlert.id });
   return rows.length > 0;
 }
@@ -257,7 +288,12 @@ export async function findAttemptForStep(
   const [row] = await exec
     .select()
     .from(messageLog)
-    .where(and(eq(messageLog.monitorAlertId, alertId), eq(messageLog.monitorAlertStep, step)));
+    .where(
+      and(
+        eq(messageLog.monitorAlertId, alertId),
+        eq(messageLog.monitorAlertStep, step),
+      ),
+    );
   return row;
 }
 
@@ -294,7 +330,10 @@ export async function listOpenAlertsForJourney(
         eq(monitorAlert.journeyId, journeyId),
         isNull(monitorAlert.acknowledgedAt),
         purpose === undefined ? undefined : eq(monitorAlert.purpose, purpose),
-        monitorAlertSourceActiveSql(sql.raw('monitor_alert'), sql.raw('journey')),
+        monitorAlertSourceActiveSql(
+          sql.raw("monitor_alert"),
+          sql.raw("journey"),
+        ),
       ),
     )
     .orderBy(asc(monitorAlert.id));

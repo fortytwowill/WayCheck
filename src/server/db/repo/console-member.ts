@@ -1,15 +1,16 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from "node:crypto";
 
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from "drizzle-orm";
 
-import type { Executor } from '../client';
-import { authMember, authUser, type FallbackLadder } from '../schema';
-import { allAdminEmails } from './company-scope';
+import type { Executor } from "../client";
+import { authMember, authUser, type FallbackLadder } from "../schema";
+import { allAdminEmails } from "./company-scope";
 
 /** Queries against `auth_user` and `auth_member` for Console memberships. No business rules. */
 
 /** Better Auth looks users up by lower-case email, so every address written here is lower-cased. */
-const emailIs = (email: string) => sql`lower(${authUser.email}) = ${email.toLowerCase()}`;
+const emailIs = (email: string) =>
+  sql`lower(${authUser.email}) = ${email.toLowerCase()}`;
 
 /** The Console membership this email already holds in the Company, whatever its role. */
 export async function findMembershipByEmail(
@@ -44,14 +45,32 @@ export async function grantConsoleAccess(
   const email = input.email.toLowerCase();
   await exec
     .insert(authUser)
-    .values({ id: randomUUID(), name: input.name, email, emailVerified: false, createdAt: now, updatedAt: now })
+    .values({
+      id: randomUUID(),
+      name: input.name,
+      email,
+      emailVerified: false,
+      createdAt: now,
+      updatedAt: now,
+    })
     .onConflictDoNothing({ target: authUser.email });
-  const [user] = await exec.select({ id: authUser.id }).from(authUser).where(emailIs(email));
-  if (!user) throw new Error('grantConsoleAccess: no user row after insert');
+  const [user] = await exec
+    .select({ id: authUser.id })
+    .from(authUser)
+    .where(emailIs(email));
+  if (!user) throw new Error("grantConsoleAccess: no user row after insert");
   await exec
     .insert(authMember)
-    .values({ id: randomUUID(), organizationId: input.companyId, userId: user.id, role: input.role, createdAt: now })
-    .onConflictDoNothing({ target: [authMember.organizationId, authMember.userId] });
+    .values({
+      id: randomUUID(),
+      organizationId: input.companyId,
+      userId: user.id,
+      role: input.role,
+      createdAt: now,
+    })
+    .onConflictDoNothing({
+      target: [authMember.organizationId, authMember.userId],
+    });
 }
 
 /**
@@ -65,13 +84,18 @@ export async function revokeConsoleAccess(
   email: string,
   role: FallbackLadder,
 ): Promise<void> {
-  await exec.delete(authMember).where(
-    and(
-      eq(authMember.organizationId, companyId),
-      eq(authMember.role, role),
-      inArray(authMember.userId, exec.select({ id: authUser.id }).from(authUser).where(emailIs(email))),
-    ),
-  );
+  await exec
+    .delete(authMember)
+    .where(
+      and(
+        eq(authMember.organizationId, companyId),
+        eq(authMember.role, role),
+        inArray(
+          authMember.userId,
+          exec.select({ id: authUser.id }).from(authUser).where(emailIs(email)),
+        ),
+      ),
+    );
 }
 
 /**
@@ -91,8 +115,10 @@ export async function listAdminEmails(
     .innerJoin(authUser, eq(authUser.id, authMember.userId))
     .where(
       and(
-        eq(authMember.role, 'admin'),
-        companyId === null ? undefined : eq(authMember.organizationId, companyId),
+        eq(authMember.role, "admin"),
+        companyId === null
+          ? undefined
+          : eq(authMember.organizationId, companyId),
       ),
     );
   return [...new Set(rows.map((row) => row.email))].sort();

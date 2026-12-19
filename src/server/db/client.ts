@@ -1,7 +1,7 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
+import { AsyncLocalStorage } from "node:async_hooks";
 
-import { drizzle } from 'drizzle-orm/postgres-js';
-import postgres from 'postgres';
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 
 /**
  * Postgres client factory. Safety invariant: parameterised queries only, which
@@ -21,7 +21,7 @@ export type Sql = ReturnType<typeof postgres>;
 export type Database = ReturnType<typeof drizzle<Record<string, never>>>;
 
 /** The handle inside `db.transaction(...)`. */
-export type Tx = Parameters<Parameters<Database['transaction']>[0]>[0];
+export type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 /**
  * Anything that can run a query. Repository functions take this so the same
@@ -37,7 +37,7 @@ export interface DbHandle {
   close(): Promise<void>;
 }
 
-export type DbRole = 'app' | 'owner';
+export type DbRole = "app" | "owner";
 
 export interface DbOptions {
   /** `app` (default) uses `waycheck_app`; `owner` bypasses RLS for setup and tests. */
@@ -76,14 +76,15 @@ const IDLE_TIMEOUT_SECONDS = 30;
  */
 const CONNECT_TIMEOUT_SECONDS = 5;
 
-const APP_ROLE = 'waycheck_app';
+const APP_ROLE = "waycheck_app";
 
 /** A Company id goes into a startup option, so validate it before interpolation. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function assertCompanyId(companyId: string): string {
   if (!UUID_PATTERN.test(companyId)) {
-    throw new Error('database Company context must be a UUID');
+    throw new Error("database Company context must be a UUID");
   }
   return companyId;
 }
@@ -145,10 +146,12 @@ function createHandle(
   maxConnections: number,
 ): DbHandle {
   const connection =
-    role === 'app'
+    role === "app"
       ? {
           role: APP_ROLE,
-          ...(companyId ? { options: `-c app.company_id=${assertCompanyId(companyId)}` } : {}),
+          ...(companyId
+            ? { options: `-c app.company_id=${assertCompanyId(companyId)}` }
+            : {}),
         }
       : undefined;
 
@@ -170,12 +173,16 @@ function createHandle(
   };
 }
 
-function rawHandle(connectionString: string, role: DbRole, companyId?: string): DbHandle {
-  const key = `${connectionString}\u0000${role}\u0000${companyId ?? ''}`;
+function rawHandle(
+  connectionString: string,
+  role: DbRole,
+  companyId?: string,
+): DbHandle {
+  const key = `${connectionString}\u0000${role}\u0000${companyId ?? ""}`;
   const existing = handles().get(key);
   if (existing) {
     if (companyId !== undefined) {
-      handles().delete(key);  // refresh its place in the least-recently-used order
+      handles().delete(key); // refresh its place in the least-recently-used order
       handles().set(key, existing);
     }
     return existing;
@@ -184,7 +191,9 @@ function rawHandle(connectionString: string, role: DbRole, companyId?: string): 
     connectionString,
     role,
     companyId,
-    companyId === undefined ? MAX_POOL_CONNECTIONS : MAX_COMPANY_POOL_CONNECTIONS,
+    companyId === undefined
+      ? MAX_POOL_CONNECTIONS
+      : MAX_COMPANY_POOL_CONNECTIONS,
   );
   handles().set(key, handle);
   if (companyId !== undefined) {
@@ -199,7 +208,10 @@ function evictCompanyHandles(connectionString: string): void {
   const companyKeys = [...handles().keys()].filter(
     (key) => key.startsWith(prefix) && key.length > prefix.length,
   );
-  for (const key of companyKeys.slice(0, Math.max(0, companyKeys.length - MAX_COMPANY_POOLS))) {
+  for (const key of companyKeys.slice(
+    0,
+    Math.max(0, companyKeys.length - MAX_COMPANY_POOLS),
+  )) {
     const handle = handles().get(key);
     handles().delete(key);
     if (handle) {
@@ -216,9 +228,9 @@ function evictCompanyHandles(connectionString: string): void {
 function contextAwareDb(connectionString: string): Database {
   return new Proxy({} as Database, {
     get(_target, property) {
-      const target = rawHandle(connectionString, 'app', currentCompanyId()).db;
+      const target = rawHandle(connectionString, "app", currentCompanyId()).db;
       const value: unknown = Reflect.get(target, property, target);
-      return typeof value === 'function' ? value.bind(target) : value;
+      return typeof value === "function" ? value.bind(target) : value;
     },
   });
 }
@@ -233,18 +245,23 @@ async function closeConnection(
   const matching = [...handles().entries()].filter(([key]) =>
     exact === undefined ? key.startsWith(prefix) : key === exact,
   );
-  await Promise.all(matching.map(async ([key, handle]) => {
-    handles().delete(key);
-    await handle.close();
-  }));
+  await Promise.all(
+    matching.map(async ([key, handle]) => {
+      handles().delete(key);
+      await handle.close();
+    }),
+  );
 }
 
 /**
  * Returns the pooled handle for a connection string, creating it once per
  * process. Pass the test database URL to get a separate pool.
  */
-export function getDb(connectionString: string, options: DbOptions = {}): DbHandle {
-  const role = options.role ?? 'app';
+export function getDb(
+  connectionString: string,
+  options: DbOptions = {},
+): DbHandle {
+  const role = options.role ?? "app";
   if (options.companyId !== undefined) {
     const companyId = assertCompanyId(options.companyId);
     const handle = rawHandle(connectionString, role, companyId);
@@ -255,7 +272,7 @@ export function getDb(connectionString: string, options: DbOptions = {}): DbHand
       },
     };
   }
-  if (role === 'owner') {
+  if (role === "owner") {
     const handle = rawHandle(connectionString, role);
     return {
       ...handle,

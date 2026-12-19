@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from "zod";
 
 /**
  * Whether a From setting is something a provider will accept: `a@b.co`, or

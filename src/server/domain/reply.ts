@@ -8,32 +8,32 @@
  */
 
 export type ReplyClass =
-  | 'JOURNEY'
-  | 'CANCEL'
-  | 'START'
-  | 'OK'
-  | 'YES'
-  | 'NO'
-  | 'ARRIVED'
-  | 'INCIDENT'
-  | 'TEXT';
+  | "JOURNEY"
+  | "CANCEL"
+  | "START"
+  | "OK"
+  | "YES"
+  | "NO"
+  | "ARRIVED"
+  | "INCIDENT"
+  | "TEXT";
 
-const THUMBS_UP = '\u{1F44D}';
+const THUMBS_UP = "\u{1F44D}";
 
 const CLASSES: ReadonlyMap<string, ReplyClass> = new Map([
-  ['JOURNEY', 'JOURNEY'],
-  ['CANCEL', 'CANCEL'],
-  ['START', 'START'],
-  ['OK', 'OK'],
-  ['OKAY', 'OK'],
-  ['K', 'OK'],
-  [THUMBS_UP, 'OK'],
-  ['YES', 'YES'],
-  ['Y', 'YES'],
-  ['NO', 'NO'],
-  ['N', 'NO'],
-  ['ARRIVED', 'ARRIVED'],
-  ['INCIDENT', 'INCIDENT'],
+  ["JOURNEY", "JOURNEY"],
+  ["CANCEL", "CANCEL"],
+  ["START", "START"],
+  ["OK", "OK"],
+  ["OKAY", "OK"],
+  ["K", "OK"],
+  [THUMBS_UP, "OK"],
+  ["YES", "YES"],
+  ["Y", "YES"],
+  ["NO", "NO"],
+  ["N", "NO"],
+  ["ARRIVED", "ARRIVED"],
+  ["INCIDENT", "INCIDENT"],
 ] satisfies readonly (readonly [string, ReplyClass])[]);
 
 /** Variation selectors a phone keyboard appends to an emoji. */
@@ -42,13 +42,13 @@ const TRAILING_PUNCTUATION = /[\s!.,;:?]+$/;
 
 export function normaliseReply(input: string): string {
   return input
-    .normalize('NFKC')
-    .replace(VARIATION_SELECTORS, '')
+    .normalize("NFKC")
+    .replace(VARIATION_SELECTORS, "")
     .trim()
     .toUpperCase()
-    .replace(TRAILING_PUNCTUATION, '');
+    .replace(TRAILING_PUNCTUATION, "");
 }
 
 export function classifyReply(input: string): ReplyClass {
-  return CLASSES.get(normaliseReply(input)) ?? 'TEXT';
+  return CLASSES.get(normaliseReply(input)) ?? "TEXT";
 }

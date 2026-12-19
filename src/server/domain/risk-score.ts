@@ -2,14 +2,14 @@ import {
   RISK_LONG_JOURNEY_HOURS,
   RISK_SLEEP_SHORT_MIN,
   RISK_SLEEP_VERY_SHORT_MIN,
-} from '../config';
-import { MS_PER_HOUR } from '../clock';
+} from "../config";
+import { MS_PER_HOUR } from "../clock";
 import type {
   NightTravelAnswer,
   PhoneCoverage,
   RoadCondition,
   WeatherCondition,
-} from '../db/schema';
+} from "../db/schema";
 
 /**
  * The Risk Score (`docs/adr/0011`): the sum of one weight per thing the
@@ -19,23 +19,23 @@ import type {
 
 /** Reply numbers 1–7 for the weather question (ADR 0008). */
 export const WEATHER_BY_REPLY: readonly WeatherCondition[] = [
-  'clear',
-  'rain',
-  'snow',
-  'fog_or_smoke',
-  'ice',
-  'wind',
-  'other',
+  "clear",
+  "rain",
+  "snow",
+  "fog_or_smoke",
+  "ice",
+  "wind",
+  "other",
 ];
 
 /** Reply numbers 1–6 for the road question. */
 export const ROAD_BY_REPLY: readonly RoadCondition[] = [
-  'dry',
-  'wet',
-  'snow',
-  'ice',
-  'closure',
-  'other',
+  "dry",
+  "wet",
+  "snow",
+  "ice",
+  "closure",
+  "other",
 ];
 
 export const WEATHER_POINTS: Readonly<Record<WeatherCondition, number>> = {
@@ -82,20 +82,26 @@ export interface RiskAnswers {
 }
 
 export type RiskFactor =
-  | 'sleep'
-  | 'physical'
-  | 'mental'
-  | 'weather'
-  | 'roads'
-  | 'night'
-  | 'coverage'
-  | 'duration';
+  | "sleep"
+  | "physical"
+  | "mental"
+  | "weather"
+  | "roads"
+  | "night"
+  | "coverage"
+  | "duration";
 
 /** Points per factor, in the order the risk evaluation lists them. */
-export function riskBreakdown(a: RiskAnswers): Readonly<Record<RiskFactor, number>> {
+export function riskBreakdown(
+  a: RiskAnswers,
+): Readonly<Record<RiskFactor, number>> {
   return {
     sleep:
-      a.minutesSlept < RISK_SLEEP_VERY_SHORT_MIN ? 2 : a.minutesSlept < RISK_SLEEP_SHORT_MIN ? 1 : 0,
+      a.minutesSlept < RISK_SLEEP_VERY_SHORT_MIN
+        ? 2
+        : a.minutesSlept < RISK_SLEEP_SHORT_MIN
+          ? 1
+          : 0,
     physical: a.physicalCondition - 1,
     mental: a.mentalCondition - 1,
     weather: WEATHER_POINTS[a.declaredWeather],
@@ -107,14 +113,17 @@ export function riskBreakdown(a: RiskAnswers): Readonly<Record<RiskFactor, numbe
 }
 
 export function riskScore(a: RiskAnswers): number {
-  return Object.values(riskBreakdown(a)).reduce((sum, points) => sum + points, 0);
+  return Object.values(riskBreakdown(a)).reduce(
+    (sum, points) => sum + points,
+    0,
+  );
 }
 
-export type RiskBand = 'low' | 'near' | 'above';
+export type RiskBand = "low" | "near" | "above";
 
 /** `above` needs Approval; `near` is one point short of it. */
 export function riskBand(score: number, threshold: number): RiskBand {
-  if (score > threshold) return 'above';
-  if (score >= threshold - 1) return 'near';
-  return 'low';
+  if (score > threshold) return "above";
+  if (score >= threshold - 1) return "near";
+  return "low";
 }

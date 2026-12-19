@@ -1,8 +1,8 @@
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
-import { assertCheckInTransition } from '../../domain/transitions';
-import type { Executor } from '../client';
-import { checkIn, type CheckIn, type CheckInState } from '../schema';
+import { assertCheckInTransition } from "../../domain/transitions";
+import type { Executor } from "../client";
+import { checkIn, type CheckIn, type CheckInState } from "../schema";
 
 /**
  * Queries against `check_in`, plus the one function allowed to write
@@ -20,7 +20,7 @@ import { checkIn, type CheckIn, type CheckInState } from '../schema';
  * retry finds the new state and exits.
  */
 export class StaleCheckInError extends Error {
-  override readonly name = 'StaleCheckInError';
+  override readonly name = "StaleCheckInError";
 
   constructor(
     readonly checkInId: string,
@@ -30,8 +30,14 @@ export class StaleCheckInError extends Error {
   }
 }
 
-export async function findById(exec: Executor, checkInId: string): Promise<CheckIn | undefined> {
-  const [row] = await exec.select().from(checkIn).where(eq(checkIn.id, checkInId));
+export async function findById(
+  exec: Executor,
+  checkInId: string,
+): Promise<CheckIn | undefined> {
+  const [row] = await exec
+    .select()
+    .from(checkIn)
+    .where(eq(checkIn.id, checkInId));
   return row;
 }
 
@@ -59,10 +65,13 @@ export async function findAwaitingReply(
     .where(
       and(
         eq(checkIn.journeyId, journeyId),
-        inArray(checkIn.state, ['prompted', 'flagged', 'acknowledged']),
+        inArray(checkIn.state, ["prompted", "flagged", "acknowledged"]),
       ),
     )
-    .orderBy(sql`case when ${checkIn.state} = 'prompted' then 0 else 1 end`, asc(checkIn.seq));
+    .orderBy(
+      sql`case when ${checkIn.state} = 'prompted' then 0 else 1 end`,
+      asc(checkIn.seq),
+    );
   return row;
 }
 
@@ -82,7 +91,11 @@ export async function markReprompted(
     .update(checkIn)
     .set({ reprompted: true, updatedAt: now })
     .where(
-      and(eq(checkIn.id, checkInId), eq(checkIn.state, 'prompted'), eq(checkIn.reprompted, false)),
+      and(
+        eq(checkIn.id, checkInId),
+        eq(checkIn.state, "prompted"),
+        eq(checkIn.reprompted, false),
+      ),
     )
     .returning();
   return row;
@@ -107,7 +120,7 @@ export async function claimVoiceCall(
     .where(
       and(
         eq(checkIn.id, checkInId),
-        eq(checkIn.state, 'prompted'),
+        eq(checkIn.state, "prompted"),
         isNull(checkIn.voiceCalledAt),
       ),
     )
@@ -136,7 +149,13 @@ export async function confirmAwaitingCheckIn(
   if (!awaiting) {
     return undefined;
   }
-  return transitionCheckIn(exec, awaiting, 'confirmed', { repliedAt: now }, now);
+  return transitionCheckIn(
+    exec,
+    awaiting,
+    "confirmed",
+    { repliedAt: now },
+    now,
+  );
 }
 
 /**
@@ -167,7 +186,7 @@ export async function createScheduled(
         seq: options.firstSeq + index,
         total: options.total,
         dueAt,
-        state: 'scheduled' as const,
+        state: "scheduled" as const,
         createdAt: now,
         updatedAt: now,
       })),
@@ -176,8 +195,15 @@ export async function createScheduled(
 }
 
 /** Every Check-in of a Journey, in sequence. */
-export async function findByJourney(exec: Executor, journeyId: string): Promise<readonly CheckIn[]> {
-  return exec.select().from(checkIn).where(eq(checkIn.journeyId, journeyId)).orderBy(asc(checkIn.seq));
+export async function findByJourney(
+  exec: Executor,
+  journeyId: string,
+): Promise<readonly CheckIn[]> {
+  return exec
+    .select()
+    .from(checkIn)
+    .where(eq(checkIn.journeyId, journeyId))
+    .orderBy(asc(checkIn.seq));
 }
 
 /** Rewrites `total` on every Check-in of a Journey, after an Arrival Extension added more. */
@@ -187,7 +213,10 @@ export async function setTotal(
   total: number,
   now: Date,
 ): Promise<void> {
-  await exec.update(checkIn).set({ total, updatedAt: now }).where(eq(checkIn.journeyId, journeyId));
+  await exec
+    .update(checkIn)
+    .set({ total, updatedAt: now })
+    .where(eq(checkIn.journeyId, journeyId));
 }
 
 /** Columns a transition may set. `state` is not among them: that is the `to` argument. */

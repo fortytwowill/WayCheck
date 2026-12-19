@@ -1,6 +1,6 @@
-import type { CapacitorConfig } from '@capacitor/cli';
+import type { CapacitorConfig } from "@capacitor/cli";
 
-function mobileServer(): CapacitorConfig['server'] | undefined {
+function mobileServer(): CapacitorConfig["server"] | undefined {
   const raw = process.env.WAYCHECK_MOBILE_SERVER_URL?.trim();
   if (!raw) {
     return undefined;
@@ -9,17 +9,17 @@ function mobileServer(): CapacitorConfig['server'] | undefined {
   try {
     url = new URL(raw);
   } catch {
-    throw new Error('WAYCHECK_MOBILE_SERVER_URL must be an HTTPS origin.');
+    throw new Error("WAYCHECK_MOBILE_SERVER_URL must be an HTTPS origin.");
   }
   if (
-    url.protocol !== 'https:' ||
-    url.username !== '' ||
-    url.password !== '' ||
-    url.search !== '' ||
-    url.hash !== '' ||
-    url.pathname !== '/'
+    url.protocol !== "https:" ||
+    url.username !== "" ||
+    url.password !== "" ||
+    url.search !== "" ||
+    url.hash !== "" ||
+    url.pathname !== "/"
   ) {
-    throw new Error('WAYCHECK_MOBILE_SERVER_URL must be an HTTPS origin.');
+    throw new Error("WAYCHECK_MOBILE_SERVER_URL must be an HTTPS origin.");
   }
   return { url: url.origin, allowNavigation: [url.hostname] };
 }
@@ -27,9 +27,9 @@ function mobileServer(): CapacitorConfig['server'] | undefined {
 const server = mobileServer();
 
 const config: CapacitorConfig = {
-  appId: 'ca.fortytwowill.waycheck',
-  appName: 'Waycheck',
-  webDir: 'www',
+  appId: "ca.fortytwowill.waycheck",
+  appName: "Waycheck",
+  webDir: "www",
   ...(server ? { server } : {}),
 };
 

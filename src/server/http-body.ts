@@ -1,6 +1,6 @@
 /** Thrown when a body delivers more bytes than its caller allows. */
 export class BodyTooLargeError extends Error {
-  override readonly name = 'BodyTooLargeError';
+  override readonly name = "BodyTooLargeError";
 }
 
 /**
@@ -13,12 +13,12 @@ export async function readBoundedText(
   maxBytes: number,
 ): Promise<string> {
   if (body === null) {
-    return '';
+    return "";
   }
   const reader = body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const decoder = new TextDecoder("utf-8", { fatal: true });
   let total = 0;
-  let text = '';
+  let text = "";
   try {
     for (;;) {
       const { done, value } = await reader.read();
@@ -32,7 +32,7 @@ export async function readBoundedText(
         } catch {
           // A failed cancel must not hide the size refusal.
         }
-        throw new BodyTooLargeError('The body exceeded the size limit.');
+        throw new BodyTooLargeError("The body exceeded the size limit.");
       }
       text += decoder.decode(value, { stream: true });
     }

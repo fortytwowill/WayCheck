@@ -1,4 +1,4 @@
-import { addMinutes, MS_PER_MINUTE } from '../clock';
+import { addMinutes, MS_PER_MINUTE } from "../clock";
 
 /**
  * When a Journey's Check-ins fall due. The table is docs/BACKEND.md:168.
@@ -24,7 +24,10 @@ export function effectiveArrival(
   plannedDeparture: Date,
   expectedArrival: Date,
 ): Date {
-  return new Date(startedAt.getTime() + (expectedArrival.getTime() - plannedDeparture.getTime()));
+  return new Date(
+    startedAt.getTime() +
+      (expectedArrival.getTime() - plannedDeparture.getTime()),
+  );
 }
 
 export function checkInDueTimes(start: Date, arrival: Date): readonly Date[] {
@@ -65,7 +68,9 @@ export interface DueArrivalInput {
 export function dueArrival(j: DueArrivalInput): Date {
   if (j.arrivalExtendedTo) return j.arrivalExtendedTo;
   if (!j.startedAt || !j.plannedDeparture || !j.expectedArrival) {
-    throw new Error(`journey ${j.id} is underway without a departure, arrival or start time`);
+    throw new Error(
+      `journey ${j.id} is underway without a departure, arrival or start time`,
+    );
   }
   return effectiveArrival(j.startedAt, j.plannedDeparture, j.expectedArrival);
 }
@@ -75,7 +80,11 @@ export function dueArrival(j: DueArrivalInput): Date {
  * nothing written before Arrival Extensions existed changes; the `:x` marker
  * cannot collide with the `:f` Fallback marker `parseRung` reads.
  */
-export function arrivalRoundKey(prefix: string, journeyId: string, extensionCount: number): string {
+export function arrivalRoundKey(
+  prefix: string,
+  journeyId: string,
+  extensionCount: number,
+): string {
   return extensionCount === 0
     ? `${prefix}:${journeyId}`
     : `${prefix}:${journeyId}:x${extensionCount}`;
@@ -92,5 +101,7 @@ export function addedCheckInTimes(
   now: Date,
 ): readonly Date[] {
   const floor = Math.max((lastDueAt ?? startedAt).getTime(), now.getTime());
-  return checkInDueTimes(startedAt, newArrival).filter((t) => t.getTime() > floor);
+  return checkInDueTimes(startedAt, newArrival).filter(
+    (t) => t.getTime() > floor,
+  );
 }

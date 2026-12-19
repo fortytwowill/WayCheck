@@ -1,14 +1,18 @@
-import { ROAD_EVENT_CORRIDOR_KM } from '../config';
+import { ROAD_EVENT_CORRIDOR_KM } from "../config";
 import type {
   NightTravelAnswer,
   PhoneCoverage,
   RoadCondition,
   WeatherCondition,
-} from '../db/schema';
-import { formatDuration, formatWallTime } from './parse-time';
-import { riskBreakdown, WEATHER_POINTS, type RiskFactor } from './risk-score';
-import { isInTheDark, validSunWindow, type SourceCheckResult } from './source-check';
-import { MS_PER_MINUTE } from '../clock';
+} from "../db/schema";
+import { formatDuration, formatWallTime } from "./parse-time";
+import { riskBreakdown, WEATHER_POINTS, type RiskFactor } from "./risk-score";
+import {
+  isInTheDark,
+  validSunWindow,
+  type SourceCheckResult,
+} from "./source-check";
+import { MS_PER_MINUTE } from "../clock";
 
 /**
  * A Traveller's risk evaluation (`docs/adr/0011`): for each question, what they
@@ -44,63 +48,72 @@ export interface EvaluationInput {
     readonly nightTravel: NightTravelAnswer | null;
     readonly phoneCoverage: PhoneCoverage | null;
   };
-  readonly sources: { readonly checkedAt: Date; readonly result: SourceCheckResult } | null;
+  readonly sources: {
+    readonly checkedAt: Date;
+    readonly result: SourceCheckResult;
+  } | null;
 }
 
 const MINUTES_PER_HOUR = 60;
-const DASH = '—';
-const NOT_CHECKED: readonly string[] = ['Not checked.'];
+const DASH = "—";
+const NOT_CHECKED: readonly string[] = ["Not checked."];
 
 const LABELS: Readonly<Record<RiskFactor, string>> = {
-  sleep: 'Sleep last night',
-  physical: 'Physical condition',
-  mental: 'Mental condition',
-  weather: 'Weather along the route',
-  roads: 'Roads along the route',
-  night: 'Driving in the dark',
-  coverage: 'Phone coverage',
-  duration: 'Journey length',
+  sleep: "Sleep last night",
+  physical: "Physical condition",
+  mental: "Mental condition",
+  weather: "Weather along the route",
+  roads: "Roads along the route",
+  night: "Driving in the dark",
+  coverage: "Phone coverage",
+  duration: "Journey length",
 };
 
-const PHYSICAL = ['Well rested', 'Tired', 'Unwell'] as const;
-const MENTAL = ['Calm and focused', 'A little stressed', 'Very stressed'] as const;
+const PHYSICAL = ["Well rested", "Tired", "Unwell"] as const;
+const MENTAL = [
+  "Calm and focused",
+  "A little stressed",
+  "Very stressed",
+] as const;
 
 const WEATHER_TEXT: Readonly<Record<WeatherCondition, string>> = {
-  clear: 'Clear',
-  rain: 'Rain',
-  snow: 'Snow',
-  fog_or_smoke: 'Fog or smoke',
-  ice: 'Ice or freezing rain',
-  wind: 'Strong wind',
-  other: 'Other',
+  clear: "Clear",
+  rain: "Rain",
+  snow: "Snow",
+  fog_or_smoke: "Fog or smoke",
+  ice: "Ice or freezing rain",
+  wind: "Strong wind",
+  other: "Other",
 };
 
 const ROAD_TEXT: Readonly<Record<RoadCondition, string>> = {
-  dry: 'Dry',
-  wet: 'Wet',
-  snow: 'Snow or slush',
-  ice: 'Icy',
-  closure: 'Closure or construction',
-  other: 'Other',
+  dry: "Dry",
+  wet: "Wet",
+  snow: "Snow or slush",
+  ice: "Icy",
+  closure: "Closure or construction",
+  other: "Other",
 };
 
 const NIGHT_TEXT: Readonly<Record<NightTravelAnswer, string>> = {
-  yes: 'Yes',
-  no: 'No',
-  unsure: 'Unsure',
+  yes: "Yes",
+  no: "No",
+  unsure: "Unsure",
 };
 
 const COVERAGE_TEXT: Readonly<Record<PhoneCoverage, string>> = {
-  yes: 'Yes, the whole way',
-  no: 'No',
-  unsure: 'Unsure',
+  yes: "Yes, the whole way",
+  no: "No",
+  unsure: "Unsure",
 };
 
-const FEED_LABEL: Readonly<Record<SourceCheckResult['roads']['feeds'][number]['source'], string>> = {
-  road_alberta: '511 Alberta',
-  road_saskatchewan: 'Saskatchewan Highway Hotline',
-  road_manitoba: 'Manitoba 511',
-  road_bc: 'DriveBC',
+const FEED_LABEL: Readonly<
+  Record<SourceCheckResult["roads"]["feeds"][number]["source"], string>
+> = {
+  road_alberta: "511 Alberta",
+  road_saskatchewan: "Saskatchewan Highway Hotline",
+  road_manitoba: "Manitoba 511",
+  road_bc: "DriveBC",
 };
 
 function withNote(text: string, note: string | null): string {
@@ -109,7 +122,7 @@ function withNote(text: string, note: string | null): string {
 
 function sleepText(minutes: number): string {
   const hours = Number((minutes / MINUTES_PER_HOUR).toFixed(1));
-  return `${String(hours)} ${hours === 1 ? 'hour' : 'hours'}`;
+  return `${String(hours)} ${hours === 1 ? "hour" : "hours"}`;
 }
 
 type Outcome = { readonly ok: boolean; readonly detail: string };
@@ -119,11 +132,11 @@ type Outcome = { readonly ok: boolean; readonly detail: string };
  * check depended on it; then the check's failure; then the check's good news.
  */
 function perPlace<T extends Outcome>(
-  places: SourceCheckResult['places'],
+  places: SourceCheckResult["places"],
   checks: { readonly start: T; readonly destination: T },
-  good: (check: T, which: 'start' | 'destination') => string,
+  good: (check: T, which: "start" | "destination") => string,
 ): string[] {
-  return (['start', 'destination'] as const).map((which) => {
+  return (["start", "destination"] as const).map((which) => {
     const place = places[which];
     if (!place.ok) return `${place.query}: ${place.detail}`;
     const check = checks[which];
@@ -150,15 +163,23 @@ function weatherSources(
     declared !== null &&
     [result.weather.start, result.weather.destination].some(
       (check) =>
-        check.ok && check.condition !== undefined && WEATHER_POINTS[check.condition] > WEATHER_POINTS[declared],
+        check.ok &&
+        check.condition !== undefined &&
+        WEATHER_POINTS[check.condition] > WEATHER_POINTS[declared],
     );
-  return { sources: lines, flag: worse ? 'Sources report worse' : null };
+  return { sources: lines, flag: worse ? "Sources report worse" : null };
 }
 
-function roadSources(result: SourceCheckResult, declared: RoadCondition | null): Checked {
+function roadSources(
+  result: SourceCheckResult,
+  declared: RoadCondition | null,
+): Checked {
   const { feeds, events } = result.roads;
   if (feeds.length === 0) {
-    return { sources: ['No Road Conditions source is configured.'], flag: null };
+    return {
+      sources: ["No Road Conditions source is configured."],
+      flag: null,
+    };
   }
 
   const lines = [
@@ -167,13 +188,18 @@ function roadSources(result: SourceCheckResult, declared: RoadCondition | null):
       .map((feed) => `${FEED_LABEL[feed.source]}: ${feed.detail}`),
     ...events.map(
       (event) =>
-        `${FEED_LABEL[event.source]}, ${event.road || 'road not named'}: ${event.description} (${String(event.distanceKm)} km from the Route)`,
+        `${FEED_LABEL[event.source]}, ${event.road || "road not named"}: ${event.description} (${String(event.distanceKm)} km from the Route)`,
     ),
   ];
   if (events.length === 0 && feeds.every((feed) => feed.ok)) {
-    lines.push(`No events reported within ${String(ROAD_EVENT_CORRIDOR_KM)} km of the Route.`);
+    lines.push(
+      `No events reported within ${String(ROAD_EVENT_CORRIDOR_KM)} km of the Route.`,
+    );
   }
-  const flag = events.length > 0 && declared === 'dry' ? 'Events reported near the Route' : null;
+  const flag =
+    events.length > 0 && declared === "dry"
+      ? "Events reported near the Route"
+      : null;
   return { sources: lines, flag };
 }
 
@@ -192,7 +218,7 @@ function nightSources(
     const window = windows[which];
     return window
       ? `sunrise ${formatWallTime(window.sunrise, zone)}, sunset ${formatWallTime(window.sunset, zone)}`
-      : 'Daylight times unavailable.';
+      : "Daylight times unavailable.";
   });
 
   if (departure && arrival && windows.start && windows.destination) {
@@ -205,28 +231,37 @@ function nightSources(
       destinationSunset: windows.destination.sunset,
     });
     const span = `Departure ${formatWallTime(departure, zone)} and arrival ${formatWallTime(arrival, zone)}`;
-    lines.push(dark ? `${span} are partly in the dark.` : `${span} are in daylight.`);
-    const disagrees = (declared === 'no' && dark) || (declared === 'yes' && !dark);
-    return { sources: lines, flag: disagrees ? 'Sources disagree' : null };
+    lines.push(
+      dark ? `${span} are partly in the dark.` : `${span} are in daylight.`,
+    );
+    const disagrees =
+      (declared === "no" && dark) || (declared === "yes" && !dark);
+    return { sources: lines, flag: disagrees ? "Sources disagree" : null };
   }
   return { sources: lines, flag: null };
 }
 
-function durationSources(input: EvaluationInput, result: SourceCheckResult): Checked {
+function durationSources(
+  input: EvaluationInput,
+  result: SourceCheckResult,
+): Checked {
   const { route } = result;
   if (!route.ok || route.durationSec === undefined) {
     return { sources: [`Driving time: ${route.detail}`], flag: null };
   }
   const minutes = Math.round(route.durationSec / MINUTES_PER_HOUR);
-  const distance = route.distanceKm === undefined ? '' : ` (${String(route.distanceKm)} km)`;
+  const distance =
+    route.distanceKm === undefined ? "" : ` (${String(route.distanceKm)} km)`;
   const { departure, arrival } = input;
   const shorter =
     departure !== null &&
     arrival !== null &&
     arrival.getTime() - departure.getTime() < route.durationSec * 1000;
   return {
-    sources: [`Google estimates ${formatDuration(minutes)} of driving${distance}.`],
-    flag: shorter ? 'Shorter than the drive' : null,
+    sources: [
+      `Google estimates ${formatDuration(minutes)} of driving${distance}.`,
+    ],
+    flag: shorter ? "Shorter than the drive" : null,
   };
 }
 
@@ -266,17 +301,23 @@ export function buildRiskEvaluation(input: EvaluationInput): {
       : DASH;
 
   const said: Readonly<Record<RiskFactor, string>> = {
-    sleep: answers.minutesSlept === null ? DASH : sleepText(answers.minutesSlept),
+    sleep:
+      answers.minutesSlept === null ? DASH : sleepText(answers.minutesSlept),
     physical: PHYSICAL[(answers.physicalCondition ?? 0) - 1] ?? DASH,
     mental: MENTAL[(answers.mentalCondition ?? 0) - 1] ?? DASH,
     weather: answers.declaredWeather
-      ? withNote(WEATHER_TEXT[answers.declaredWeather], answers.declaredWeatherNote)
+      ? withNote(
+          WEATHER_TEXT[answers.declaredWeather],
+          answers.declaredWeatherNote,
+        )
       : DASH,
     roads: answers.declaredRoad
       ? withNote(ROAD_TEXT[answers.declaredRoad], answers.declaredRoadNote)
       : DASH,
     night: answers.nightTravel ? NIGHT_TEXT[answers.nightTravel] : DASH,
-    coverage: answers.phoneCoverage ? COVERAGE_TEXT[answers.phoneCoverage] : DASH,
+    coverage: answers.phoneCoverage
+      ? COVERAGE_TEXT[answers.phoneCoverage]
+      : DASH,
     duration: declaredDuration,
   };
 
@@ -296,14 +337,14 @@ export function buildRiskEvaluation(input: EvaluationInput): {
       };
 
   const order: readonly RiskFactor[] = [
-    'sleep',
-    'physical',
-    'mental',
-    'weather',
-    'roads',
-    'night',
-    'coverage',
-    'duration',
+    "sleep",
+    "physical",
+    "mental",
+    "weather",
+    "roads",
+    "night",
+    "coverage",
+    "duration",
   ];
   return {
     rows: order.map((factor) => ({

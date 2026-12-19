@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { eq } from "drizzle-orm";
 
-import type { SourceCheckResult } from '../../domain/source-check';
-import type { Executor } from '../client';
-import { sourceCheck } from '../schema';
+import type { SourceCheckResult } from "../../domain/source-check";
+import type { Executor } from "../client";
+import { sourceCheck } from "../schema";
 
 /** Queries against `source_check`. No business rules. */
 
@@ -16,7 +16,10 @@ export async function saveSourceCheck(
   await exec
     .insert(sourceCheck)
     .values({ journeyId, checkedAt: now, result })
-    .onConflictDoUpdate({ target: sourceCheck.journeyId, set: { checkedAt: now, result } });
+    .onConflictDoUpdate({
+      target: sourceCheck.journeyId,
+      set: { checkedAt: now, result },
+    });
 }
 
 /**

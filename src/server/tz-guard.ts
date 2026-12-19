@@ -1,9 +1,13 @@
-import { sql } from 'drizzle-orm';
+import { sql } from "drizzle-orm";
 
-import type { Database } from './db/client';
-import { tzBaseline } from './db/schema';
-import { runtimeTzdata, TZ_PROBE_INSTANT, zoneOffsetMinutes } from './domain/tz';
-import type { Logger } from './log';
+import type { Database } from "./db/client";
+import { tzBaseline } from "./db/schema";
+import {
+  runtimeTzdata,
+  TZ_PROBE_INSTANT,
+  zoneOffsetMinutes,
+} from "./domain/tz";
+import type { Logger } from "./log";
 
 /**
  * The startup check that keeps two processes from disagreeing about when a
@@ -20,7 +24,7 @@ import type { Logger } from './log';
  */
 
 export class TimeZoneDisagreementError extends Error {
-  override readonly name = 'TimeZoneDisagreementError';
+  override readonly name = "TimeZoneDisagreementError";
 }
 
 export interface TzGuardOptions {
@@ -37,7 +41,9 @@ export interface TzGuardOptions {
  * see it records it, which is the same race the first startup runs and is
  * settled the same way, by the primary key.
  */
-export async function assertTimeZoneAgreement(options: TzGuardOptions): Promise<void> {
+export async function assertTimeZoneAgreement(
+  options: TzGuardOptions,
+): Promise<void> {
   const { db, log } = options;
   const tzdata = runtimeTzdata();
 
@@ -47,7 +53,7 @@ export async function assertTimeZoneAgreement(options: TzGuardOptions): Promise<
 
   if (zones.length === 0) {
     // No Company yet, so nothing to convert and nothing to disagree about.
-    log.debug('time-zone check skipped: no Company is enrolled', { tzdata });
+    log.debug("time-zone check skipped: no Company is enrolled", { tzdata });
     return;
   }
 
@@ -70,7 +76,7 @@ export async function assertTimeZoneAgreement(options: TzGuardOptions): Promise<
       .returning();
 
     if (recorded) {
-      log.info('time-zone baseline recorded', {
+      log.info("time-zone baseline recorded", {
         zone,
         probeOffsetMin: offset,
         tzdata,
@@ -95,12 +101,16 @@ export async function assertTimeZoneAgreement(options: TzGuardOptions): Promise<
           `At ${TZ_PROBE_INSTANT.toISOString()} it reads ${String(offset)} minutes from UTC; ` +
           `${existing.recordedBy} recorded ${String(existing.probeOffsetMin)} using tzdata ` +
           `${existing.tzdata}, and this runtime carries tzdata ${tzdata}. ` +
-          'Two processes that disagree would schedule a Check-in an hour apart, so this one ' +
-          'will not start. Deploy every process from one image, or clear tz_baseline and ' +
-          're-check the timings (docs/TESTING.md).',
+          "Two processes that disagree would schedule a Check-in an hour apart, so this one " +
+          "will not start. Deploy every process from one image, or clear tz_baseline and " +
+          "re-check the timings (docs/TESTING.md).",
       );
     }
 
-    log.debug('time-zone check passed', { zone, probeOffsetMin: offset, tzdata });
+    log.debug("time-zone check passed", {
+      zone,
+      probeOffsetMin: offset,
+      tzdata,
+    });
   }
 }

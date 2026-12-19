@@ -1,6 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from "node:crypto";
 
-import type { Logger } from '../log';
+import type { Logger } from "../log";
 import {
   SendFailedError,
   type MessageGateway,
@@ -8,7 +8,7 @@ import {
   type PlaceCallInput,
   type SendSmsInput,
   type SendSmsResult,
-} from './message-gateway';
+} from "./message-gateway";
 
 /**
  * The only gateway in the slice. Records every message in memory, prints it
@@ -38,8 +38,8 @@ export class FakeGateway implements MessageGateway {
   #failAlways = false;
   #counter = 0;
   #probe: MessagingProbe = {
-    kind: 'answered',
-    accountStatus: 'active',
+    kind: "answered",
+    accountStatus: "active",
     numberFound: true,
     smsCapable: true,
   };
@@ -93,7 +93,7 @@ export class FakeGateway implements MessageGateway {
   async sendSms(input: SendSmsInput): Promise<SendSmsResult> {
     if (this.#failAlways || this.#failuresLeft > 0) {
       if (!this.#failAlways) this.#failuresLeft -= 1;
-      throw new SendFailedError('FakeGateway was told to fail this send');
+      throw new SendFailedError("FakeGateway was told to fail this send");
     }
 
     this.#counter += 1;
@@ -101,12 +101,12 @@ export class FakeGateway implements MessageGateway {
     // uniquely indexed, so a counter that restarts at 1 collides with the rows
     // an earlier `bun run worker` or `bun run watchdog` run left in the development
     // database, and the send is recorded as failed although it went out.
-    const providerSid = `FAKE-${this.#run}-${String(this.#counter).padStart(4, '0')}`;
+    const providerSid = `FAKE-${this.#run}-${String(this.#counter).padStart(4, "0")}`;
     this.#sent.push({ ...input, providerSid });
 
     // The body is Waycheck's own copy, not a Traveller's text, so it is safe to
     // print. The logger masks `to` and `from`.
-    this.#log.info('FakeGateway sent', {
+    this.#log.info("FakeGateway sent", {
       to: input.to,
       from: input.from,
       providerSid,
@@ -123,14 +123,14 @@ export class FakeGateway implements MessageGateway {
   async placeCall(input: PlaceCallInput): Promise<SendSmsResult> {
     if (this.#failAlways || this.#failuresLeft > 0) {
       if (!this.#failAlways) this.#failuresLeft -= 1;
-      throw new SendFailedError('FakeGateway was told to fail this call');
+      throw new SendFailedError("FakeGateway was told to fail this call");
     }
 
     this.#counter += 1;
-    const providerSid = `FAKECALL-${this.#run}-${String(this.#counter).padStart(4, '0')}`;
+    const providerSid = `FAKECALL-${this.#run}-${String(this.#counter).padStart(4, "0")}`;
     this.#calls.push({ ...input, providerSid });
 
-    this.#log.info('FakeGateway placed a call', {
+    this.#log.info("FakeGateway placed a call", {
       to: input.to,
       from: input.from,
       providerSid,

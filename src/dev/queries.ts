@@ -1,8 +1,8 @@
-import { desc, eq, inArray } from 'drizzle-orm';
-import { sql } from 'drizzle-orm';
-import { z } from 'zod';
+import { desc, eq, inArray } from "drizzle-orm";
+import { sql } from "drizzle-orm";
+import { z } from "zod";
 
-import type { Executor } from '@/server/db/client';
+import type { Executor } from "@/server/db/client";
 import {
   checkIn,
   company,
@@ -15,8 +15,8 @@ import {
   type MessageDirection,
   type MessageStatus,
   type PersonRole,
-} from '@/server/db/schema';
-import { maskPhone } from '@/server/log';
+} from "@/server/db/schema";
+import { maskPhone } from "@/server/log";
 
 /**
  * Read-only queries behind the dev console (docs/DEVTOOLS.md). The console never
@@ -173,9 +173,13 @@ export interface DevJob {
  * no silent failure. An empty Jobs tab must be able to say whether the queue is
  * empty or the schema does not exist yet.
  */
-export type DevJobs = { readonly rows: readonly DevJob[] } | { readonly unavailable: string };
+export type DevJobs =
+  { readonly rows: readonly DevJob[] } | { readonly unavailable: string };
 
-export async function queuedJobs(exec: Executor, limit = JOB_ROW_LIMIT): Promise<DevJobs> {
+export async function queuedJobs(
+  exec: Executor,
+  limit = JOB_ROW_LIMIT,
+): Promise<DevJobs> {
   try {
     const result = await exec.execute(sql`
       select name, state, retry_count, start_after, created_on
@@ -198,7 +202,7 @@ export async function queuedJobs(exec: Executor, limit = JOB_ROW_LIMIT): Promise
       unavailable:
         error instanceof Error
           ? `${error.message}. The pgboss schema is created the first time bun run worker runs.`
-          : 'The pgboss schema could not be read.',
+          : "The pgboss schema could not be read.",
     };
   }
 }
@@ -212,9 +216,16 @@ export interface DevPerson {
 }
 
 /** Everyone the Simulate tab can send a text as. */
-export async function enrolledPeople(exec: Executor): Promise<readonly DevPerson[]> {
+export async function enrolledPeople(
+  exec: Executor,
+): Promise<readonly DevPerson[]> {
   const rows = await exec
-    .select({ id: person.id, name: person.name, role: person.role, phone: person.phone })
+    .select({
+      id: person.id,
+      name: person.name,
+      role: person.role,
+      phone: person.phone,
+    })
     .from(person)
     .orderBy(person.role, person.name);
 
@@ -253,7 +264,9 @@ export interface DevConsoleState {
 }
 
 /** Everything the three read-only tabs show, in one round of queries. */
-export async function collectConsoleState(exec: Executor): Promise<DevConsoleState> {
+export async function collectConsoleState(
+  exec: Executor,
+): Promise<DevConsoleState> {
   const [messages, journeys, jobs] = await Promise.all([
     recentMessages(exec),
     recentJourneys(exec),

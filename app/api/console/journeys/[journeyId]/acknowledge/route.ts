@@ -1,12 +1,12 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-import { systemClock } from '@/server/clock';
-import { acknowledgeFlaggedCheckIns } from '@/server/console/check-in-actions';
-import { canActOnJourneys } from '@/server/console/access';
-import { consoleGate } from '@/server/console/api';
-import { noStoreJson } from '@/server/web-response';
-import { webContext } from '@/server/web-context';
-import { webDeps } from '@/server/web-deps';
+import { systemClock } from "@/server/clock";
+import { acknowledgeFlaggedCheckIns } from "@/server/console/check-in-actions";
+import { canActOnJourneys } from "@/server/console/access";
+import { consoleGate } from "@/server/console/api";
+import { noStoreJson } from "@/server/web-response";
+import { webContext } from "@/server/web-context";
+import { webDeps } from "@/server/web-deps";
 
 /**
  * A Monitor says they are calling about this Journey's flagged Check-ins. The
@@ -14,9 +14,9 @@ import { webDeps } from '@/server/web-deps';
  * row is per Journey.
  */
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-const NOT_FOUND = { error: 'No such Journey' };
+const NOT_FOUND = { error: "No such Journey" };
 
 export async function POST(
   request: Request,
@@ -24,11 +24,14 @@ export async function POST(
 ): Promise<Response> {
   const { db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), {
-    refusal: 'Acknowledging a Check-in is for Monitors and Admins',
+    refusal: "Acknowledging a Check-in is for Monitors and Admins",
   });
   if (access instanceof Response) return access;
   if (!canActOnJourneys(access.role)) {
-    return noStoreJson({ error: 'Acknowledging a Check-in is for Monitors and Admins' }, 403);
+    return noStoreJson(
+      { error: "Acknowledging a Check-in is for Monitors and Admins" },
+      403,
+    );
   }
 
   const id = z.uuid().safeParse((await params).journeyId);
@@ -40,17 +43,20 @@ export async function POST(
     userId: access.userId,
   });
   switch (outcome.kind) {
-    case 'acknowledged':
+    case "acknowledged":
       return noStoreJson({ acknowledged: outcome.count });
-    case 'already_acknowledged':
+    case "already_acknowledged":
       return noStoreJson({ acknowledged: 0, alreadyAcknowledged: true });
-    case 'nothing_flagged':
-      return noStoreJson({ error: 'Nothing is flagged on this Journey.' }, 409);
-    case 'changed':
-      return noStoreJson({ error: 'A Check-in changed just now. Reload and try again.' }, 409);
-    case 'not_found':
+    case "nothing_flagged":
+      return noStoreJson({ error: "Nothing is flagged on this Journey." }, 409);
+    case "changed":
+      return noStoreJson(
+        { error: "A Check-in changed just now. Reload and try again." },
+        409,
+      );
+    case "not_found":
       return noStoreJson(NOT_FOUND, 404);
-    case 'not_underway':
-      return noStoreJson({ error: 'This Journey is no longer underway.' }, 409);
+    case "not_underway":
+      return noStoreJson({ error: "This Journey is no longer underway." }, 409);
   }
 }

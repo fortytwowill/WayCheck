@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm';
+import { eq } from "drizzle-orm";
 
-import type { Executor } from '../db/client';
-import { consoleMembershipForUser } from '../db/repo/company-scope';
-import { authSession, authUser } from '../db/schema';
+import type { Executor } from "../db/client";
+import { consoleMembershipForUser } from "../db/repo/company-scope";
+import { authSession, authUser } from "../db/schema";
 
 /**
  * The Console's role gate (`SPEC.md` UI): the Live Board is for Monitors,
@@ -22,7 +22,8 @@ export type BoardAccess =
     }
   | {
       readonly allowed: false;
-      readonly reason: 'no_session' | 'expired' | 'no_organization' | 'forbidden';
+      readonly reason:
+        "no_session" | "expired" | "no_organization" | "forbidden";
     };
 
 /**
@@ -30,7 +31,9 @@ export type BoardAccess =
  * missing from this table may open nothing. Approvers read the board to reach a
  * Traveller's risk evaluation but do not act on a Journey.
  */
-const ROLE_POWERS: Readonly<Record<string, { readonly act: boolean; readonly manage: boolean }>> = {
+const ROLE_POWERS: Readonly<
+  Record<string, { readonly act: boolean; readonly manage: boolean }>
+> = {
   admin: { act: true, manage: true },
   monitor: { act: true, manage: false },
   approver: { act: false, manage: false },
@@ -47,20 +50,24 @@ export function isAdmin(role: string): boolean {
 }
 
 /** A refusal that means "sign in" rather than "this is not for you". */
-export function needsSignIn(access: Extract<BoardAccess, { allowed: false }>): boolean {
-  return access.reason === 'no_session' || access.reason === 'expired';
+export function needsSignIn(
+  access: Extract<BoardAccess, { allowed: false }>,
+): boolean {
+  return access.reason === "no_session" || access.reason === "expired";
 }
 
 /** Reads Better Auth's session cookie out of a request's Cookie header. */
-export function sessionTokenFromCookieHeader(header: string | null): string | undefined {
+export function sessionTokenFromCookieHeader(
+  header: string | null,
+): string | undefined {
   if (!header) return undefined;
-  for (const part of header.split(';')) {
-    const [name, ...rest] = part.trim().split('=');
-    if (name === 'better-auth.session_token') {
+  for (const part of header.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
+    if (name === "better-auth.session_token") {
       // The cookie carries `<token>.<hmac-signature>`, URL-encoded. The
       // database stores the bare token, so decode and strip the signature.
       try {
-        return decodeURIComponent(rest.join('=')).split('.')[0];
+        return decodeURIComponent(rest.join("=")).split(".")[0];
       } catch {
         return undefined;
       }
@@ -87,20 +94,22 @@ export async function resolveBoardAccess(
   sessionToken: string | undefined,
   now: Date,
 ): Promise<BoardAccess> {
-  const session = sessionToken ? await findSession(exec, sessionToken) : undefined;
+  const session = sessionToken
+    ? await findSession(exec, sessionToken)
+    : undefined;
   if (!session) {
-    return { allowed: false, reason: 'no_session' };
+    return { allowed: false, reason: "no_session" };
   }
   if (session.expiresAt.getTime() <= now.getTime()) {
-    return { allowed: false, reason: 'expired' };
+    return { allowed: false, reason: "expired" };
   }
 
   const membership = await consoleMembershipForUser(exec, session.userId);
   if (!membership) {
-    return { allowed: false, reason: 'no_organization' };
+    return { allowed: false, reason: "no_organization" };
   }
   if (!Object.hasOwn(ROLE_POWERS, membership.role)) {
-    return { allowed: false, reason: 'forbidden' };
+    return { allowed: false, reason: "forbidden" };
   }
 
   return {
@@ -112,7 +121,10 @@ export async function resolveBoardAccess(
 }
 
 /** The name a signed-in user goes by in texts and Reports: their name, or their email. */
-export async function findConsoleUserName(exec: Executor, userId: string): Promise<string> {
+export async function findConsoleUserName(
+  exec: Executor,
+  userId: string,
+): Promise<string> {
   const [user] = await exec
     .select({ name: authUser.name, email: authUser.email })
     .from(authUser)

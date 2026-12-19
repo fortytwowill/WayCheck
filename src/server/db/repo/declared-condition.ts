@@ -1,9 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { eq } from "drizzle-orm";
 
-import { DECLARED_ANSWER_RETENTION_DAYS } from '../../config';
-import type { Executor } from '../client';
-import { declaredCondition, type DeclaredCondition } from '../schema';
-import { MS_PER_DAY } from '../../clock';
+import { DECLARED_ANSWER_RETENTION_DAYS } from "../../config";
+import type { Executor } from "../client";
+import { declaredCondition, type DeclaredCondition } from "../schema";
+import { MS_PER_DAY } from "../../clock";
 
 /** Queries against `declared_condition`: sensitive answers, kept apart with a delete-by date. */
 
@@ -39,7 +39,9 @@ export async function upsertDeclaredCondition(
     .values({
       journeyId,
       ...defined,
-      retainUntil: new Date(now.getTime() + DECLARED_ANSWER_RETENTION_DAYS * MS_PER_DAY),
+      retainUntil: new Date(
+        now.getTime() + DECLARED_ANSWER_RETENTION_DAYS * MS_PER_DAY,
+      ),
       createdAt: now,
       updatedAt: now,
     })

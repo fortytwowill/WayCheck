@@ -1,9 +1,12 @@
-import { MantineProvider } from '@mantine/core';
-import { createElement, isValidElement, type ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { MantineProvider } from "@mantine/core";
+import { createElement, isValidElement, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
 
-import { NotFoundContent, type NotFoundContentProps } from '@/components/not-found-view';
+import {
+  NotFoundContent,
+  type NotFoundContentProps,
+} from "@/components/not-found-view";
 
 /**
  * card:
@@ -30,7 +33,10 @@ interface Clickable {
 }
 
 /** The click handler of the control labelled `label`, read from the element tree. */
-function clickHandlerOf(node: ReactNode, label: string): (() => void) | undefined {
+function clickHandlerOf(
+  node: ReactNode,
+  label: string,
+): (() => void) | undefined {
   if (Array.isArray(node)) {
     for (const child of node) {
       const found = clickHandlerOf(child as ReactNode, label);
@@ -43,23 +49,29 @@ function clickHandlerOf(node: ReactNode, label: string): (() => void) | undefine
   return clickHandlerOf(node.props.children, label);
 }
 
-describe('the 404 page', () => {
+describe("the 404 page", () => {
   it('names itself and offers a way home, with no "Go back", on a direct visit', () => {
-    const html = render({ path: '/console/nope', canGoBack: false, onGoBack: () => {} });
+    const html = render({
+      path: "/console/nope",
+      canGoBack: false,
+      onGoBack: () => {},
+    });
 
     expect(html.match(/<h1\b/g)).toHaveLength(1);
     expect(html).toMatch(/<h1\b[^>]*>Page not found<\/h1>/);
-    expect(html).toMatch(/<a\b[^>]*href="\/"[^>]*>(?:<span[^>]*>)*Back to home/);
+    expect(html).toMatch(
+      /<a\b[^>]*href="\/"[^>]*>(?:<span[^>]*>)*Back to home/,
+    );
     expect(html).toMatch(/<code\b[^>]*>\/console\/nope<\/code>/);
-    expect(html).not.toContain('Go back');
+    expect(html).not.toContain("Go back");
   });
 
   it('offers "Go back" to an arrival from inside Waycheck, and the button leaves the 404', () => {
     // Two entries, as after following a dead link from the Live Board.
-    const entries = ['/console/live-board', '/console/nope'];
+    const entries = ["/console/live-board", "/console/nope"];
     let index = 1;
     const props: NotFoundContentProps = {
-      path: '/console/nope',
+      path: "/console/nope",
       canGoBack: true,
       onGoBack: () => {
         index -= 1;
@@ -68,9 +80,9 @@ describe('the 404 page', () => {
 
     expect(render(props)).toMatch(/<button\b[^>]*>(?:<span[^>]*>)*Go back/);
 
-    const click = clickHandlerOf(NotFoundContent(props), 'Go back');
+    const click = clickHandlerOf(NotFoundContent(props), "Go back");
     expect(click).toBeDefined();
     click?.();
-    expect(entries[index]).toBe('/console/live-board');
+    expect(entries[index]).toBe("/console/live-board");
   });
 });

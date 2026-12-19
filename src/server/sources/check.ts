@@ -1,12 +1,12 @@
-import { ROAD_EVENT_CORRIDOR_KM, ROAD_EVENT_LIMIT } from '../config';
-import { distanceToPathKm } from '../domain/route';
+import { ROAD_EVENT_CORRIDOR_KM, ROAD_EVENT_LIMIT } from "../config";
+import { distanceToPathKm } from "../domain/route";
 import {
   googleWeatherCondition,
   type LatLng,
   type RoadEvent,
   type RoadFeedSource,
   type SourceCheckResult,
-} from '../domain/source-check';
+} from "../domain/source-check";
 import {
   asObject,
   fetchText,
@@ -19,8 +19,8 @@ import {
   text,
   type FetchLike,
   type Json,
-} from './http';
-import { classifyWeatherResponse, IBI_BASE } from './probes';
+} from "./http";
+import { classifyWeatherResponse, IBI_BASE } from "./probes";
 
 /**
  * Asks the outside sources about a declared Journey (`docs/adr/0011`). The
@@ -35,11 +35,11 @@ import { classifyWeatherResponse, IBI_BASE } from './probes';
  * message names only the host.
  */
 
-type Place = SourceCheckResult['places']['start'];
-type Weather = SourceCheckResult['weather']['start'];
-type Daylight = SourceCheckResult['daylight']['start'];
-type Feed = SourceCheckResult['roads']['feeds'][number];
-type KeyedFeed = Exclude<RoadFeedSource, 'road_bc'>;
+type Place = SourceCheckResult["places"]["start"];
+type Weather = SourceCheckResult["weather"]["start"];
+type Daylight = SourceCheckResult["daylight"]["start"];
+type Feed = SourceCheckResult["roads"]["feeds"][number];
+type KeyedFeed = Exclude<RoadFeedSource, "road_bc">;
 
 /** One road feed's outcome with the events it reported near the Route. */
 export interface FeedResult {
@@ -56,8 +56,8 @@ export interface SourceKeys {
 }
 
 export interface SourceCheckInput {
-  readonly places: SourceCheckResult['places'];
-  readonly route: SourceCheckResult['route'];
+  readonly places: SourceCheckResult["places"];
+  readonly route: SourceCheckResult["route"];
   /** The chosen Route as driven, from start to destination. */
   readonly path: readonly LatLng[];
   readonly departure: Date;
@@ -66,12 +66,18 @@ export interface SourceCheckInput {
   readonly keys: SourceKeys;
 }
 
-const SKIPPED_PLACE = 'Skipped: the place was not found.';
-const SKIPPED_PAIR = 'Skipped: both places are needed.';
-const KEYED_FEEDS: readonly KeyedFeed[] = ['road_alberta', 'road_saskatchewan', 'road_manitoba'];
+const SKIPPED_PLACE = "Skipped: the place was not found.";
+const SKIPPED_PAIR = "Skipped: both places are needed.";
+const KEYED_FEEDS: readonly KeyedFeed[] = [
+  "road_alberta",
+  "road_saskatchewan",
+  "road_manitoba",
+];
 
 export function num(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
 }
 
 export function parseCurrentWeather(status: number, json: unknown): Weather {
@@ -82,12 +88,13 @@ export function parseCurrentWeather(status: number, json: unknown): Weather {
     const temperature = asObject(body.temperature);
     return {
       ok: true,
-      detail: description ?? 'no description',
-      condition: googleWeatherCondition(text(condition.type) ?? ''),
+      detail: description ?? "no description",
+      condition: googleWeatherCondition(text(condition.type) ?? ""),
       description,
       // Only Celsius is stored as Celsius: a Fahrenheit reading is left out
       // rather than converted.
-      temperatureC: temperature.unit === 'CELSIUS' ? num(temperature.degrees) : undefined,
+      temperatureC:
+        temperature.unit === "CELSIUS" ? num(temperature.degrees) : undefined,
     };
   }
   return { ok: false, detail: classifyWeatherResponse(status, json).detail };
@@ -116,16 +123,25 @@ export function parseIbiEvents(
       return [
         {
           source,
-          road: text(event.RoadwayName) ?? '',
-          description: text(event.Description) ?? text(event.EventType) ?? '',
+          road: text(event.RoadwayName) ?? "",
+          description: text(event.Description) ?? text(event.EventType) ?? "",
           distanceKm,
         },
       ];
     });
-    return { feed: { source, ok: true, detail: `${String(events.length)} near the Route` }, events };
+    return {
+      feed: {
+        source,
+        ok: true,
+        detail: `${String(events.length)} near the Route`,
+      },
+      events,
+    };
   }
   const detail =
-    status === 400 && /Invalid Key/i.test(body) ? 'The key was refused.' : `Answered HTTP ${String(status)}.`;
+    status === 400 && /Invalid Key/i.test(body)
+      ? "The key was refused."
+      : `Answered HTTP ${String(status)}.`;
   return { feed: { source, ok: false, detail }, events: [] };
 }
 
@@ -136,9 +152,9 @@ export function parseIbiEvents(
  */
 function nearestEventKm(geography: Json, path: readonly LatLng[]): number {
   const positions =
-    geography.type === 'Point'
+    geography.type === "Point"
       ? [geography.coordinates]
-      : geography.type === 'LineString' && Array.isArray(geography.coordinates)
+      : geography.type === "LineString" && Array.isArray(geography.coordinates)
         ? (geography.coordinates as unknown[])
         : [];
   let nearest = Infinity;
@@ -157,11 +173,19 @@ function nearestEventKm(geography: Json, path: readonly LatLng[]): number {
   return nearest;
 }
 
-export function parseOpen511Events(status: number, json: unknown, path: readonly LatLng[]): FeedResult {
+export function parseOpen511Events(
+  status: number,
+  json: unknown,
+  path: readonly LatLng[],
+): FeedResult {
   const items = asObject(json).events;
   if (status !== 200 || !Array.isArray(items)) {
     return {
-      feed: { source: 'road_bc', ok: false, detail: `DriveBC answered HTTP ${String(status)}.` },
+      feed: {
+        source: "road_bc",
+        ok: false,
+        detail: `DriveBC answered HTTP ${String(status)}.`,
+      },
       events: [],
     };
   }
@@ -169,22 +193,33 @@ export function parseOpen511Events(status: number, json: unknown, path: readonly
     const event = asObject(item);
     // ponytail: nearest vertex of a LineString, not nearest point on its segments
     const distanceKm = nearestEventKm(asObject(event.geography), path);
-    if (!Number.isFinite(distanceKm) || distanceKm > ROAD_EVENT_CORRIDOR_KM) return [];
+    if (!Number.isFinite(distanceKm) || distanceKm > ROAD_EVENT_CORRIDOR_KM)
+      return [];
     const roads: unknown[] = Array.isArray(event.roads) ? event.roads : [];
     return [
       {
-        source: 'road_bc',
-        road: text(asObject(roads[0]).name) ?? '',
-        description: text(event.description) ?? text(event.headline) ?? '',
+        source: "road_bc",
+        road: text(asObject(roads[0]).name) ?? "",
+        description: text(event.description) ?? text(event.headline) ?? "",
         distanceKm,
       },
     ];
   });
-  return { feed: { source: 'road_bc', ok: true, detail: `${String(events.length)} near the Route` }, events };
+  return {
+    feed: {
+      source: "road_bc",
+      ok: true,
+      detail: `${String(events.length)} near the Route`,
+    },
+    events,
+  };
 }
 
 /** A host that never answered becomes that check's failed outcome; anything else is a bug. */
-export async function guarded<T>(run: () => Promise<T>, failed: (detail: string) => T): Promise<T> {
+export async function guarded<T>(
+  run: () => Promise<T>,
+  failed: (detail: string) => T,
+): Promise<T> {
   try {
     return await run();
   } catch (error: unknown) {
@@ -237,16 +272,16 @@ async function fetchFeed(
   path: readonly LatLng[],
   fetchImpl: FetchLike,
 ): Promise<FeedResult> {
-  if (source === 'road_bc') {
+  if (source === "road_bc") {
     // ponytail: first 500 active events; page with offset if BC routes matter
     const answer = await fetchText(
-      'https://api.open511.gov.bc.ca/events?format=json&status=ACTIVE&limit=500',
+      "https://api.open511.gov.bc.ca/events?format=json&status=ACTIVE&limit=500",
       fetchImpl,
     );
     return parseOpen511Events(answer.status, parseJson(answer.body), path);
   }
   const answer = await fetchText(
-    `${IBI_BASE[source]}/api/v2/get/event?key=${encodeURIComponent(keys[source] ?? '')}&format=json`,
+    `${IBI_BASE[source]}/api/v2/get/event?key=${encodeURIComponent(keys[source] ?? "")}&format=json`,
     fetchImpl,
   );
   return parseIbiEvents(answer.status, answer.body, source, path);
@@ -256,10 +291,10 @@ async function roadsAlong(
   path: readonly LatLng[],
   keys: SourceKeys,
   fetchImpl: FetchLike,
-): Promise<SourceCheckResult['roads']> {
+): Promise<SourceCheckResult["roads"]> {
   const configured: RoadFeedSource[] = [
     ...KEYED_FEEDS.filter((source) => keys[source]),
-    ...(keys.roadBcEnabled ? (['road_bc'] as const) : []),
+    ...(keys.roadBcEnabled ? (["road_bc"] as const) : []),
   ];
 
   const results = await Promise.all(
@@ -279,7 +314,10 @@ async function roadsAlong(
       .flatMap((result) => result.events)
       .sort((x, y) => x.distanceKm - y.distanceKm)
       .slice(0, ROAD_EVENT_LIMIT)
-      .map((event) => ({ ...event, distanceKm: Math.round(event.distanceKm * 10) / 10 })),
+      .map((event) => ({
+        ...event,
+        distanceKm: Math.round(event.distanceKm * 10) / 10,
+      })),
   };
 }
 
@@ -291,13 +329,14 @@ export async function checkSources(
   const from = locationOf(places.start);
   const to = locationOf(places.destination);
 
-  const [weatherStart, weatherDestination, sunStart, sunDestination, roads] = await Promise.all([
-    weatherAt(from, keys.google, fetchImpl),
-    weatherAt(to, keys.google, fetchImpl),
-    sunAt(from, input.departure, input.zone, fetchImpl),
-    sunAt(to, input.arrival, input.zone, fetchImpl),
-    roadsAlong(input.path, keys, fetchImpl),
-  ]);
+  const [weatherStart, weatherDestination, sunStart, sunDestination, roads] =
+    await Promise.all([
+      weatherAt(from, keys.google, fetchImpl),
+      weatherAt(to, keys.google, fetchImpl),
+      sunAt(from, input.departure, input.zone, fetchImpl),
+      sunAt(to, input.arrival, input.zone, fetchImpl),
+      roadsAlong(input.path, keys, fetchImpl),
+    ]);
 
   return {
     places,

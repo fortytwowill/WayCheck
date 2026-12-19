@@ -1,10 +1,10 @@
-import { transitionCheckIn } from '../../db/repo/check-in';
-import type { Deps } from '../../deps';
-import { monitorAlertMissedCheckIn } from '../../domain/messages';
-import { queueMonitorAlert } from '../../monitor-alerts';
-import { enqueueAll } from '../../outbox';
-import { QUEUE_PAYLOADS, type PendingJob } from '../queues';
-import { loadCheckInForJob } from '../job-guards';
+import { transitionCheckIn } from "../../db/repo/check-in";
+import type { Deps } from "../../deps";
+import { monitorAlertMissedCheckIn } from "../../domain/messages";
+import { queueMonitorAlert } from "../../monitor-alerts";
+import { enqueueAll } from "../../outbox";
+import { QUEUE_PAYLOADS, type PendingJob } from "../queues";
+import { loadCheckInForJob } from "../job-guards";
 
 /**
  * T2 in the Check-in ladder, `SPEC.md` "Escalation ladders": no keypress on the
@@ -19,12 +19,21 @@ import { loadCheckInForJob } from '../job-guards';
  * `OK` or a keypress landing at the same instant wins and this job exits.
  * Invariant 2: the flag and the alert commit together.
  */
-export async function runCheckInVoiceWindow(deps: Deps, payload: unknown): Promise<void> {
-  const { checkInId } = QUEUE_PAYLOADS['checkin.voice.window'].parse(payload);
+export async function runCheckInVoiceWindow(
+  deps: Deps,
+  payload: unknown,
+): Promise<void> {
+  const { checkInId } = QUEUE_PAYLOADS["checkin.voice.window"].parse(payload);
   const log = deps.log.child({ checkInId });
   const now = deps.clock.now();
 
-  const loaded = await loadCheckInForJob(deps, 'checkin.voice.window', log, checkInId, 'prompted');
+  const loaded = await loadCheckInForJob(
+    deps,
+    "checkin.voice.window",
+    log,
+    checkInId,
+    "prompted",
+  );
   if (!loaded) return;
   const {
     current,
@@ -41,7 +50,13 @@ export async function runCheckInVoiceWindow(deps: Deps, payload: unknown): Promi
 
   const jobs: PendingJob[] = [];
   await deps.db.transaction(async (tx) => {
-    await transitionCheckIn(tx, current, 'flagged', { flagAlertedAt: now }, now);
+    await transitionCheckIn(
+      tx,
+      current,
+      "flagged",
+      { flagAlertedAt: now },
+      now,
+    );
     await queueMonitorAlert(
       tx,
       jobs,
@@ -49,7 +64,7 @@ export async function runCheckInVoiceWindow(deps: Deps, payload: unknown): Promi
         companyId: journey.companyId,
         journeyId: journey.id,
         personId: journey.monitorId,
-        purpose: 'monitor_alert_missed_checkin',
+        purpose: "monitor_alert_missed_checkin",
         originKey: `monitor_alert_missed_checkin:${current.id}`,
         subjectId: current.id,
         arrivalRound: null,
@@ -69,14 +84,17 @@ export async function runCheckInVoiceWindow(deps: Deps, payload: unknown): Promi
   await enqueueAll(deps.enqueue, jobs);
 
   if (jobs.length === 0) {
-    log.warn('checkin.voice.window: the Monitor alert was already queued', {
+    log.warn("checkin.voice.window: the Monitor alert was already queued", {
       journeyId: journey.id,
     });
   }
 
-  log.warn('check-in missed by text and by call; the Monitor has been alerted', {
-    journeyId: journey.id,
-    seq: current.seq,
-    monitorId: journey.monitorId,
-  });
+  log.warn(
+    "check-in missed by text and by call; the Monitor has been alerted",
+    {
+      journeyId: journey.id,
+      seq: current.seq,
+      monitorId: journey.monitorId,
+    },
+  );
 }

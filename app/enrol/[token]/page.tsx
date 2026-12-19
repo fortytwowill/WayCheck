@@ -1,17 +1,26 @@
-import { Alert, Anchor, Box, Card, Container, Group, Stack, Text } from '@mantine/core';
-import type { Metadata } from 'next';
-import NextImage from 'next/image';
-import Link from 'next/link';
+import {
+  Alert,
+  Anchor,
+  Box,
+  Card,
+  Container,
+  Group,
+  Stack,
+  Text,
+} from "@mantine/core";
+import type { Metadata } from "next";
+import NextImage from "next/image";
+import Link from "next/link";
 
-import { ThemeToggle } from '@/components/theme-toggle';
-import { systemClock } from '@/server/clock';
-import { hashEnrolmentToken } from '@/server/crypto/enrolment-token';
-import { setCompanyContext } from '@/server/db/client';
-import { companyIdByEnrolmentTokenHash } from '@/server/db/repo/company-scope';
-import { webContext } from '@/server/web-context';
-import { findEnrolmentByTokenHash } from '@/server/db/repo/enrolment';
-import { findCompanyById } from '@/server/db/repo/person';
-import { EnrolForm } from './EnrolForm';
+import { ThemeToggle } from "@/components/theme-toggle";
+import { systemClock } from "@/server/clock";
+import { hashEnrolmentToken } from "@/server/crypto/enrolment-token";
+import { setCompanyContext } from "@/server/db/client";
+import { companyIdByEnrolmentTokenHash } from "@/server/db/repo/company-scope";
+import { webContext } from "@/server/web-context";
+import { findEnrolmentByTokenHash } from "@/server/db/repo/enrolment";
+import { findCompanyById } from "@/server/db/repo/person";
+import { EnrolForm } from "./EnrolForm";
 
 /**
  * The page an enrolment link opens: no sign-in, the token in the URL is the
@@ -20,14 +29,18 @@ import { EnrolForm } from './EnrolForm';
  * Admin invited.
  */
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: 'Enrol' };
+export const metadata: Metadata = { title: "Enrol" };
 
 const SUBMITTED =
-  'Thanks. Your details are with your Admin for review. You will get a text and an email once you are approved.';
+  "Thanks. Your details are with your Admin for review. You will get a text and an email once you are approved.";
 
-export default async function EnrolPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function EnrolPage({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}) {
   const { token } = await params;
   const { db } = webContext();
   const tokenHash = hashEnrolmentToken(token);
@@ -35,36 +48,51 @@ export default async function EnrolPage({ params }: { params: Promise<{ token: s
   if (companyId) {
     setCompanyContext(companyId);
   }
-  const row = companyId ? await findEnrolmentByTokenHash(db, tokenHash) : undefined;
+  const row = companyId
+    ? await findEnrolmentByTokenHash(db, tokenHash)
+    : undefined;
   const company = row ? await findCompanyById(db, row.companyId) : undefined;
 
   let body: React.ReactNode;
-  if (!row || !company || row.state === 'cancelled' || row.state === 'rejected') {
-    body = <Alert color="red">This link is not valid. Ask your Admin to send a new one.</Alert>;
-  } else if (row.state === 'submitted') {
+  if (
+    !row ||
+    !company ||
+    row.state === "cancelled" ||
+    row.state === "rejected"
+  ) {
+    body = (
+      <Alert color="red">
+        This link is not valid. Ask your Admin to send a new one.
+      </Alert>
+    );
+  } else if (row.state === "submitted") {
     body = <Alert color="green">{SUBMITTED}</Alert>;
-  } else if (row.state === 'approved') {
+  } else if (row.state === "approved") {
     body =
-      row.role === 'traveller' ? (
+      row.role === "traveller" ? (
         <Alert color="green">{`You are enrolled. Text JOURNEY to ${company.smsNumber} before you drive.`}</Alert>
       ) : (
         <Alert color="green">
-          {`You are now ${row.role === 'monitor' ? 'a Monitor' : 'an Approver'} for ${company.name}. `}
+          {`You are now ${row.role === "monitor" ? "a Monitor" : "an Approver"} for ${company.name}. `}
           <Anchor component={Link} href="/sign-in">
             Sign in to the Console
           </Anchor>
-          {` with ${row.email ?? ''}.`}
+          {` with ${row.email ?? ""}.`}
         </Alert>
       );
   } else if (row.tokenExpiresAt.getTime() <= systemClock.now().getTime()) {
-    body = <Alert color="red">This link has expired. Ask your Admin to send a new one.</Alert>;
+    body = (
+      <Alert color="red">
+        This link has expired. Ask your Admin to send a new one.
+      </Alert>
+    );
   } else {
     body = (
       <EnrolForm
         token={token}
         companyName={company.name}
-        phone={row.invitedPhone ?? ''}
-        email={row.invitedEmail ?? ''}
+        phone={row.invitedPhone ?? ""}
+        email={row.invitedEmail ?? ""}
         role={row.role}
       />
     );
@@ -76,12 +104,18 @@ export default async function EnrolPage({ params }: { params: Promise<{ token: s
         <Group justify="flex-end">
           <ThemeToggle />
         </Group>
-        <Card withBorder p={{ base: 'md', sm: 'xl' }} radius="md">
-          {row && company && row.state === 'invited' ? (
+        <Card withBorder p={{ base: "md", sm: "xl" }} radius="md">
+          {row && company && row.state === "invited" ? (
             body
           ) : (
             <Stack align="center" gap="md">
-              <NextImage src="/icon.webp" alt="Waycheck" width={64} height={64} loading="eager" />
+              <NextImage
+                src="/icon.webp"
+                alt="Waycheck"
+                width={64}
+                height={64}
+                loading="eager"
+              />
               {body}
             </Stack>
           )}

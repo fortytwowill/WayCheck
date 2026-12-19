@@ -1,5 +1,5 @@
-import type { Logger } from '../log';
-import type { Mailer, SendMailInput } from './mailer';
+import type { Logger } from "../log";
+import type { Mailer, SendMailInput } from "./mailer";
 
 /**
  * The mailer for a deployment with no SMTP settings, and the recorder tests use.
@@ -24,10 +24,13 @@ export class LogMailer implements Mailer {
 
   async send(input: SendMailInput): Promise<void> {
     this.#sent.push(input);
-    this.#log.warn('email not sent: no SMTP is configured, so this went nowhere', {
-      to: input.to,
-      subject: input.subject,
-      text: input.text,
-    });
+    this.#log.warn(
+      "email not sent: no SMTP is configured, so this went nowhere",
+      {
+        to: input.to,
+        subject: input.subject,
+        text: input.text,
+      },
+    );
   }
 }

@@ -14,7 +14,7 @@ body {
  * Toasts are fixed to the viewport, so the body padding above does not move
  * them: on a notched phone they would sit under the home indicator.
  */
-.mantine-Notifications-root[data-position='bottom-right'] {
+.mantine-Notifications-root[data-position="bottom-right"] {
   bottom: calc(var(--mantine-spacing-md) + env(safe-area-inset-bottom, 0px));
   right: calc(var(--mantine-spacing-md) + env(safe-area-inset-right, 0px));
 }
@@ -46,7 +46,7 @@ body {
  * form beside the heading). The same declaration on the stable class wins
  * everywhere and is a no-op on modern browsers.
  */
-.mantine-Card-root[data-orientation='vertical'] {
+.mantine-Card-root[data-orientation="vertical"] {
   flex-direction: column;
 }
 
@@ -256,7 +256,9 @@ body:has(.waycheck-loading-screen) .bug-report-link {
   }
 
   .waycheck-rows .mantine-Table-td:first-child:not([data-label]),
-  .waycheck-rows .mantine-Table-td:first-child:not([data-label]) .mantine-Text-root {
+  .waycheck-rows
+    .mantine-Table-td:first-child:not([data-label])
+    .mantine-Text-root {
     font-weight: 600;
   }
 }

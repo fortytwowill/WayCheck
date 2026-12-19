@@ -14,9 +14,9 @@
  * with SENTRY_DSN set sees the same failures in their own Sentry project.
  */
 
-import { reportError } from './error-reporting';
+import { reportError } from "./error-reporting";
 
-export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+export type LogLevel = "debug" | "info" | "warn" | "error";
 
 const LEVEL_ORDER: Record<LogLevel, number> = {
   debug: 10,
@@ -30,12 +30,12 @@ const LEVEL_ORDER: Record<LogLevel, number> = {
  * is masked wherever it appears in a log record.
  */
 const PHONE_FIELDS: ReadonlySet<string> = new Set([
-  'phone',
-  'phoneNumber',
-  'from',
-  'to',
-  'travellerPhone',
-  'monitorPhone',
+  "phone",
+  "phoneNumber",
+  "from",
+  "to",
+  "travellerPhone",
+  "monitorPhone",
 ]);
 
 /**
@@ -43,17 +43,17 @@ const PHONE_FIELDS: ReadonlySet<string> = new Set([
  * Invariant 7: secrets come from the environment and are never logged.
  */
 const SECRET_FIELDS: ReadonlySet<string> = new Set([
-  'password',
-  'token',
-  'authToken',
-  'apiKey',
-  'secret',
-  'authorization',
-  'databaseUrl',
-  'connectionString',
+  "password",
+  "token",
+  "authToken",
+  "apiKey",
+  "secret",
+  "authorization",
+  "databaseUrl",
+  "connectionString",
 ]);
 
-const REDACTED = '[redacted]';
+const REDACTED = "[redacted]";
 
 /**
  * Masks a phone number to its last four digits: `+14035550101` becomes
@@ -61,9 +61,9 @@ const REDACTED = '[redacted]';
  * partly revealed.
  */
 export function maskPhone(value: string): string {
-  const digits = value.replace(/\D/g, '');
+  const digits = value.replace(/\D/g, "");
   if (digits.length < 4) {
-    return '***';
+    return "***";
   }
   return `***${digits.slice(-4)}`;
 }
@@ -74,13 +74,13 @@ function redactValue(key: string, value: unknown): unknown {
   if (SECRET_FIELDS.has(key)) {
     return REDACTED;
   }
-  if (PHONE_FIELDS.has(key) && typeof value === 'string') {
+  if (PHONE_FIELDS.has(key) && typeof value === "string") {
     return maskPhone(value);
   }
   if (value instanceof Error) {
     return { name: value.name, message: value.message, stack: value.stack };
   }
-  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
     return redactFields(value as LogFields);
   }
   return value;
@@ -89,7 +89,10 @@ function redactValue(key: string, value: unknown): unknown {
 /** Returns a new object; the caller's fields are never mutated. */
 function redactFields(fields: LogFields): LogFields {
   return Object.fromEntries(
-    Object.entries(fields).map(([key, value]) => [key, redactValue(key, value)]),
+    Object.entries(fields).map(([key, value]) => [
+      key,
+      redactValue(key, value),
+    ]),
   );
 }
 
@@ -116,30 +119,46 @@ function defaultSink(line: string): void {
   process.stdout.write(`${line}\n`);
 }
 
-export function createLogger(options: LoggerOptions, bound: LogFields = {}): Logger {
+export function createLogger(
+  options: LoggerOptions,
+  bound: LogFields = {},
+): Logger {
   const sink = options.sink ?? defaultSink;
   const threshold = LEVEL_ORDER[options.level];
 
-  const write = (level: LogLevel, message: string, fields?: LogFields): void => {
+  const write = (
+    level: LogLevel,
+    message: string,
+    fields?: LogFields,
+  ): void => {
     if (LEVEL_ORDER[level] < threshold) {
       return;
     }
     const merged = { ...bound, ...(fields ?? {}) };
     const redacted = redactFields(merged);
-    sink(JSON.stringify({ time: options.now().toISOString(), level, msg: message, ...redacted }));
+    sink(
+      JSON.stringify({
+        time: options.now().toISOString(),
+        level,
+        msg: message,
+        ...redacted,
+      }),
+    );
 
-    if (level === 'error') {
+    if (level === "error") {
       // The Error itself carries the stack trace; everything else travels redacted.
-      const cause = Object.values(merged).find((value) => value instanceof Error);
+      const cause = Object.values(merged).find(
+        (value) => value instanceof Error,
+      );
       reportError(cause ?? message, { msg: message, ...redacted });
     }
   };
 
   return {
-    debug: (message, fields) => write('debug', message, fields),
-    info: (message, fields) => write('info', message, fields),
-    warn: (message, fields) => write('warn', message, fields),
-    error: (message, fields) => write('error', message, fields),
+    debug: (message, fields) => write("debug", message, fields),
+    info: (message, fields) => write("info", message, fields),
+    warn: (message, fields) => write("warn", message, fields),
+    error: (message, fields) => write("error", message, fields),
     child: (fields) => createLogger(options, { ...bound, ...fields }),
   };
 }

@@ -1,10 +1,10 @@
-import { transitionCheckIn } from '../../db/repo/check-in';
-import { insertOutbound } from '../../db/repo/message-log';
-import type { Deps } from '../../deps';
-import { checkInPrompt } from '../../domain/messages';
-import { QUEUE_PAYLOADS } from '../queues';
-import { loadCheckInForJob } from '../job-guards';
-import { addMinutes } from '../../clock';
+import { transitionCheckIn } from "../../db/repo/check-in";
+import { insertOutbound } from "../../db/repo/message-log";
+import type { Deps } from "../../deps";
+import { checkInPrompt } from "../../domain/messages";
+import { QUEUE_PAYLOADS } from "../queues";
+import { loadCheckInForJob } from "../job-guards";
+import { addMinutes } from "../../clock";
 
 /**
  * Asks a Traveller for one Check-in, at its due time.
@@ -16,12 +16,21 @@ import { addMinutes } from '../../clock';
  * about, or a text with no Check-in behind it.
  */
 
-export async function runCheckInPrompt(deps: Deps, payload: unknown): Promise<void> {
-  const { checkInId } = QUEUE_PAYLOADS['checkin.prompt'].parse(payload);
+export async function runCheckInPrompt(
+  deps: Deps,
+  payload: unknown,
+): Promise<void> {
+  const { checkInId } = QUEUE_PAYLOADS["checkin.prompt"].parse(payload);
   const log = deps.log.child({ checkInId });
   const now = deps.clock.now();
 
-  const loaded = await loadCheckInForJob(deps, 'checkin.prompt', log, checkInId, 'scheduled');
+  const loaded = await loadCheckInForJob(
+    deps,
+    "checkin.prompt",
+    log,
+    checkInId,
+    "scheduled",
+  );
   if (!loaded) return;
   const {
     current,
@@ -29,14 +38,20 @@ export async function runCheckInPrompt(deps: Deps, payload: unknown): Promise<vo
   } = loaded;
 
   const queued = await deps.db.transaction(async (tx) => {
-    await transitionCheckIn(tx, current, 'prompted', { promptSentAt: now }, now);
+    await transitionCheckIn(
+      tx,
+      current,
+      "prompted",
+      { promptSentAt: now },
+      now,
+    );
     return insertOutbound(
       tx,
       {
         companyId: journey.companyId,
         personId: journey.travellerId,
         journeyId: journey.id,
-        purpose: 'checkin_prompt',
+        purpose: "checkin_prompt",
         body: checkInPrompt({ sequence: current.seq, total: current.total }),
         dedupeKey: `checkin_prompt:${current.id}`,
       },
@@ -45,15 +60,17 @@ export async function runCheckInPrompt(deps: Deps, payload: unknown): Promise<vo
   });
 
   if (queued) {
-    await deps.enqueue('message.send', { messageId: queued.id });
+    await deps.enqueue("message.send", { messageId: queued.id });
   } else {
     // The dedupe key was already present: the prompt is queued, so only the
     // reply window still needs scheduling.
-    log.warn('checkin.prompt: the prompt was already queued', { journeyId: journey.id });
+    log.warn("checkin.prompt: the prompt was already queued", {
+      journeyId: journey.id,
+    });
   }
 
   await deps.enqueue(
-    'checkin.window',
+    "checkin.window",
     { checkInId },
     {
       startAfter: addMinutes(now, deps.config.checkInReplyWindowMin),
@@ -61,7 +78,7 @@ export async function runCheckInPrompt(deps: Deps, payload: unknown): Promise<vo
     },
   );
 
-  log.info('check-in prompted', {
+  log.info("check-in prompted", {
     journeyId: journey.id,
     seq: current.seq,
     total: current.total,

@@ -1,11 +1,20 @@
-'use client';
+"use client";
 
-import { Alert, Badge, Group, Loader, Modal, Stack, Table, Text } from '@mantine/core';
-import { IconAlertTriangle } from '@tabler/icons-react';
-import { useEffect, useState } from 'react';
+import {
+  Alert,
+  Badge,
+  Group,
+  Loader,
+  Modal,
+  Stack,
+  Table,
+  Text,
+} from "@mantine/core";
+import { IconAlertTriangle } from "@tabler/icons-react";
+import { useEffect, useState } from "react";
 
-import { clockTime } from '@/components/clock-time';
-import { RiskScoreBadge } from './RiskScore';
+import { clockTime } from "@/components/clock-time";
+import { RiskScoreBadge } from "./RiskScore";
 
 /**
  * A Traveller's risk evaluation (`docs/adr/0011`): what they texted, the points
@@ -34,9 +43,9 @@ interface EvaluationJson {
 }
 
 type State =
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'failed'; readonly message: string }
-  | { readonly kind: 'loaded'; readonly data: EvaluationJson };
+  | { readonly kind: "loading" }
+  | { readonly kind: "failed"; readonly message: string }
+  | { readonly kind: "loaded"; readonly data: EvaluationJson };
 
 interface Props {
   readonly journeyId: string;
@@ -44,8 +53,12 @@ interface Props {
   readonly onClose: () => void;
 }
 
-export function RiskEvaluationDialog({ journeyId, travellerName, onClose }: Props) {
-  const [state, setState] = useState<State>({ kind: 'loading' });
+export function RiskEvaluationDialog({
+  journeyId,
+  travellerName,
+  onClose,
+}: Props) {
+  const [state, setState] = useState<State>({ kind: "loading" });
 
   // The first fetch runs from a timer callback, not the effect body.
   useEffect(() => {
@@ -53,15 +66,24 @@ export function RiskEvaluationDialog({ journeyId, travellerName, onClose }: Prop
     const first = setTimeout(() => {
       void (async () => {
         try {
-          const response = await fetch(`/api/console/journeys/${journeyId}/risk`, {
-            cache: 'no-store',
-          });
-          if (!response.ok) throw new Error(`the evaluation answered ${String(response.status)}`);
+          const response = await fetch(
+            `/api/console/journeys/${journeyId}/risk`,
+            {
+              cache: "no-store",
+            },
+          );
+          if (!response.ok)
+            throw new Error(
+              `the evaluation answered ${String(response.status)}`,
+            );
           const data = (await response.json()) as EvaluationJson;
-          if (!cancelled) setState({ kind: 'loaded', data });
+          if (!cancelled) setState({ kind: "loaded", data });
         } catch (error: unknown) {
-          const message = error instanceof Error ? error.message : 'the evaluation could not load';
-          if (!cancelled) setState({ kind: 'failed', message });
+          const message =
+            error instanceof Error
+              ? error.message
+              : "the evaluation could not load";
+          if (!cancelled) setState({ kind: "failed", message });
         }
       })();
     }, 0);
@@ -72,21 +94,26 @@ export function RiskEvaluationDialog({ journeyId, travellerName, onClose }: Prop
   }, [journeyId]);
 
   return (
-    <Modal opened size="xl" title={`Risk evaluation — ${travellerName}`} onClose={onClose}>
-      {state.kind === 'loading' && (
+    <Modal
+      opened
+      size="xl"
+      title={`Risk evaluation — ${travellerName}`}
+      onClose={onClose}
+    >
+      {state.kind === "loading" && (
         <Group gap="xs">
           <Loader size="xs" />
           <Text size="sm">Loading the evaluation…</Text>
         </Group>
       )}
 
-      {state.kind === 'failed' && (
+      {state.kind === "failed" && (
         <Alert color="red" title="The evaluation could not load">
           {state.message}
         </Alert>
       )}
 
-      {state.kind === 'loaded' && (
+      {state.kind === "loaded" && (
         <Stack gap="md">
           <Group gap="sm">
             <RiskScoreBadge score={state.data.riskScore} />
@@ -115,8 +142,10 @@ export function RiskEvaluationDialog({ journeyId, travellerName, onClose }: Prop
                 {state.data.rows.map((row) => (
                   <Table.Tr key={row.factor}>
                     <Table.Td>{row.label}</Table.Td>
-                    <Table.Td data-label="Traveller said">{row.traveller}</Table.Td>
-                    <Table.Td data-label="Points">{row.points ?? '—'}</Table.Td>
+                    <Table.Td data-label="Traveller said">
+                      {row.traveller}
+                    </Table.Td>
+                    <Table.Td data-label="Points">{row.points ?? "—"}</Table.Td>
                     <Table.Td data-label="Outside sources">
                       {row.sources === null ? (
                         <Text size="sm" c="dimmed">
@@ -125,7 +154,10 @@ export function RiskEvaluationDialog({ journeyId, travellerName, onClose }: Prop
                       ) : (
                         <Stack gap={4}>
                           {row.sources.map((line, index) => (
-                            <Text key={`${row.factor}-${String(index)}`} size="sm">
+                            <Text
+                              key={`${row.factor}-${String(index)}`}
+                              size="sm"
+                            >
                               {line}
                             </Text>
                           ))}

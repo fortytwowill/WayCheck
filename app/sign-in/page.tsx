@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 import {
   Alert,
@@ -11,13 +11,13 @@ import {
   Text,
   TextInput,
   Title,
-} from '@mantine/core';
-import { createAuthClient } from 'better-auth/react';
-import { magicLinkClient } from 'better-auth/client/plugins';
-import NextImage from 'next/image';
-import { useState, type FormEvent } from 'react';
+} from "@mantine/core";
+import { createAuthClient } from "better-auth/react";
+import { magicLinkClient } from "better-auth/client/plugins";
+import NextImage from "next/image";
+import { useState, type FormEvent } from "react";
 
-import { ThemeToggle } from '@/components/theme-toggle';
+import { ThemeToggle } from "@/components/theme-toggle";
 
 /**
  * Magic-link sign-in (`docs/adr/0004`): enter the work email, Waycheck emails
@@ -27,7 +27,7 @@ import { ThemeToggle } from '@/components/theme-toggle';
 const authClient = createAuthClient({ plugins: [magicLinkClient()] });
 
 export default function SignInPage() {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,14 +37,21 @@ export default function SignInPage() {
     setBusy(true);
     setError(null);
     try {
-      const result = await authClient.signIn.magicLink({ email, callbackURL: '/console/live-board' });
+      const result = await authClient.signIn.magicLink({
+        email,
+        callbackURL: "/console/live-board",
+      });
       if (result.error) {
-        setError(result.error.message ?? 'That email could not be used. Try again.');
+        setError(
+          result.error.message ?? "That email could not be used. Try again.",
+        );
         return;
       }
       setSent(true);
     } catch {
-      setError('The sign-in link could not be requested. Check your connection and try again.');
+      setError(
+        "The sign-in link could not be requested. Check your connection and try again.",
+      );
     } finally {
       setBusy(false);
     }
@@ -57,9 +64,15 @@ export default function SignInPage() {
           <ThemeToggle />
         </Group>
 
-        <Card withBorder p={{ base: 'md', sm: 'xl' }} radius="md">
+        <Card withBorder p={{ base: "md", sm: "xl" }} radius="md">
           <Stack align="center" gap="xs" mb="md">
-            <NextImage src="/icon.webp" alt="Waycheck" width={64} height={64} loading="eager" />
+            <NextImage
+              src="/icon.webp"
+              alt="Waycheck"
+              width={64}
+              height={64}
+              loading="eager"
+            />
             <Title order={1} size="h2" ta="center">
               Sign in to Waycheck
             </Title>
@@ -68,10 +81,14 @@ export default function SignInPage() {
           {sent ? (
             <Stack gap="sm">
               <Alert color="green" title="Check your inbox">
-                A sign-in link is on its way to {email}. It works once and expires
-                shortly.
+                A sign-in link is on its way to {email}. It works once and
+                expires shortly.
               </Alert>
-              <Button variant="subtle" size="compact-sm" onClick={() => setSent(false)}>
+              <Button
+                variant="subtle"
+                size="compact-sm"
+                onClick={() => setSent(false)}
+              >
                 Use a different email
               </Button>
             </Stack>

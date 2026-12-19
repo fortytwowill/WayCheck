@@ -1,16 +1,19 @@
-import { and, eq, inArray, isNull, lte, notInArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
 
-import type { Executor } from '../client';
-import { companyIdByProviderSid } from './company-scope';
-import type { DeliveryStatus } from '../../domain/delivery';
-import { assertMessageTransition, messageStatusesInto } from '../../domain/transitions';
+import type { Executor } from "../client";
+import { companyIdByProviderSid } from "./company-scope";
+import type { DeliveryStatus } from "../../domain/delivery";
+import {
+  assertMessageTransition,
+  messageStatusesInto,
+} from "../../domain/transitions";
 import {
   company,
   messageLog,
   person,
   type MessageChannel,
   type MessageLog,
-} from '../schema';
+} from "../schema";
 
 /**
  * Queries against `message_log`. No business rules live here (docs/BACKEND.md
@@ -37,7 +40,8 @@ export interface OutboundInput {
   /** Defaults to `sms`. `voice` is the channel switch in the escalation ladder. */
   readonly channel?: MessageChannel | undefined;
   /** Set only on new Monitor alert attempts: which alert and which ladder step. */
-  readonly monitorAlert?: { readonly id: number; readonly step: number } | undefined;
+  readonly monitorAlert?:
+    { readonly id: number; readonly step: number } | undefined;
 }
 
 /**
@@ -57,11 +61,11 @@ export async function insertOutbound(
       personId: input.personId,
       toPhone: input.toPhone ?? null,
       journeyId: input.journeyId ?? null,
-      direction: 'outbound',
-      channel: input.channel ?? 'sms',
+      direction: "outbound",
+      channel: input.channel ?? "sms",
       purpose: input.purpose,
       body: input.body,
-      status: 'pending',
+      status: "pending",
       dedupeKey: input.dedupeKey,
       monitorAlertId: input.monitorAlert?.id ?? null,
       monitorAlertStep: input.monitorAlert?.step ?? null,
@@ -102,10 +106,10 @@ export async function insertInbound(
       companyId: input.companyId,
       personId: input.personId,
       journeyId: input.journeyId ?? null,
-      direction: 'inbound',
-      purpose: 'inbound_text',
+      direction: "inbound",
+      purpose: "inbound_text",
       body: input.body,
-      status: 'received',
+      status: "received",
       providerSid: input.providerSid,
       createdAt: now,
       updatedAt: now,
@@ -126,10 +130,10 @@ export async function insertInbound(
  * Traveller that monitoring is down when it is back.
  */
 export const WATCHDOG_PURPOSES: readonly string[] = [
-  'degraded_mode_traveller',
-  'degraded_mode_monitor',
-  'monitoring_restored_traveller',
-  'monitoring_restored_monitor',
+  "degraded_mode_traveller",
+  "degraded_mode_monitor",
+  "monitoring_restored_traveller",
+  "monitoring_restored_monitor",
 ];
 
 /**
@@ -165,10 +169,10 @@ export async function insertDirectSend(
       companyId: input.companyId,
       personId: input.personId,
       journeyId: input.journeyId ?? null,
-      direction: 'outbound',
+      direction: "outbound",
       purpose: input.purpose,
       body: input.body,
-      status: 'sending',
+      status: "sending",
       dedupeKey: input.dedupeKey,
       attempts: 1,
       createdAt: now,
@@ -193,11 +197,16 @@ export async function claimForSending(
   const [row] = await exec
     .update(messageLog)
     .set({
-      status: 'sending',
+      status: "sending",
       attempts: sql`${messageLog.attempts} + 1`,
       updatedAt: now,
     })
-    .where(and(eq(messageLog.id, messageId), inArray(messageLog.status, messageStatusesInto('sending'))))
+    .where(
+      and(
+        eq(messageLog.id, messageId),
+        inArray(messageLog.status, messageStatusesInto("sending")),
+      ),
+    )
     .returning();
 
   return row;
@@ -210,8 +219,14 @@ export interface SendTarget {
 }
 
 /** One row by id. Absent when it does not exist. */
-export async function findById(exec: Executor, messageId: string): Promise<MessageLog | undefined> {
-  const [row] = await exec.select().from(messageLog).where(eq(messageLog.id, messageId));
+export async function findById(
+  exec: Executor,
+  messageId: string,
+): Promise<MessageLog | undefined> {
+  const [row] = await exec
+    .select()
+    .from(messageLog)
+    .where(eq(messageLog.id, messageId));
   return row;
 }
 
@@ -227,7 +242,7 @@ export async function lockMessage(
     .select()
     .from(messageLog)
     .where(eq(messageLog.id, messageId))
-    .for('update');
+    .for("update");
   return row;
 }
 
@@ -255,8 +270,13 @@ export async function markUnconfirmed(
 ): Promise<MessageLog | undefined> {
   const [row] = await exec
     .update(messageLog)
-    .set({ status: 'undelivered', error, updatedAt: now })
-    .where(and(eq(messageLog.id, messageId), inArray(messageLog.status, messageStatusesInto('undelivered'))))
+    .set({ status: "undelivered", error, updatedAt: now })
+    .where(
+      and(
+        eq(messageLog.id, messageId),
+        inArray(messageLog.status, messageStatusesInto("undelivered")),
+      ),
+    )
     .returning();
 
   return row;
@@ -270,7 +290,9 @@ export async function findSendTarget(
   const [row] = await exec
     .select({
       fromPhone: company.smsNumber,
-      toPhone: sql<string | null>`coalesce(${person.phone}, ${messageLog.toPhone})`,
+      toPhone: sql<
+        string | null
+      >`coalesce(${person.phone}, ${messageLog.toPhone})`,
       body: messageLog.body,
     })
     .from(messageLog)
@@ -283,7 +305,7 @@ export async function findSendTarget(
 }
 
 /** The claim a worker holds on a row: its id and the `attempts` value its claim produced. */
-export type SendClaim = Pick<MessageLog, 'id' | 'attempts'>;
+export type SendClaim = Pick<MessageLog, "id" | "attempts">;
 
 /**
  * Matches the row only while this claim still holds it. The sweep can hand a
@@ -293,7 +315,7 @@ export type SendClaim = Pick<MessageLog, 'id' | 'attempts'>;
 function heldBy(claim: SendClaim) {
   return and(
     eq(messageLog.id, claim.id),
-    eq(messageLog.status, 'sending'),
+    eq(messageLog.status, "sending"),
     eq(messageLog.attempts, claim.attempts),
   );
 }
@@ -311,12 +333,17 @@ export async function markSent(
   providerSid: string,
   now: Date,
 ): Promise<boolean> {
-  assertMessageTransition('pending', 'sent');
-  assertMessageTransition('sending', 'sent');
+  assertMessageTransition("pending", "sent");
+  assertMessageTransition("sending", "sent");
   const rows = await exec
     .update(messageLog)
-    .set({ status: 'sent', providerSid, error: null, updatedAt: now })
-    .where(and(eq(messageLog.id, messageId), inArray(messageLog.status, messageStatusesInto('sent'))))
+    .set({ status: "sent", providerSid, error: null, updatedAt: now })
+    .where(
+      and(
+        eq(messageLog.id, messageId),
+        inArray(messageLog.status, messageStatusesInto("sent")),
+      ),
+    )
     .returning({ id: messageLog.id });
   return rows.length > 0;
 }
@@ -328,10 +355,10 @@ export async function releaseForRetry(
   error: string,
   now: Date,
 ): Promise<boolean> {
-  assertMessageTransition('sending', 'pending');
+  assertMessageTransition("sending", "pending");
   const rows = await exec
     .update(messageLog)
-    .set({ status: 'pending', error, updatedAt: now })
+    .set({ status: "pending", error, updatedAt: now })
     .where(heldBy(claim))
     .returning({ id: messageLog.id });
   return rows.length > 0;
@@ -347,10 +374,10 @@ export async function markFailed(
   error: string,
   now: Date,
 ): Promise<boolean> {
-  assertMessageTransition('sending', 'failed');
+  assertMessageTransition("sending", "failed");
   const rows = await exec
     .update(messageLog)
-    .set({ status: 'failed', error, updatedAt: now })
+    .set({ status: "failed", error, updatedAt: now })
     .where(heldBy(claim))
     .returning({ id: messageLog.id });
   return rows.length > 0;
@@ -367,10 +394,10 @@ export async function markCancelled(
   claim: SendClaim,
   now: Date,
 ): Promise<boolean> {
-  assertMessageTransition('sending', 'cancelled');
+  assertMessageTransition("sending", "cancelled");
   const rows = await exec
     .update(messageLog)
-    .set({ status: 'cancelled', updatedAt: now })
+    .set({ status: "cancelled", updatedAt: now })
     .where(heldBy(claim))
     .returning({ id: messageLog.id });
   return rows.length > 0;
@@ -425,9 +452,11 @@ export async function findPendingOlderThan(
     .from(messageLog)
     .where(
       and(
-        eq(messageLog.status, 'pending'),
+        eq(messageLog.status, "pending"),
         lte(messageLog.createdAt, cutoff),
-        companyId === undefined ? undefined : eq(messageLog.companyId, companyId),
+        companyId === undefined
+          ? undefined
+          : eq(messageLog.companyId, companyId),
       ),
     )
     .limit(SWEEP_BATCH_LIMIT);
@@ -448,14 +477,16 @@ export async function recoverStrandedClaims(
 ): Promise<readonly MessageLog[]> {
   return exec
     .update(messageLog)
-    .set({ status: 'pending', updatedAt: now })
+    .set({ status: "pending", updatedAt: now })
     .where(
       and(
-        inArray(messageLog.status, messageStatusesInto('pending')),
+        inArray(messageLog.status, messageStatusesInto("pending")),
         lte(messageLog.updatedAt, cutoff),
         // The Watchdog owns its own rows and does not want them retried later.
         notInArray(messageLog.purpose, [...WATCHDOG_PURPOSES]),
-        companyId === undefined ? undefined : eq(messageLog.companyId, companyId),
+        companyId === undefined
+          ? undefined
+          : eq(messageLog.companyId, companyId),
       ),
     )
     .returning();

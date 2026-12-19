@@ -94,7 +94,6 @@ does not read them yet, because `src/server/gateway/create-gateway.ts` still rea
 `TWILIO_*` from the environment. The bullets below are the original spec; the
 gateway bullet is the part still open.
 
-
 - Admin-only page: Twilio (Account SID, Auth Token, sending number or
   Messaging Service SID) stored **encrypted at rest** (libsodium sealed box,
   key from env `WAYCHECK_CREDENTIALS_KEY`), never rendered after save
@@ -167,7 +166,6 @@ approval card, Fallback ladder on no-answer and auto-deny timeout. Check these
 before relying on S3.
 
 The original spec follows.
-
 
 - Approver role exists in Better Auth members. SMS approval to the Approver
   with YES/NO, Console card, Fallback ladder on no-answer, auto-deny at the

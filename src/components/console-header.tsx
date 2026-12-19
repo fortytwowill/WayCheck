@@ -1,13 +1,20 @@
-'use client';
+"use client";
 
-import { ActionIcon, Button, Group, Menu, Title, useMantineColorScheme } from '@mantine/core';
-import { IconCheck, IconLogout, IconMenu2 } from '@tabler/icons-react';
-import NextImage from 'next/image';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import {
+  ActionIcon,
+  Button,
+  Group,
+  Menu,
+  Title,
+  useMantineColorScheme,
+} from "@mantine/core";
+import { IconCheck, IconLogout, IconMenu2 } from "@tabler/icons-react";
+import NextImage from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 
-import { SignOutButton, useSignOut } from '@/components/sign-out-button';
-import { THEME_OPTIONS, ThemeToggle } from '@/components/theme-toggle';
+import { SignOutButton, useSignOut } from "@/components/sign-out-button";
+import { THEME_OPTIONS, ThemeToggle } from "@/components/theme-toggle";
 
 /**
  * The Console's page header: logo, page title, links to the other pages, Sign
@@ -31,11 +38,15 @@ import { THEME_OPTIONS, ThemeToggle } from '@/components/theme-toggle';
  */
 
 /** Every Console page, in the order the header lists them on every page. */
-const PAGES: readonly { readonly href: string; readonly label: string; readonly adminOnly?: true }[] = [
-  { href: '/console/live-board', label: 'Live Board' },
-  { href: '/console/reports', label: 'Reports' },
-  { href: '/console/travellers', label: 'Travellers' },
-  { href: '/console/settings', label: 'Settings', adminOnly: true },
+const PAGES: readonly {
+  readonly href: string;
+  readonly label: string;
+  readonly adminOnly?: true;
+}[] = [
+  { href: "/console/live-board", label: "Live Board" },
+  { href: "/console/reports", label: "Reports" },
+  { href: "/console/travellers", label: "Travellers" },
+  { href: "/console/settings", label: "Settings", adminOnly: true },
 ];
 
 interface ConsoleHeaderProps {
@@ -51,7 +62,13 @@ export function ConsoleHeader({ title, canManage }: ConsoleHeaderProps) {
   return (
     <Group justify="space-between" align="center">
       <Group gap="sm" align="center" wrap="nowrap">
-        <NextImage src="/icon.webp" alt="Waycheck" width={36} height={36} loading="eager" />
+        <NextImage
+          src="/icon.webp"
+          alt="Waycheck"
+          width={36}
+          height={36}
+          loading="eager"
+        />
         <Title order={1} size="h2" textWrap="nowrap">
           {title}
         </Title>
@@ -60,11 +77,11 @@ export function ConsoleHeader({ title, canManage }: ConsoleHeaderProps) {
         {pages.map((page) => (
           <Button
             key={page.href}
-            variant={page.href === pathname ? 'filled' : 'light'}
+            variant={page.href === pathname ? "filled" : "light"}
             size="compact-sm"
             component={Link}
             href={page.href}
-            aria-current={page.href === pathname ? 'page' : undefined}
+            aria-current={page.href === pathname ? "page" : undefined}
           >
             {page.label}
           </Button>
@@ -91,19 +108,27 @@ function PhoneMenu({
   return (
     <Menu position="bottom-end" width={200}>
       <Menu.Target>
-        <ActionIcon variant="default" size="lg" ml="auto" hiddenFrom="sm" aria-label="Menu">
+        <ActionIcon
+          variant="default"
+          size="lg"
+          ml="auto"
+          hiddenFrom="sm"
+          aria-label="Menu"
+        >
           <IconMenu2 size={18} />
         </ActionIcon>
       </Menu.Target>
       {/* A phone held sideways is about 360px tall, less than the seven entries: the list scrolls instead of running off the screen. */}
-      <Menu.Dropdown mah="calc(100dvh - 6rem)" style={{ overflowY: 'auto' }}>
+      <Menu.Dropdown mah="calc(100dvh - 6rem)" style={{ overflowY: "auto" }}>
         {pages.map((page) => (
           <Menu.Item
             key={page.href}
             component={Link}
             href={page.href}
-            aria-current={page.href === pathname ? 'page' : undefined}
-            rightSection={page.href === pathname ? <IconCheck size={14} /> : undefined}
+            aria-current={page.href === pathname ? "page" : undefined}
+            rightSection={
+              page.href === pathname ? <IconCheck size={14} /> : undefined
+            }
           >
             {page.label}
           </Menu.Item>
@@ -113,12 +138,18 @@ function PhoneMenu({
         <Menu.RadioGroup
           value={colorScheme}
           onChange={(value) => {
-            const chosen = THEME_OPTIONS.find((option) => option.value === value);
+            const chosen = THEME_OPTIONS.find(
+              (option) => option.value === value,
+            );
             if (chosen) setColorScheme(chosen.value);
           }}
         >
           {THEME_OPTIONS.map((option) => (
-            <Menu.RadioItem key={option.value} value={option.value} rightSection={option.icon}>
+            <Menu.RadioItem
+              key={option.value}
+              value={option.value}
+              rightSection={option.icon}
+            >
               {option.label}
             </Menu.RadioItem>
           ))}

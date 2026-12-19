@@ -1,4 +1,4 @@
-import type { Config } from '../config';
+import type { Config } from "../config";
 
 /**
  * The voice half of the escalation. `SPEC.md` Reliability 2 switches an
@@ -15,7 +15,7 @@ import type { Config } from '../config';
  * whenever `SMS_PROVIDER=twilio`.
  */
 export function voiceScriptUrl(config: Config, messageId: string): string {
-  const base = config.publicBaseUrl ?? 'http://127.0.0.1:3000';
+  const base = config.publicBaseUrl ?? "http://127.0.0.1:3000";
   return new URL(`/api/voice/script?messageId=${messageId}`, base).toString();
 }
 
@@ -28,11 +28,11 @@ export function voiceScriptUrl(config: Config, messageId: string): string {
  */
 export function escapeXml(value: string): string {
   return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;');
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&apos;");
 }
 
 /**
@@ -58,13 +58,13 @@ export function checkInCallTwiml(input: {
 }): string {
   return (
     '<?xml version="1.0" encoding="UTF-8"?>' +
-    '<Response>' +
+    "<Response>" +
     `<Gather numDigits="1" timeout="${String(GATHER_TIMEOUT_SECONDS)}" action="${escapeXml(input.actionUrl)}" method="POST">` +
     `<Say voice="alice">${escapeXml(input.script)}</Say>` +
-    '</Gather>' +
+    "</Gather>" +
     // Reached only when no key is pressed. The call ends and T2 decides.
-    `<Say voice="alice">${escapeXml('No key was pressed. Waycheck will tell your Monitor.')}</Say>` +
-    '</Response>'
+    `<Say voice="alice">${escapeXml("No key was pressed. Waycheck will tell your Monitor.")}</Say>` +
+    "</Response>"
   );
 }
 
@@ -83,10 +83,10 @@ export function alertCallTwiml(body: string): string {
   const spoken = escapeXml(body);
   return (
     '<?xml version="1.0" encoding="UTF-8"?>' +
-    '<Response>' +
+    "<Response>" +
     `<Say voice="alice">${spoken}</Say>` +
     '<Pause length="1"/>' +
     `<Say voice="alice">${spoken}</Say>` +
-    '</Response>'
+    "</Response>"
   );
 }

@@ -1,4 +1,4 @@
-import type { MessagingProbe } from '../gateway/message-gateway';
+import type { MessagingProbe } from "../gateway/message-gateway";
 
 /**
  * Turns what the provider said into the verdict the hourly check stores. Pure, so
@@ -17,23 +17,26 @@ function refused(detail: string): MessagingVerdict {
 }
 
 export function assessMessaging(probe: MessagingProbe): MessagingVerdict {
-  if (probe.kind === 'no_credentials') {
-    return refused('No Twilio credentials are saved in Settings.');
+  if (probe.kind === "no_credentials") {
+    return refused("No Twilio credentials are saved in Settings.");
   }
-  if (probe.kind === 'failed') {
-    return refused(`Twilio could not be reached or refused the credentials: ${probe.reason}`);
+  if (probe.kind === "failed") {
+    return refused(
+      `Twilio could not be reached or refused the credentials: ${probe.reason}`,
+    );
   }
-  if (probe.accountStatus !== 'active') {
+  if (probe.accountStatus !== "active") {
     return refused(`The Twilio account is ${probe.accountStatus}.`);
   }
   if (!probe.numberFound) {
-    return refused('The sending number is not in the Twilio account.');
+    return refused("The sending number is not in the Twilio account.");
   }
   if (!probe.smsCapable) {
-    return refused('The sending number cannot send SMS.');
+    return refused("The sending number cannot send SMS.");
   }
   return {
     ok: true,
-    detail: 'Twilio answered: the account is active and the number can send SMS.',
+    detail:
+      "Twilio answered: the account is active and the number can send SMS.",
   };
 }

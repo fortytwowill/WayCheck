@@ -1,10 +1,10 @@
-'use client';
+"use client";
 
-import { MantineProvider } from '@mantine/core';
-import { Notifications } from '@mantine/notifications';
-import type { ReactNode } from 'react';
-import { NativeStatusBar } from '@/components/native-status-bar';
-import { cssVariablesResolver, theme } from '@/theme';
+import { MantineProvider } from "@mantine/core";
+import { Notifications } from "@mantine/notifications";
+import type { ReactNode } from "react";
+import { NativeStatusBar } from "@/components/native-status-bar";
+import { cssVariablesResolver, theme } from "@/theme";
 
 interface ProvidersProps {
   children: ReactNode;
@@ -17,7 +17,11 @@ interface ProvidersProps {
  */
 export function Providers({ children }: ProvidersProps) {
   return (
-    <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="auto">
+    <MantineProvider
+      theme={theme}
+      cssVariablesResolver={cssVariablesResolver}
+      defaultColorScheme="auto"
+    >
       <NativeStatusBar />
       {/* Green and yellow toasts close themselves. Every red one is shown with autoClose: false: a failure that fades is a failure nobody saw. */}
       <Notifications position="bottom-right" />

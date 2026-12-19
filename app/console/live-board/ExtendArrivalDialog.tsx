@@ -1,13 +1,22 @@
-'use client';
+"use client";
 
-import { Alert, Button, Group, Modal, Stack, Text, Textarea, TextInput } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
-import { useState } from 'react';
+import {
+  Alert,
+  Button,
+  Group,
+  Modal,
+  Stack,
+  Text,
+  Textarea,
+  TextInput,
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { useState } from "react";
 
-import { clockTime } from '@/components/clock-time';
-import { CallButton } from '@/components/phone-link';
-import { formatPhone } from '@/server/domain/phone';
-import { MONITOR_NOTE_MAX_CHARS } from '@/server/config';
+import { clockTime } from "@/components/clock-time";
+import { CallButton } from "@/components/phone-link";
+import { formatPhone } from "@/server/domain/phone";
+import { MONITOR_NOTE_MAX_CHARS } from "@/server/config";
 
 /**
  * A Monitor adds time to an underway Journey after agreeing a new arrival with
@@ -30,7 +39,10 @@ interface Props {
 interface ExtendedJson {
   readonly newArrival: string;
   readonly riskScoreAfter: number | null;
-  readonly approval: { readonly state: string; readonly denialCause: string | null } | null;
+  readonly approval: {
+    readonly state: string;
+    readonly denialCause: string | null;
+  } | null;
 }
 
 export function ExtendArrivalDialog({
@@ -42,8 +54,8 @@ export function ExtendArrivalDialog({
   onClose,
   onDone,
 }: Props) {
-  const [arrival, setArrival] = useState('');
-  const [reason, setReason] = useState('');
+  const [arrival, setArrival] = useState("");
+  const [reason, setReason] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,38 +63,54 @@ export function ExtendArrivalDialog({
     setSending(true);
     setError(null);
     try {
-      const response = await fetch(`/api/console/journeys/${journeyId}/extension`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ arrival, reason }),
-      });
+      const response = await fetch(
+        `/api/console/journeys/${journeyId}/extension`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ arrival, reason }),
+        },
+      );
       if (response.status === 201) {
         const body = (await response.json()) as ExtendedJson;
         let message = `Arrival moved to ${clockTime(body.newArrival, timeZone)}.`;
-        if (body.approval?.state === 'pending') {
+        if (body.approval?.state === "pending") {
           message += ` The Risk Score rose to ${String(body.riskScoreAfter)}, so an Approver has been asked.`;
-        } else if (body.approval?.denialCause === 'no_approver') {
-          message += ' It needs Approval, but no Approver is set up, so it is recorded as not approved.';
+        } else if (body.approval?.denialCause === "no_approver") {
+          message +=
+            " It needs Approval, but no Approver is set up, so it is recorded as not approved.";
         }
-        notifications.show({ color: 'green', message });
+        notifications.show({ color: "green", message });
         onDone();
         return;
       }
-      const body = (await response.json().catch(() => ({}))) as { error?: string };
-      setError(body.error ?? `The time could not be added (${String(response.status)}).`);
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      setError(
+        body.error ??
+          `The time could not be added (${String(response.status)}).`,
+      );
     } catch {
-      setError('The time could not be added. Check your connection and try again.');
+      setError(
+        "The time could not be added. Check your connection and try again.",
+      );
     } finally {
       setSending(false);
     }
   }
 
   return (
-    <Modal opened title={`Add time to ${travellerName}'s Journey`} onClose={onClose}>
+    <Modal
+      opened
+      title={`Add time to ${travellerName}'s Journey`}
+      onClose={onClose}
+    >
       <Stack gap="md">
         <Text size="sm">
-          Call {travellerName} on {formatPhone(travellerPhone)} first and agree a new arrival time.
-          Expected now at {clockTime(expectedArrival, timeZone)}.
+          Call {travellerName} on {formatPhone(travellerPhone)} first and agree
+          a new arrival time. Expected now at{" "}
+          {clockTime(expectedArrival, timeZone)}.
         </Text>
         <CallButton name={travellerName} phone={travellerPhone} />
         <TextInput
@@ -112,7 +140,7 @@ export function ExtendArrivalDialog({
           </Button>
           <Button
             loading={sending}
-            disabled={arrival === '' || reason.trim() === ''}
+            disabled={arrival === "" || reason.trim() === ""}
             onClick={() => void submit()}
           >
             Add time

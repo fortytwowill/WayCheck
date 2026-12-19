@@ -1,6 +1,6 @@
-import { insertDirectSend, markFailed, markSent } from '../db/repo/message-log';
-import { SendFailedError } from '../gateway/message-gateway';
-import type { WatchdogDeps } from './cycle';
+import { insertDirectSend, markFailed, markSent } from "../db/repo/message-log";
+import { SendFailedError } from "../gateway/message-gateway";
+import type { WatchdogDeps } from "./cycle";
 
 /**
  * One text sent by the Watchdog itself, outside the outbox and outside the job
@@ -62,12 +62,13 @@ export async function sendDirect(
       body: message.body,
     }));
   } catch (error: unknown) {
-    const reason = error instanceof SendFailedError ? error.message : String(error);
+    const reason =
+      error instanceof SendFailedError ? error.message : String(error);
     // The row was born `sending` with this worker's claim (`attempts` 1), and
     // the sweep never recovers Watchdog rows, so the claim always holds.
     await markFailed(deps.db, row, reason, now);
     // Invariant 1: a failed alert leaves a `failed` row and an error line.
-    deps.log.error('watchdog: a direct send failed', {
+    deps.log.error("watchdog: a direct send failed", {
       messageId: row.id,
       purpose: message.purpose,
       journeyId: message.journeyId,
@@ -84,7 +85,7 @@ export async function sendDirect(
   try {
     await markSent(deps.db, row.id, providerSid, now);
   } catch (error: unknown) {
-    deps.log.error('watchdog: the text was sent but recording it failed', {
+    deps.log.error("watchdog: the text was sent but recording it failed", {
       messageId: row.id,
       purpose: message.purpose,
       journeyId: message.journeyId,
