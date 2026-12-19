@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { useComputedColorScheme } from '@mantine/core';
-import { useEffect } from 'react';
+import { useComputedColorScheme } from "@mantine/core";
+import { useEffect } from "react";
 
 /** What the Capacitor bridge puts on `window` inside the mobile shell (mobile/). */
 interface CapacitorBridge {
@@ -9,7 +9,7 @@ interface CapacitorBridge {
   getPlatform?: () => string;
   Plugins?: {
     StatusBar?: {
-      setStyle: (options: { style: 'DARK' | 'LIGHT' }) => Promise<void>;
+      setStyle: (options: { style: "DARK" | "LIGHT" }) => Promise<void>;
       setBackgroundColor: (options: { color: string }) => Promise<void>;
       setOverlaysWebView: (options: { overlay: boolean }) => Promise<void>;
     };
@@ -23,10 +23,12 @@ interface CapacitorBridge {
 export function toHexColour(value: string): string | null {
   const hex = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(value.trim());
   if (hex?.[1]) {
-    const digits = hex[1].length === 3 ? hex[1].replace(/./g, '$&$&') : hex[1];
+    const digits = hex[1].length === 3 ? hex[1].replace(/./g, "$&$&") : hex[1];
     return `#${digits.toLowerCase()}`;
   }
-  const match = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(value.trim());
+  const match = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(
+    value.trim(),
+  );
   if (!match) {
     return null;
   }
@@ -35,8 +37,8 @@ export function toHexColour(value: string): string | null {
   }
   return `#${match
     .slice(1, 4)
-    .map((part) => Number(part).toString(16).padStart(2, '0'))
-    .join('')}`;
+    .map((part) => Number(part).toString(16).padStart(2, "0"))
+    .join("")}`;
 }
 
 /**
@@ -46,7 +48,7 @@ export function toHexColour(value: string): string | null {
  */
 export function applyNativeStatusBar(
   host: Window,
-  scheme: 'light' | 'dark',
+  scheme: "light" | "dark",
   background: string | null,
 ): void {
   const bridge = (host as Window & { Capacitor?: CapacitorBridge }).Capacitor;
@@ -55,13 +57,17 @@ export function applyNativeStatusBar(
     return;
   }
   try {
-    void statusBar.setStyle({ style: scheme === 'dark' ? 'DARK' : 'LIGHT' }).catch(() => {});
+    void statusBar
+      .setStyle({ style: scheme === "dark" ? "DARK" : "LIGHT" })
+      .catch(() => {});
     // iOS has no status bar background. Android paints one only when the WebView
     // does not sit under the bar, so stop the overlay first.
-    if (bridge.getPlatform?.() === 'android') {
+    if (bridge.getPlatform?.() === "android") {
       void statusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
       if (background) {
-        void statusBar.setBackgroundColor({ color: background }).catch(() => {});
+        void statusBar
+          .setBackgroundColor({ color: background })
+          .catch(() => {});
       }
     }
   } catch {
@@ -74,14 +80,14 @@ export function applyNativeStatusBar(
  * light on a dark phone, which leaves white glyphs on a white page.
  */
 export function NativeStatusBar() {
-  const scheme = useComputedColorScheme('light');
+  const scheme = useComputedColorScheme("light");
 
   useEffect(() => {
     // Mantine keeps the page colour in --mantine-color-body; the body's own
     // background can still be transparent at this point.
     const root = getComputedStyle(document.documentElement);
     const background =
-      toHexColour(root.getPropertyValue('--mantine-color-body')) ??
+      toHexColour(root.getPropertyValue("--mantine-color-body")) ??
       toHexColour(getComputedStyle(document.body).backgroundColor);
     applyNativeStatusBar(window, scheme, background);
   }, [scheme]);

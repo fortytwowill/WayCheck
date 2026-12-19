@@ -1,12 +1,19 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-import { findCompanyIdByProviderSid, recordDeliveryReceipt } from '@/server/db/repo/message-log';
-import type { MessageLog } from '@/server/db/schema';
-import { mapCallStatus, mapProviderStatus, type DeliveryStatus } from '@/server/domain/delivery';
-import { verifyTwilioWebhook } from '@/server/gateway/twilio-webhook';
-import { handleAlertDeliveryReceipt } from '@/server/monitor-alerts';
-import { webContext } from '@/server/web-context';
-import { enqueueWebJob } from '@/server/web-deps';
+import {
+  findCompanyIdByProviderSid,
+  recordDeliveryReceipt,
+} from "@/server/db/repo/message-log";
+import type { MessageLog } from "@/server/db/schema";
+import {
+  mapCallStatus,
+  mapProviderStatus,
+  type DeliveryStatus,
+} from "@/server/domain/delivery";
+import { verifyTwilioWebhook } from "@/server/gateway/twilio-webhook";
+import { handleAlertDeliveryReceipt } from "@/server/monitor-alerts";
+import { webContext } from "@/server/web-context";
+import { enqueueWebJob } from "@/server/web-deps";
 
 /**
  * Twilio's delivery receipts. `SPEC.md` Reliability 1: an alert counts as
@@ -18,7 +25,7 @@ import { enqueueWebJob } from '@/server/web-deps';
  * record claim someone was told when nobody was.
  */
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 /**
  * Twilio posts a message receipt and a call receipt to the same URL with
@@ -43,23 +50,25 @@ interface Receipt {
   readonly providerSid: string;
   readonly rawStatus: string;
   readonly status: DeliveryStatus | undefined;
-  readonly channel: 'sms' | 'voice';
+  readonly channel: "sms" | "voice";
   readonly errorCode: string | undefined;
 }
 
 /** Reads whichever receipt arrived, and maps it with the right table. */
-function readReceipt(params: Readonly<Record<string, string>>): Receipt | undefined {
+function readReceipt(
+  params: Readonly<Record<string, string>>,
+): Receipt | undefined {
   const parsed = receiptSchema.safeParse(params);
   if (!parsed.success) {
     return undefined;
   }
 
-  if ('CallSid' in parsed.data) {
+  if ("CallSid" in parsed.data) {
     return {
       providerSid: parsed.data.CallSid,
       rawStatus: parsed.data.CallStatus,
       status: mapCallStatus(parsed.data.CallStatus),
-      channel: 'voice',
+      channel: "voice",
       errorCode: parsed.data.ErrorCode,
     };
   }
@@ -68,7 +77,7 @@ function readReceipt(params: Readonly<Record<string, string>>): Receipt | undefi
     providerSid: parsed.data.MessageSid,
     rawStatus: parsed.data.MessageStatus,
     status: mapProviderStatus(parsed.data.MessageStatus),
-    channel: 'sms',
+    channel: "sms",
     errorCode: parsed.data.ErrorCode,
   };
 }
@@ -79,11 +88,13 @@ export async function POST(request: Request): Promise<Response> {
   const verified = await verifyTwilioWebhook(
     request,
     context,
-    '/api/sms/status',
-    'delivery receipt',
+    "/api/sms/status",
+    "delivery receipt",
     (params) => {
       const sid = params.MessageSid ?? params.CallSid;
-      return sid ? findCompanyIdByProviderSid(context.db, sid) : Promise.resolve(undefined);
+      return sid
+        ? findCompanyIdByProviderSid(context.db, sid)
+        : Promise.resolve(undefined);
     },
   );
   if (verified instanceof Response) return verified;
@@ -92,9 +103,12 @@ export async function POST(request: Request): Promise<Response> {
   const receipt = readReceipt(params);
 
   if (!receipt) {
-    log.error('delivery receipt rejected: a signed request was missing fields', {
-      fields: Object.keys(params).sort().join(','),
-    });
+    log.error(
+      "delivery receipt rejected: a signed request was missing fields",
+      {
+        fields: Object.keys(params).sort().join(","),
+      },
+    );
     return new Response(null, { status: 400 });
   }
 
@@ -104,7 +118,7 @@ export async function POST(request: Request): Promise<Response> {
     // Invariant 1: an unrecognised status is never guessed at. Guessing
     // `delivered` is the dangerous direction, so the row is left alone and the
     // value is logged for whoever adds it.
-    log.warn('delivery receipt ignored: an unrecognised provider status', {
+    log.warn("delivery receipt ignored: an unrecognised provider status", {
       providerSid: receipt.providerSid,
       providerStatus: receipt.rawStatus,
       channel: receipt.channel,
@@ -119,7 +133,13 @@ export async function POST(request: Request): Promise<Response> {
     // The signed receipt and the work it triggers commit together (Issue C2a):
     // a receipt that armed no deadline or rolled back must not answer 204.
     row = await context.db.transaction(async (tx) => {
-      const updated = await recordDeliveryReceipt(tx, receipt.providerSid, status, error, now);
+      const updated = await recordDeliveryReceipt(
+        tx,
+        receipt.providerSid,
+        status,
+        error,
+        now,
+      );
       if (updated && updated.monitorAlertId !== null) {
         await handleAlertDeliveryReceipt({
           tx,
@@ -133,7 +153,7 @@ export async function POST(request: Request): Promise<Response> {
       return updated;
     });
   } catch (cause: unknown) {
-    log.error('delivery receipt failed; the receipt and its work rolled back', {
+    log.error("delivery receipt failed; the receipt and its work rolled back", {
       providerSid: receipt.providerSid,
       providerStatus: receipt.rawStatus,
       error: cause,
@@ -144,15 +164,15 @@ export async function POST(request: Request): Promise<Response> {
   if (!row) {
     // Either the SID is unknown, or the row is already terminal and a late or
     // replayed receipt must not move it.
-    log.info('delivery receipt applied to no row', {
+    log.info("delivery receipt applied to no row", {
       providerSid: receipt.providerSid,
       providerStatus: receipt.rawStatus,
     });
     return new Response(null, { status: 204 });
   }
 
-  const level = status === 'delivered' || status === 'sent' ? 'info' : 'warn';
-  log[level]('delivery receipt recorded', {
+  const level = status === "delivered" || status === "sent" ? "info" : "warn";
+  log[level]("delivery receipt recorded", {
     messageId: row.id,
     purpose: row.purpose,
     providerSid: receipt.providerSid,

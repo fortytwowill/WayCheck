@@ -1,4 +1,4 @@
-import { MS_PER_SECOND } from '../clock';
+import { MS_PER_SECOND } from "../clock";
 
 /**
  * The Watchdog's verdict, as a pure function of what it measured.
@@ -17,10 +17,10 @@ import { MS_PER_SECOND } from '../clock';
  * strings are a record a person reads later, not an internal enum.
  */
 export type HealthReason =
-  | 'database_unreachable'
-  | 'worker_heartbeat_missing'
-  | 'worker_heartbeat_stale'
-  | 'jobs_overdue';
+  | "database_unreachable"
+  | "worker_heartbeat_missing"
+  | "worker_heartbeat_stale"
+  | "jobs_overdue";
 
 export interface HealthInput {
   /** Whether a trivial query reached Postgres on this cycle. */
@@ -57,19 +57,24 @@ export function assessHealth(input: HealthInput): HealthVerdict {
   // A database that does not answer makes the other two checks unanswerable:
   // both read from it. Reported alone, so the log says what actually broke.
   if (!input.databaseUp) {
-    return { healthy: false, reasons: ['database_unreachable'], beatAgeMs: null };
+    return {
+      healthy: false,
+      reasons: ["database_unreachable"],
+      beatAgeMs: null,
+    };
   }
 
-  const beatAgeMs = input.workerBeatAt === null ? null : beatAge(input.now, input.workerBeatAt);
+  const beatAgeMs =
+    input.workerBeatAt === null ? null : beatAge(input.now, input.workerBeatAt);
 
   if (beatAgeMs === null) {
-    reasons.push('worker_heartbeat_missing');
+    reasons.push("worker_heartbeat_missing");
   } else if (beatAgeMs > input.staleAfterSec * MS_PER_SECOND) {
-    reasons.push('worker_heartbeat_stale');
+    reasons.push("worker_heartbeat_stale");
   }
 
   if (input.overdueJobs > 0) {
-    reasons.push('jobs_overdue');
+    reasons.push("jobs_overdue");
   }
 
   return { healthy: reasons.length === 0, reasons, beatAgeMs };
@@ -77,5 +82,5 @@ export function assessHealth(input: HealthInput): HealthVerdict {
 
 /** The `reasons` column on an outage row, and the field in a log line. */
 export function formatReasons(reasons: readonly HealthReason[]): string {
-  return reasons.join(',');
+  return reasons.join(",");
 }

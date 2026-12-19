@@ -8,13 +8,13 @@ Coverage stays on Node. vitest's v8 coverage provider reads the V8 engine's coun
 
 Time zone data decided the shape of the image. Bun 1.4.4 on Linux carries time zone data older than tzdata 2026e and reads `America/Edmonton` one hour wrong for any date after October 2026, which would schedule every Alberta Check-in an hour off. The offsets in minutes from UTC at 2027-01-15T12:00Z:
 
-| Runtime | Time zone data | Edmonton |
-|---|---|---|
-| Node 22 in `node:22-bookworm-slim` | 2026e | -360 |
-| Bun 1.4.4 on macOS (reads the system's data) | not reported | -360 |
-| Node 26.5.0 on macOS | 2026a | -420 |
-| Bun 1.4.4 on Linux, its own data | not reported | -420 |
-| Bun 1.4.4 on Linux with `ICU_TIMEZONE_FILES_DIR` at ICU 2026f | not reported | -360 |
+| Runtime                                                       | Time zone data | Edmonton |
+| ------------------------------------------------------------- | -------------- | -------- |
+| Node 22 in `node:22-bookworm-slim`                            | 2026e          | -360     |
+| Bun 1.4.4 on macOS (reads the system's data)                  | not reported   | -360     |
+| Node 26.5.0 on macOS                                          | 2026a          | -420     |
+| Bun 1.4.4 on Linux, its own data                              | not reported   | -420     |
+| Bun 1.4.4 on Linux with `ICU_TIMEZONE_FILES_DIR` at ICU 2026f | not reported   | -360     |
 
 The image therefore downloads ICU's 2026f time zone files, pinned by commit and SHA-256, and its last build step fails unless Edmonton reads 06:00. The alternative, keeping Node for the three processes, would have kept the old runtime for exactly the code that matters most. Bun does not report a tzdata version, so `tz_baseline.tzdata` reads `unknown` on Bun; `src/server/tz-guard.ts` still compares the offsets themselves, so a disagreement between processes is still refused. Updating the files is in `docs/DEPLOYMENT.md`.
 
@@ -22,22 +22,22 @@ Two small differences in HTTP responses come from the engine, not from Waycheck 
 
 Measured on one Apple Silicon Mac, same code and the same throwaway Postgres for both, medians of the runs shown. Load is `ab -n 3000 -c 20`; `/api/health` makes one database round trip per request.
 
-| Metric | Node 26.5.0 + pnpm 11.8.0 | Bun 1.4.4 |
-|---|---|---|
-| Install, warm cache (s, 1 run) | 5.59 | 1.51 |
-| Production build (s, 3 runs) | 12.07 | 13.72 |
-| Build peak memory (MB) | 1700 | 1731 |
-| Test suite (s, 3 runs) | 23.58 | 21.42 |
-| Web start, cold (ms) | 669 | 434 |
-| Web start, warm (ms, 4 runs) | 750 | 699 |
-| Web idle memory (MB, 5 runs) | 114.0 | 78.3 |
-| `/sign-in` requests per second | 5259 | 7664 |
-| `/sign-in` mean / p95 latency (ms) | 3.80 / 6 | 2.61 / 4 |
-| `/api/health` requests per second | 2512 | 4349 |
-| `/api/health` mean / p95 latency (ms) | 7.96 / 13 | 4.60 / 9 |
-| Web peak memory under `/api/health` load (MB) | 292 | 304 |
-| Worker ready (ms, 5 runs) | 1138 | 363 |
-| Worker idle memory (MB) | 155 | 61 |
-| Watchdog idle memory (MB) | 141 | 43 |
+| Metric                                        | Node 26.5.0 + pnpm 11.8.0 | Bun 1.4.4 |
+| --------------------------------------------- | ------------------------- | --------- |
+| Install, warm cache (s, 1 run)                | 5.59                      | 1.51      |
+| Production build (s, 3 runs)                  | 12.07                     | 13.72     |
+| Build peak memory (MB)                        | 1700                      | 1731      |
+| Test suite (s, 3 runs)                        | 23.58                     | 21.42     |
+| Web start, cold (ms)                          | 669                       | 434       |
+| Web start, warm (ms, 4 runs)                  | 750                       | 699       |
+| Web idle memory (MB, 5 runs)                  | 114.0                     | 78.3      |
+| `/sign-in` requests per second                | 5259                      | 7664      |
+| `/sign-in` mean / p95 latency (ms)            | 3.80 / 6                  | 2.61 / 4  |
+| `/api/health` requests per second             | 2512                      | 4349      |
+| `/api/health` mean / p95 latency (ms)         | 7.96 / 13                 | 4.60 / 9  |
+| Web peak memory under `/api/health` load (MB) | 292                       | 304       |
+| Worker ready (ms, 5 runs)                     | 1138                      | 363       |
+| Worker idle memory (MB)                       | 155                       | 61        |
+| Watchdog idle memory (MB)                     | 141                       | 43        |
 
 Bun builds slightly slower and peaks a little higher under load; everything else is faster or smaller. The Bun column is the hoisted layout; an earlier run with the isolated layout measured `/api/health` at 6229 requests per second and web idle memory at 147 MB, so single-run numbers on a laptop move by that much. They are a comparison, not a capacity plan.

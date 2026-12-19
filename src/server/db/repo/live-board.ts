@@ -1,22 +1,27 @@
-import { sql } from 'drizzle-orm';
+import { sql } from "drizzle-orm";
 
-import { WATCHDOG_INTERVAL_DEFAULT_SEC } from '../../config';
-import { attentionRank } from '../../domain/live-board';
-import { WATCHDOG_PURPOSES_SQL } from './message-log';
-import { monitorAlertSourceActiveSql } from './monitor-alert';
-import { findMessagingHealth } from './messaging-health';
-import { toDate, toDateOrNull, type RawTimestamp } from './raw-timestamp';
-import { readWatchdogIntervalSec } from './platform-setting';
-import { findOpenOutage, readBeat, WATCHDOG_PROCESS, WORKER_PROCESS } from './watchdog';
-import type { Executor } from '../client';
-import type { ApprovalState, MonitorAlertPurpose } from '../schema';
-import { MS_PER_SECOND } from '../../clock';
+import { WATCHDOG_INTERVAL_DEFAULT_SEC } from "../../config";
+import { attentionRank } from "../../domain/live-board";
+import { WATCHDOG_PURPOSES_SQL } from "./message-log";
+import { monitorAlertSourceActiveSql } from "./monitor-alert";
+import { findMessagingHealth } from "./messaging-health";
+import { toDate, toDateOrNull, type RawTimestamp } from "./raw-timestamp";
+import { readWatchdogIntervalSec } from "./platform-setting";
+import {
+  findOpenOutage,
+  readBeat,
+  WATCHDOG_PROCESS,
+  WORKER_PROCESS,
+} from "./watchdog";
+import type { Executor } from "../client";
+import type { ApprovalState, MonitorAlertPurpose } from "../schema";
+import { MS_PER_SECOND } from "../../clock";
 
 /** One open Monitor alert as the Live Board needs it to offer its acknowledgement action. */
 export interface BoardMonitorAlert {
   readonly id: number;
   readonly purpose: MonitorAlertPurpose;
-  readonly exhaustionReason: 'undelivered' | 'unacknowledged' | null;
+  readonly exhaustionReason: "undelivered" | "unacknowledged" | null;
 }
 
 /**
@@ -107,7 +112,10 @@ export interface LiveBoard {
  * board refreshes every 15 seconds per viewer, and a row assembled from four
  * queries could show a Check-in as both answered and overdue.
  */
-async function readRows(exec: Executor, companyId: string): Promise<readonly BoardRow[]> {
+async function readRows(
+  exec: Executor,
+  companyId: string,
+): Promise<readonly BoardRow[]> {
   const rows = await exec.execute<{
     journey_id: string;
     traveller_name: string;
@@ -167,14 +175,14 @@ async function readRows(exec: Executor, companyId: string): Promise<readonly Boa
            and a.company_id = j.company_id
            and a.acknowledged_at is null
            and a.exhaustion_reason = 'undelivered'
-           and ${monitorAlertSourceActiveSql(sql.raw('a'), sql.raw('aj'))}) as undelivered_exhausted_count,
+           and ${monitorAlertSourceActiveSql(sql.raw("a"), sql.raw("aj"))}) as undelivered_exhausted_count,
       (select count(*)::int from monitor_alert a
          join journey aj on aj.id = a.journey_id
          where a.journey_id = j.id
            and a.company_id = j.company_id
            and a.acknowledged_at is null
            and a.exhaustion_reason = 'unacknowledged'
-           and ${monitorAlertSourceActiveSql(sql.raw('a'), sql.raw('aj'))}) as unacknowledged_alert_count,
+           and ${monitorAlertSourceActiveSql(sql.raw("a"), sql.raw("aj"))}) as unacknowledged_alert_count,
       (select coalesce(json_agg(json_build_object(
            'id', a.id, 'purpose', a.purpose, 'exhaustionReason', a.exhaustion_reason
          ) order by a.id), '[]'::json)
@@ -183,7 +191,7 @@ async function readRows(exec: Executor, companyId: string): Promise<readonly Boa
          where a.journey_id = j.id
            and a.company_id = j.company_id
            and a.acknowledged_at is null
-           and ${monitorAlertSourceActiveSql(sql.raw('a'), sql.raw('aj'))}) as monitor_alerts,
+           and ${monitorAlertSourceActiveSql(sql.raw("a"), sql.raw("aj"))}) as monitor_alerts,
       exists (select 1 from incident i where i.journey_id = j.id and i.state = 'open')
                                                                as incident_open,
       (select i.type from incident i where i.journey_id = j.id and i.state = 'open')
@@ -209,7 +217,8 @@ async function readRows(exec: Executor, companyId: string): Promise<readonly Boa
     nextCheckInDueAt: toDateOrNull(row.next_check_in_due_at),
     flaggedCount: row.flagged_count,
     acknowledgedCount: row.acknowledged_count,
-    undeliveredAlertCount: row.undelivered_alert_count + row.undelivered_exhausted_count,
+    undeliveredAlertCount:
+      row.undelivered_alert_count + row.undelivered_exhausted_count,
     monitorAlerts: row.monitor_alerts,
     unacknowledgedAlertCount: row.unacknowledged_alert_count,
     riskScore: row.risk_score,
@@ -235,15 +244,17 @@ export async function readLiveBoard(
   now: Date,
   companyId: string,
 ): Promise<LiveBoard> {
-  const [rows, beatAt, outage, watchdogBeatAt, storedIntervalSec, messaging] = await Promise.all([
-    readRows(exec, companyId),
-    readBeat(exec, WORKER_PROCESS),
-    findOpenOutage(exec),
-    readBeat(exec, WATCHDOG_PROCESS),
-    readWatchdogIntervalSec(exec),
-    findMessagingHealth(exec, companyId),
-  ]);
-  const watchdogIntervalSec = storedIntervalSec ?? WATCHDOG_INTERVAL_DEFAULT_SEC;
+  const [rows, beatAt, outage, watchdogBeatAt, storedIntervalSec, messaging] =
+    await Promise.all([
+      readRows(exec, companyId),
+      readBeat(exec, WORKER_PROCESS),
+      findOpenOutage(exec),
+      readBeat(exec, WATCHDOG_PROCESS),
+      readWatchdogIntervalSec(exec),
+      findMessagingHealth(exec, companyId),
+    ]);
+  const watchdogIntervalSec =
+    storedIntervalSec ?? WATCHDOG_INTERVAL_DEFAULT_SEC;
 
   return {
     rows: [...rows].sort((a, b) => attentionRank(a) - attentionRank(b)),
@@ -251,14 +262,19 @@ export async function readLiveBoard(
       heartbeatAgeSec:
         beatAt === null
           ? null
-          : Math.max(0, Math.round((now.getTime() - beatAt.getTime()) / MS_PER_SECOND)),
+          : Math.max(
+              0,
+              Math.round((now.getTime() - beatAt.getTime()) / MS_PER_SECOND),
+            ),
       outageOpen: outage !== undefined,
       outageSince: outage?.startedAt ?? null,
       watchdogNextCheckInSec:
         watchdogBeatAt === null
           ? null
           : Math.round(
-              (watchdogBeatAt.getTime() + watchdogIntervalSec * MS_PER_SECOND - now.getTime()) /
+              (watchdogBeatAt.getTime() +
+                watchdogIntervalSec * MS_PER_SECOND -
+                now.getTime()) /
                 MS_PER_SECOND,
             ),
       watchdogIntervalSec,

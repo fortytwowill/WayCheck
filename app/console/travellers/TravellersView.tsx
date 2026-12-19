@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 import {
   Alert,
@@ -15,33 +15,35 @@ import {
   Text,
   TextInput,
   Title,
-} from '@mantine/core';
-import { notifications } from '@mantine/notifications';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
-import { clockDateTime } from '@/components/clock-time';
-import { ConsoleHeader } from '@/components/console-header';
-import { PhoneDisclosure } from '@/components/phone-disclosure';
-import { PhoneLink } from '@/components/phone-link';
-import { sendJson } from '@/components/send-json';
-import type { PersonRole } from '@/server/db/schema';
-import { formatPhone } from '@/server/domain/phone';
+import { clockDateTime } from "@/components/clock-time";
+import { ConsoleHeader } from "@/components/console-header";
+import { PhoneDisclosure } from "@/components/phone-disclosure";
+import { PhoneLink } from "@/components/phone-link";
+import { sendJson } from "@/components/send-json";
+import type { PersonRole } from "@/server/db/schema";
+import { formatPhone } from "@/server/domain/phone";
 
-import { EditTravellerDialog } from './EditTravellerDialog';
+import { EditTravellerDialog } from "./EditTravellerDialog";
 import {
   ROLE_LABEL,
   type InvitedJson,
   type SubmittedJson,
   type TravellerJson,
   type TravellersJson,
-} from './types';
+} from "./types";
 
 type Body = { error?: string; emailSent?: boolean | null; resent?: boolean };
 
-const EMAIL_WARNING = ' The email could not be sent; check Email settings.';
+const EMAIL_WARNING = " The email could not be sent; check Email settings.";
 
 /** `Name (relationship), phone`, or a dash for a Traveller enrolled before the form existed. One element, as a labelled cell needs. */
-function EmergencyContact({ who }: {
+function EmergencyContact({
+  who,
+}: {
   readonly who: {
     readonly emergencyContactName: string | null;
     readonly emergencyContactPhone: string | null;
@@ -51,8 +53,10 @@ function EmergencyContact({ who }: {
   if (who.emergencyContactName === null) return <span>—</span>;
   return (
     <span>
-      {who.emergencyContactName} ({who.emergencyContactRelationship ?? ''}),{' '}
-      {who.emergencyContactPhone && <PhoneLink phone={who.emergencyContactPhone} />}
+      {who.emergencyContactName} ({who.emergencyContactRelationship ?? ""}),{" "}
+      {who.emergencyContactPhone && (
+        <PhoneLink phone={who.emergencyContactPhone} />
+      )}
     </span>
   );
 }
@@ -67,10 +71,10 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState<string | null>(null);
   const [data, setData] = useState<TravellersJson | null>(null);
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [inviting, setInviting] = useState(false);
-  const [role, setRole] = useState<PersonRole>('traveller');
+  const [role, setRole] = useState<PersonRole>("traveller");
   const [rejecting, setRejecting] = useState<SubmittedJson | null>(null);
   const [cancelling, setCancelling] = useState<InvitedJson | null>(null);
   const [removing, setRemoving] = useState<TravellerJson | null>(null);
@@ -95,14 +99,20 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch('/api/console/travellers', { cache: 'no-store' });
-      if (!response.ok) throw new Error(`the Travellers answered ${response.status}`);
+      const response = await fetch("/api/console/travellers", {
+        cache: "no-store",
+      });
+      if (!response.ok)
+        throw new Error(`the Travellers answered ${response.status}`);
       setData((await response.json()) as TravellersJson);
       setFailed(null);
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'The Travellers could not load.';
+      const message =
+        error instanceof Error
+          ? error.message
+          : "The Travellers could not load.";
       setFailed(message);
-      notifications.show({ color: 'red', message, autoClose: false });
+      notifications.show({ color: "red", message, autoClose: false });
     } finally {
       setLoading(false);
     }
@@ -117,27 +127,33 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
     event.preventDefault();
     setInviting(true);
     try {
-      const { ok, body } = await sendJson<Body>('/api/console/travellers', 'POST', {
-        role,
-        phone: phone.trim(),
-        email: email.trim(),
-      });
+      const { ok, body } = await sendJson<Body>(
+        "/api/console/travellers",
+        "POST",
+        {
+          role,
+          phone: phone.trim(),
+          email: email.trim(),
+        },
+      );
       if (!ok) {
         notifications.show({
-          color: 'red',
-          message: body?.error ?? 'The link was not sent.',
+          color: "red",
+          message: body?.error ?? "The link was not sent.",
           autoClose: false,
         });
         return;
       }
       notifications.show({
-        color: 'green',
+        color: "green",
         message:
-          (body?.resent ? 'A new enrolment link was sent.' : 'Enrolment link sent.') +
-          (body?.emailSent === false ? EMAIL_WARNING : ''),
+          (body?.resent
+            ? "A new enrolment link was sent."
+            : "Enrolment link sent.") +
+          (body?.emailSent === false ? EMAIL_WARNING : ""),
       });
-      setPhone('');
-      setEmail('');
+      setPhone("");
+      setEmail("");
       await load();
     } finally {
       setInviting(false);
@@ -145,51 +161,68 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
   };
 
   const resend = async (row: InvitedJson) => {
-    const { ok, body } = await sendJson<Body>('/api/console/travellers', 'POST', {
-      role: row.role,
-      phone: row.invitedPhone ?? '',
-      email: row.invitedEmail ?? '',
-    });
+    const { ok, body } = await sendJson<Body>(
+      "/api/console/travellers",
+      "POST",
+      {
+        role: row.role,
+        phone: row.invitedPhone ?? "",
+        email: row.invitedEmail ?? "",
+      },
+    );
     notifications.show(
       ok
         ? {
-            color: 'green',
-            message: 'A new enrolment link was sent.' + (body?.emailSent === false ? EMAIL_WARNING : ''),
+            color: "green",
+            message:
+              "A new enrolment link was sent." +
+              (body?.emailSent === false ? EMAIL_WARNING : ""),
           }
-        : { color: 'red', message: body?.error ?? 'The link was not sent.', autoClose: false },
+        : {
+            color: "red",
+            message: body?.error ?? "The link was not sent.",
+            autoClose: false,
+          },
     );
     await load();
   };
 
   const cancel = async (row: InvitedJson) => {
-    const { ok, body } = await sendJson<Body>(`/api/console/travellers/enrolments/${row.enrolmentId}`, 'DELETE');
+    const { ok, body } = await sendJson<Body>(
+      `/api/console/travellers/enrolments/${row.enrolmentId}`,
+      "DELETE",
+    );
     setCancelling(null);
     if (!ok) {
       notifications.show({
-        color: 'red',
-        message: body?.error ?? 'The invitation was not cancelled.',
+        color: "red",
+        message: body?.error ?? "The invitation was not cancelled.",
         autoClose: false,
       });
     }
     await load();
   };
 
-  const decide = async (row: SubmittedJson, decision: 'approve' | 'reject') => {
-    const { ok, body } = await sendJson<Body>(`/api/console/travellers/enrolments/${row.enrolmentId}`, 'POST', {
-      decision,
-    });
+  const decide = async (row: SubmittedJson, decision: "approve" | "reject") => {
+    const { ok, body } = await sendJson<Body>(
+      `/api/console/travellers/enrolments/${row.enrolmentId}`,
+      "POST",
+      {
+        decision,
+      },
+    );
     if (!ok) {
       notifications.show({
-        color: 'red',
-        message: body?.error ?? 'The decision was not saved.',
+        color: "red",
+        message: body?.error ?? "The decision was not saved.",
         autoClose: false,
       });
-    } else if (decision === 'approve') {
+    } else if (decision === "approve") {
       notifications.show({
-        color: 'green',
+        color: "green",
         message:
           `${row.name} is approved and has been sent instructions.` +
-          (body?.emailSent === false ? EMAIL_WARNING : ''),
+          (body?.emailSent === false ? EMAIL_WARNING : ""),
       });
     }
     setRejecting(null);
@@ -197,9 +230,12 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
   };
 
   const remove = async (who: TravellerJson) => {
-    const { ok, body } = await sendJson<Body>(`/api/console/travellers/${who.personId}`, 'DELETE');
+    const { ok, body } = await sendJson<Body>(
+      `/api/console/travellers/${who.personId}`,
+      "DELETE",
+    );
     if (!ok) {
-      setRemoveError(body?.error ?? 'The Traveller was not removed.');
+      setRemoveError(body?.error ?? "The Traveller was not removed.");
       return;
     }
     setRemoving(null);
@@ -233,11 +269,18 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
           <Stack gap="lg" maw={960} w="100%" mx="auto">
             <Card withBorder p="lg">
               <Stack gap="sm">
-                <Title order={2} size="h4">Travellers</Title>
+                <Title order={2} size="h4">
+                  Travellers
+                </Title>
                 {data.travellers.length === 0 ? (
-                  <Text size="sm" c="dimmed">No Travellers yet.</Text>
+                  <Text size="sm" c="dimmed">
+                    No Travellers yet.
+                  </Text>
                 ) : (
-                  <Table.ScrollContainer minWidth={720} className="waycheck-rows">
+                  <Table.ScrollContainer
+                    minWidth={720}
+                    className="waycheck-rows"
+                  >
                     <Table verticalSpacing="xs">
                       <Table.Thead>
                         <Table.Tr>
@@ -251,7 +294,10 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                           <Table.Tr key={who.personId}>
                             <Table.Td>{who.name}</Table.Td>
                             <Table.Td data-label="Phone">
-                              <PhoneDisclosure phone={who.phone} name={who.name} />
+                              <PhoneDisclosure
+                                phone={who.phone}
+                                name={who.name}
+                              />
                             </Table.Td>
                             <Table.Td data-label="Emergency contact">
                               <EmergencyContact who={who} />
@@ -278,33 +324,51 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
           <Card withBorder p="lg">
             <form onSubmit={invite}>
               <Stack gap="sm">
-                <Title order={2} size="h4">Send an invitation</Title>
+                <Title order={2} size="h4">
+                  Send an invitation
+                </Title>
                 <Text size="sm" c="dimmed">
-                  Choose who you are inviting, then enter their mobile number, their email, or both. Waycheck sends
-                  them a link to a form: Travellers add an emergency contact, and Monitors and Approvers read and
-                  accept their duties. You approve each person below before they are added.
+                  Choose who you are inviting, then enter their mobile number,
+                  their email, or both. Waycheck sends them a link to a form:
+                  Travellers add an emergency contact, and Monitors and
+                  Approvers read and accept their duties. You approve each
+                  person below before they are added.
                 </Text>
-                <Text size="sm" fw={500}>Who are you inviting?</Text>
+                <Text size="sm" fw={500}>
+                  Who are you inviting?
+                </Text>
                 <SegmentedControl
                   value={role}
                   onChange={(value) => setRole(value as PersonRole)}
                   data={[
-                    { label: ROLE_LABEL.traveller, value: 'traveller' },
-                    { label: ROLE_LABEL.monitor, value: 'monitor' },
-                    { label: ROLE_LABEL.approver, value: 'approver' },
+                    { label: ROLE_LABEL.traveller, value: "traveller" },
+                    { label: ROLE_LABEL.monitor, value: "monitor" },
+                    { label: ROLE_LABEL.approver, value: "approver" },
                   ]}
                 />
                 <Flex
-                  direction={{ base: 'column', sm: 'row' }}
-                  align={{ base: 'stretch', sm: 'flex-end' }}
+                  direction={{ base: "column", sm: "row" }}
+                  align={{ base: "stretch", sm: "flex-end" }}
                   gap="md"
                   wrap="wrap"
                 >
-                  <TextInput label="Phone" type="tel" placeholder="403 555 0123" value={phone}
-                    onChange={(e) => setPhone(e.currentTarget.value)} />
-                  <TextInput label="Email" type="email" placeholder="name@example.com" value={email}
-                    onChange={(e) => setEmail(e.currentTarget.value)} />
-                  <Button type="submit" loading={inviting}>Send enrolment link</Button>
+                  <TextInput
+                    label="Phone"
+                    type="tel"
+                    placeholder="403 555 0123"
+                    value={phone}
+                    onChange={(e) => setPhone(e.currentTarget.value)}
+                  />
+                  <TextInput
+                    label="Email"
+                    type="email"
+                    placeholder="name@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.currentTarget.value)}
+                  />
+                  <Button type="submit" loading={inviting}>
+                    Send enrolment link
+                  </Button>
                 </Flex>
               </Stack>
             </form>
@@ -312,9 +376,13 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
 
           <Card withBorder p="lg">
             <Stack gap="sm">
-              <Title order={2} size="h4">Waiting for your review</Title>
+              <Title order={2} size="h4">
+                Waiting for your review
+              </Title>
               {data.submitted.length === 0 ? (
-                <Text size="sm" c="dimmed">Nobody is waiting for review.</Text>
+                <Text size="sm" c="dimmed">
+                  Nobody is waiting for review.
+                </Text>
               ) : (
                 <Table.ScrollContainer minWidth={720} className="waycheck-rows">
                   <Table verticalSpacing="xs">
@@ -333,7 +401,9 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                       {data.submitted.map((row) => (
                         <Table.Tr key={row.enrolmentId}>
                           <Table.Td>{row.name}</Table.Td>
-                          <Table.Td data-label="Role">{ROLE_LABEL[row.role]}</Table.Td>
+                          <Table.Td data-label="Role">
+                            {ROLE_LABEL[row.role]}
+                          </Table.Td>
                           <Table.Td data-label="Phone">
                             <PhoneLink phone={row.phone} />
                           </Table.Td>
@@ -341,14 +411,20 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                           <Table.Td data-label="Emergency contact">
                             <EmergencyContact who={row} />
                           </Table.Td>
-                          <Table.Td data-label="Sent">{clockDateTime(row.submittedAt)}</Table.Td>
+                          <Table.Td data-label="Sent">
+                            {clockDateTime(row.submittedAt)}
+                          </Table.Td>
                           <Table.Td>
                             <Group gap="xs" wrap="nowrap">
                               <Button
                                 size="compact-sm"
                                 color="green"
                                 {...busy(`approve:${row.enrolmentId}`)}
-                                onClick={() => void run(`approve:${row.enrolmentId}`, () => decide(row, 'approve'))}
+                                onClick={() =>
+                                  void run(`approve:${row.enrolmentId}`, () =>
+                                    decide(row, "approve"),
+                                  )
+                                }
                               >
                                 Approve
                               </Button>
@@ -373,9 +449,13 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
 
           <Card withBorder p="lg">
             <Stack gap="sm">
-              <Title order={2} size="h4">Invited</Title>
+              <Title order={2} size="h4">
+                Invited
+              </Title>
               {data.invited.length === 0 ? (
-                <Text size="sm" c="dimmed">No invitations waiting.</Text>
+                <Text size="sm" c="dimmed">
+                  No invitations waiting.
+                </Text>
               ) : (
                 <Table.ScrollContainer minWidth={720} className="waycheck-rows">
                   <Table verticalSpacing="xs">
@@ -392,14 +472,25 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                       {data.invited.map((row) => (
                         <Table.Tr key={row.enrolmentId}>
                           <Table.Td>
-                            {[row.invitedPhone && formatPhone(row.invitedPhone), row.invitedEmail]
+                            {[
+                              row.invitedPhone && formatPhone(row.invitedPhone),
+                              row.invitedEmail,
+                            ]
                               .filter(Boolean)
-                              .join(' and ')}
+                              .join(" and ")}
                           </Table.Td>
-                          <Table.Td data-label="Role">{ROLE_LABEL[row.role]}</Table.Td>
-                          <Table.Td data-label="Link sent">{clockDateTime(row.linkSentAt)}</Table.Td>
+                          <Table.Td data-label="Role">
+                            {ROLE_LABEL[row.role]}
+                          </Table.Td>
+                          <Table.Td data-label="Link sent">
+                            {clockDateTime(row.linkSentAt)}
+                          </Table.Td>
                           <Table.Td data-label="Expires">
-                            {row.expired ? <Badge color="red">Expired</Badge> : clockDateTime(row.expiresAt)}
+                            {row.expired ? (
+                              <Badge color="red">Expired</Badge>
+                            ) : (
+                              clockDateTime(row.expiresAt)
+                            )}
                           </Table.Td>
                           <Table.Td>
                             <Group gap="xs" wrap="nowrap">
@@ -407,7 +498,11 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                                 size="compact-sm"
                                 variant="light"
                                 {...busy(`resend:${row.enrolmentId}`)}
-                                onClick={() => void run(`resend:${row.enrolmentId}`, () => resend(row))}
+                                onClick={() =>
+                                  void run(`resend:${row.enrolmentId}`, () =>
+                                    resend(row),
+                                  )
+                                }
                               >
                                 Resend link
                               </Button>
@@ -432,9 +527,13 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
 
           <Card withBorder p="lg">
             <Stack gap="sm">
-              <Title order={2} size="h4">Travellers</Title>
+              <Title order={2} size="h4">
+                Travellers
+              </Title>
               {data.travellers.length === 0 ? (
-                <Text size="sm" c="dimmed">No Travellers yet. Invite someone above.</Text>
+                <Text size="sm" c="dimmed">
+                  No Travellers yet. Invite someone above.
+                </Text>
               ) : (
                 <Table.ScrollContainer minWidth={720} className="waycheck-rows">
                   <Table verticalSpacing="xs">
@@ -452,9 +551,14 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                         <Table.Tr key={who.personId}>
                           <Table.Td>{who.name}</Table.Td>
                           <Table.Td data-label="Phone">
-                            <PhoneDisclosure phone={who.phone} name={who.name} />
+                            <PhoneDisclosure
+                              phone={who.phone}
+                              name={who.name}
+                            />
                           </Table.Td>
-                          <Table.Td data-label="Email">{who.email ?? '—'}</Table.Td>
+                          <Table.Td data-label="Email">
+                            {who.email ?? "—"}
+                          </Table.Td>
                           <Table.Td data-label="Emergency contact">
                             <EmergencyContact who={who} />
                           </Table.Td>
@@ -493,16 +597,28 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
         </Stack>
       </Stack>
 
-      <Modal opened={rejecting !== null} onClose={() => setRejecting(null)} title={`Reject ${rejecting?.name ?? ''}'s enrolment?`}>
+      <Modal
+        opened={rejecting !== null}
+        onClose={() => setRejecting(null)}
+        title={`Reject ${rejecting?.name ?? ""}'s enrolment?`}
+      >
         <Stack gap="sm">
-          <Text size="sm">They will not be able to use Waycheck. You can invite them again later.</Text>
+          <Text size="sm">
+            They will not be able to use Waycheck. You can invite them again
+            later.
+          </Text>
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setRejecting(null)}>Cancel</Button>
+            <Button variant="default" onClick={() => setRejecting(null)}>
+              Cancel
+            </Button>
             <Button
               color="red"
-              {...busy(`reject:${rejecting?.enrolmentId ?? ''}`)}
+              {...busy(`reject:${rejecting?.enrolmentId ?? ""}`)}
               onClick={() => {
-                if (rejecting) void run(`reject:${rejecting.enrolmentId}`, () => decide(rejecting, 'reject'));
+                if (rejecting)
+                  void run(`reject:${rejecting.enrolmentId}`, () =>
+                    decide(rejecting, "reject"),
+                  );
               }}
             >
               Reject
@@ -511,17 +627,29 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
         </Stack>
       </Modal>
 
-      <Modal opened={removing !== null} onClose={() => setRemoving(null)} title={`Remove ${removing?.name ?? ''}?`}>
+      <Modal
+        opened={removing !== null}
+        onClose={() => setRemoving(null)}
+        title={`Remove ${removing?.name ?? ""}?`}
+      >
         <Stack gap="sm">
-          <Text size="sm">Waycheck will ignore their texts. Their past Journeys stay in Reports.</Text>
+          <Text size="sm">
+            Waycheck will ignore their texts. Their past Journeys stay in
+            Reports.
+          </Text>
           {removeError && <Alert color="red">{removeError}</Alert>}
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setRemoving(null)}>Cancel</Button>
+            <Button variant="default" onClick={() => setRemoving(null)}>
+              Cancel
+            </Button>
             <Button
               color="red"
-              {...busy(`remove:${removing?.personId ?? ''}`)}
+              {...busy(`remove:${removing?.personId ?? ""}`)}
               onClick={() => {
-                if (removing) void run(`remove:${removing.personId}`, () => remove(removing));
+                if (removing)
+                  void run(`remove:${removing.personId}`, () =>
+                    remove(removing),
+                  );
               }}
             >
               Remove
@@ -542,7 +670,9 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
               cancelling?.invitedEmail,
             ]
               .filter(Boolean)
-              .join(' and ')} will stop working. You can invite them again later.`}
+              .join(
+                " and ",
+              )} will stop working. You can invite them again later.`}
           </Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setCancelling(null)}>
@@ -550,9 +680,12 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
             </Button>
             <Button
               color="red"
-              {...busy(`cancel:${cancelling?.enrolmentId ?? ''}`)}
+              {...busy(`cancel:${cancelling?.enrolmentId ?? ""}`)}
               onClick={() => {
-                if (cancelling) void run(`cancel:${cancelling.enrolmentId}`, () => cancel(cancelling));
+                if (cancelling)
+                  void run(`cancel:${cancelling.enrolmentId}`, () =>
+                    cancel(cancelling),
+                  );
               }}
             >
               Cancel invitation
@@ -562,7 +695,11 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
       </Modal>
 
       {editing && (
-        <EditTravellerDialog traveller={editing} onClose={() => setEditing(null)} onSaved={load} />
+        <EditTravellerDialog
+          traveller={editing}
+          onClose={() => setEditing(null)}
+          onSaved={load}
+        />
       )}
     </Container>
   );

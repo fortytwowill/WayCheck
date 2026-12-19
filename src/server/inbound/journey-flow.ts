@@ -1,18 +1,22 @@
-import { findOpenIncident } from '../db/repo/incident';
-import { answerIncidentType, reportIncident, resolveIncidentOnArrival } from './incident-flow';
-import { departureGate } from './departure-gate';
+import { findOpenIncident } from "../db/repo/incident";
+import {
+  answerIncidentType,
+  reportIncident,
+  resolveIncidentOnArrival,
+} from "./incident-flow";
+import { departureGate } from "./departure-gate";
 import {
   createScheduled,
   findAwaitingReply,
   markReprompted,
   transitionCheckIn,
-} from '../db/repo/check-in';
-import { withdrawPendingApproval } from '../approval-flow';
-import { transitionJourney } from '../db/repo/journey';
-import { findMessagingHealth } from '../db/repo/messaging-health';
-import { findPersonById } from '../db/repo/person';
-import { findOpenOutage } from '../db/repo/watchdog';
-import type { Journey, Person } from '../db/schema';
+} from "../db/repo/check-in";
+import { withdrawPendingApproval } from "../approval-flow";
+import { transitionJourney } from "../db/repo/journey";
+import { findMessagingHealth } from "../db/repo/messaging-health";
+import { findPersonById } from "../db/repo/person";
+import { findOpenOutage } from "../db/repo/watchdog";
+import type { Journey, Person } from "../db/schema";
 import {
   arrivalThanks,
   checkInNoneDue,
@@ -22,12 +26,17 @@ import {
   monitorWillCall,
   startConfirmation,
   startRefusedDegraded,
-} from '../domain/messages';
-import type { ReplyClass } from '../domain/reply';
-import { arrivalRoundKey, checkInDueTimes, dueArrival, effectiveArrival } from '../domain/schedule';
-import { queueMonitorAlert } from '../monitor-alerts';
-import { queueText } from '../outbox';
-import { reply, type FlowContext } from './flow-context';
+} from "../domain/messages";
+import type { ReplyClass } from "../domain/reply";
+import {
+  arrivalRoundKey,
+  checkInDueTimes,
+  dueArrival,
+  effectiveArrival,
+} from "../domain/schedule";
+import { queueMonitorAlert } from "../monitor-alerts";
+import { queueText } from "../outbox";
+import { reply, type FlowContext } from "./flow-context";
 
 /**
  * What a Traveller's text does to a Journey that is past its declaration: the
@@ -43,9 +52,17 @@ import { reply, type FlowContext } from './flow-context';
  * an Admin may have moved someone else to the top since, and the alert goes to
  * this person, so the Traveller must be told this person.
  */
-async function journeyMonitor(ctx: FlowContext, active: Journey): Promise<Person> {
-  const monitor = await findPersonById(ctx.exec, ctx.company.id, active.monitorId);
-  if (!monitor) throw new Error(`Journey ${active.id} names a Monitor who does not exist`);
+async function journeyMonitor(
+  ctx: FlowContext,
+  active: Journey,
+): Promise<Person> {
+  const monitor = await findPersonById(
+    ctx.exec,
+    ctx.company.id,
+    active.monitorId,
+  );
+  if (!monitor)
+    throw new Error(`Journey ${active.id} names a Monitor who does not exist`);
   return monitor;
 }
 
@@ -60,7 +77,9 @@ interface Declared {
 function declaredOrThrow(row: Journey): Declared {
   const { startPoint, destination, plannedDeparture, expectedArrival } = row;
   if (!startPoint || !destination || !plannedDeparture || !expectedArrival) {
-    throw new Error(`Journey ${row.id} is past declaring with an incomplete declaration`);
+    throw new Error(
+      `Journey ${row.id} is past declaring with an incomplete declaration`,
+    );
   }
   return { startPoint, destination, plannedDeparture, expectedArrival };
 }
@@ -69,15 +88,23 @@ function declaredOrThrow(row: Journey): Declared {
  * The checks START must pass before the watch begins. Each refusal tells the
  * Traveller why and leaves the Journey `ready`, so START works once it clears.
  */
-async function startGatesOpen(ctx: FlowContext, active: Journey): Promise<boolean> {
+async function startGatesOpen(
+  ctx: FlowContext,
+  active: Journey,
+): Promise<boolean> {
   // Fail closed (docs/adr/0006 and SPEC.md Reliability 8). While an outage is
   // open the timers are not firing, so a Journey that started would be watched
   // by nobody while the Traveller believed otherwise. The Journey stays `ready`,
   // so START works as soon as monitoring is back.
   const outage = await findOpenOutage(ctx.exec);
   if (outage) {
-    await reply(ctx, 'start_refused_degraded', startRefusedDegraded(), active.id);
-    ctx.deps.log.warn('START refused: Waycheck is in Degraded Mode', {
+    await reply(
+      ctx,
+      "start_refused_degraded",
+      startRefusedDegraded(),
+      active.id,
+    );
+    ctx.deps.log.warn("START refused: Waycheck is in Degraded Mode", {
       journeyId: active.id,
       outageId: outage.id,
     });
@@ -88,11 +115,19 @@ async function startGatesOpen(ctx: FlowContext, active: Journey): Promise<boolea
   // reach anyone, so a Journey started now would be watched by nobody.
   const health = await findMessagingHealth(ctx.exec, ctx.company.id);
   if (health && !health.ok) {
-    await reply(ctx, 'start_refused_degraded', startRefusedDegraded(), active.id);
-    ctx.deps.log.warn("START refused: the Company's messaging health check is failing", {
-      journeyId: active.id,
-      detail: health.detail,
-    });
+    await reply(
+      ctx,
+      "start_refused_degraded",
+      startRefusedDegraded(),
+      active.id,
+    );
+    ctx.deps.log.warn(
+      "START refused: the Company's messaging health check is failing",
+      {
+        journeyId: active.id,
+        detail: health.detail,
+      },
+    );
     return false;
   }
 
@@ -112,24 +147,33 @@ async function startJourney(ctx: FlowContext, active: Journey): Promise<void> {
   if (!(await startGatesOpen(ctx, active))) return;
 
   const declared = declaredOrThrow(active);
-  const arrival = effectiveArrival(ctx.now, declared.plannedDeparture, declared.expectedArrival);
+  const arrival = effectiveArrival(
+    ctx.now,
+    declared.plannedDeparture,
+    declared.expectedArrival,
+  );
   const dueTimes = checkInDueTimes(ctx.now, arrival);
   const monitor = await journeyMonitor(ctx, active);
 
   const underway = await transitionJourney(
     ctx.exec,
     active,
-    'underway',
+    "underway",
     { startedAt: ctx.now, lastInboundAt: ctx.now },
     ctx.now,
   );
 
   // `(journey_id, seq)` is unique, so a second START cannot double the schedule.
-  const checkIns = await createScheduled(ctx.exec, underway.id, dueTimes, ctx.now);
+  const checkIns = await createScheduled(
+    ctx.exec,
+    underway.id,
+    dueTimes,
+    ctx.now,
+  );
 
   await reply(
     ctx,
-    'start_confirmation',
+    "start_confirmation",
     startConfirmation({
       checkInTimes: dueTimes,
       monitorName: monitor.name,
@@ -141,19 +185,25 @@ async function startJourney(ctx: FlowContext, active: Journey): Promise<void> {
 
   for (const checkIn of checkIns) {
     ctx.jobs.push({
-      queue: 'checkin.prompt',
+      queue: "checkin.prompt",
       payload: { checkInId: checkIn.id },
-      options: { startAfter: checkIn.dueAt, singletonKey: `checkin.prompt:${checkIn.id}` },
+      options: {
+        startAfter: checkIn.dueAt,
+        singletonKey: `checkin.prompt:${checkIn.id}`,
+      },
     });
   }
 
   ctx.jobs.push({
-    queue: 'arrival.prompt',
+    queue: "arrival.prompt",
     payload: { journeyId: underway.id },
-    options: { startAfter: arrival, singletonKey: `arrival.prompt:${underway.id}` },
+    options: {
+      startAfter: arrival,
+      singletonKey: `arrival.prompt:${underway.id}`,
+    },
   });
 
-  ctx.deps.log.info('journey started', {
+  ctx.deps.log.info("journey started", {
     journeyId: underway.id,
     checkIns: checkIns.length,
     monitorId: underway.monitorId,
@@ -165,29 +215,32 @@ async function startJourney(ctx: FlowContext, active: Journey): Promise<void> {
  * and leaves `flag_alerted_at` in place, because the alert the Monitor already
  * received is part of the record.
  */
-async function confirmCheckIn(ctx: FlowContext, active: Journey): Promise<void> {
+async function confirmCheckIn(
+  ctx: FlowContext,
+  active: Journey,
+): Promise<void> {
   const awaiting = await findAwaitingReply(ctx.exec, active.id);
 
   if (!awaiting) {
-    await reply(ctx, 'checkin_none_due', checkInNoneDue(), active.id);
+    await reply(ctx, "checkin_none_due", checkInNoneDue(), active.id);
     return;
   }
 
   const confirmed = await transitionCheckIn(
     ctx.exec,
     awaiting,
-    'confirmed',
+    "confirmed",
     { repliedAt: ctx.now },
     ctx.now,
   );
 
   // No reply is owed: the Traveller is driving, and the next prompt is the next
   // thing they need to read. docs/BACKEND.md lists no confirmation purpose.
-  ctx.deps.log.info('check-in confirmed by the Traveller', {
+  ctx.deps.log.info("check-in confirmed by the Traveller", {
     journeyId: active.id,
     checkInId: confirmed.id,
     seq: confirmed.seq,
-    wasFlagged: awaiting.state === 'flagged',
+    wasFlagged: awaiting.state === "flagged",
   });
 }
 
@@ -198,13 +251,18 @@ async function markArrived(ctx: FlowContext, active: Journey): Promise<void> {
   const arrived = await transitionJourney(
     ctx.exec,
     active,
-    'arrived',
-    { arrivedAt: ctx.now, closeReason: 'arrived', lastInboundAt: ctx.now },
+    "arrived",
+    { arrivedAt: ctx.now, closeReason: "arrived", lastInboundAt: ctx.now },
     ctx.now,
   );
 
   await resolveIncidentOnArrival(ctx.exec, active.id, ctx.now);
-  await reply(ctx, 'arrival_thanks', arrivalThanks({ destination }), arrived.id);
+  await reply(
+    ctx,
+    "arrival_thanks",
+    arrivalThanks({ destination }),
+    arrived.id,
+  );
   await withdrawPendingApproval(ctx.exec, active.id, ctx.now);
   await queueText(
     ctx.exec,
@@ -213,7 +271,7 @@ async function markArrived(ctx: FlowContext, active: Journey): Promise<void> {
       companyId: ctx.company.id,
       personId: active.monitorId,
       journeyId: active.id,
-      purpose: 'monitor_arrival_notice',
+      purpose: "monitor_arrival_notice",
       body: monitorArrivalNotice({
         travellerName: ctx.traveller.name,
         destination,
@@ -224,7 +282,7 @@ async function markArrived(ctx: FlowContext, active: Journey): Promise<void> {
     },
     ctx.now,
   );
-  ctx.deps.log.info('journey arrived', { journeyId: arrived.id });
+  ctx.deps.log.info("journey arrived", { journeyId: arrived.id });
 }
 
 /**
@@ -232,7 +290,10 @@ async function markArrived(ctx: FlowContext, active: Journey): Promise<void> {
  * the Monitor closes it (docs/BACKEND.md:141). The Monitor is alerted under the
  * same dedupe key the `arrival.alert` job uses, so the two cannot both alert.
  */
-async function reportNotArrived(ctx: FlowContext, active: Journey): Promise<void> {
+async function reportNotArrived(
+  ctx: FlowContext,
+  active: Journey,
+): Promise<void> {
   const declared = declaredOrThrow(active);
   const { startedAt } = active;
   if (!startedAt) {
@@ -247,8 +308,12 @@ async function reportNotArrived(ctx: FlowContext, active: Journey): Promise<void
       companyId: ctx.company.id,
       journeyId: active.id,
       personId: active.monitorId,
-      purpose: 'monitor_alert_not_arrived',
-      originKey: arrivalRoundKey('monitor_alert_not_arrived', active.id, active.extensionCount),
+      purpose: "monitor_alert_not_arrived",
+      originKey: arrivalRoundKey(
+        "monitor_alert_not_arrived",
+        active.id,
+        active.extensionCount,
+      ),
       subjectId: active.id,
       arrivalRound: active.extensionCount,
       body: monitorAlertNotArrived({
@@ -262,12 +327,20 @@ async function reportNotArrived(ctx: FlowContext, active: Journey): Promise<void
     ctx.now,
   );
 
-  await reply(ctx, 'monitor_will_call', monitorWillCall({ monitorName: monitor.name }), active.id);
+  await reply(
+    ctx,
+    "monitor_will_call",
+    monitorWillCall({ monitorName: monitor.name }),
+    active.id,
+  );
 
-  ctx.deps.log.warn('the Traveller has not arrived; the Monitor has been alerted', {
-    journeyId: active.id,
-    monitorId: active.monitorId,
-  });
+  ctx.deps.log.warn(
+    "the Traveller has not arrived; the Monitor has been alerted",
+    {
+      journeyId: active.id,
+      monitorId: active.monitorId,
+    },
+  );
 }
 
 /**
@@ -282,20 +355,23 @@ async function handleUnclear(
 ): Promise<void> {
   const awaiting = await findAwaitingReply(ctx.exec, active.id);
 
-  if (awaiting?.state === 'prompted') {
+  if (awaiting?.state === "prompted") {
     const claimed = await markReprompted(ctx.exec, awaiting.id, ctx.now);
     if (claimed) {
-      await reply(ctx, 'checkin_reprompt', checkInReprompt(), active.id);
+      await reply(ctx, "checkin_reprompt", checkInReprompt(), active.id);
       return;
     }
   }
 
   // Invariant 1: the text was not acted on, so it leaves a record.
-  ctx.deps.log.info('text not acted on: unclear reply with nothing awaiting it', {
-    journeyId: active.id,
-    state: active.state,
-    replyClass,
-  });
+  ctx.deps.log.info(
+    "text not acted on: unclear reply with nothing awaiting it",
+    {
+      journeyId: active.id,
+      state: active.state,
+      replyClass,
+    },
+  );
 }
 
 /**
@@ -307,21 +383,24 @@ export async function routeJourneyText(
   active: Journey,
   replyClass: ReplyClass,
 ): Promise<void> {
-  if (active.state === 'ready') {
-    if (replyClass === 'START') {
+  if (active.state === "ready") {
+    if (replyClass === "START") {
       await startJourney(ctx, active);
       return;
     }
     // Invariant 1: nothing is owed, but the text leaves a record. The summary
     // already told the Traveller to reply START or CANCEL.
-    ctx.deps.log.info('text not acted on: a ready Journey answers only START or CANCEL', {
-      journeyId: active.id,
-      replyClass,
-    });
+    ctx.deps.log.info(
+      "text not acted on: a ready Journey answers only START or CANCEL",
+      {
+        journeyId: active.id,
+        replyClass,
+      },
+    );
     return;
   }
 
-  if (replyClass === 'INCIDENT') {
+  if (replyClass === "INCIDENT") {
     await reportIncident(ctx, active);
     return;
   }
@@ -330,13 +409,13 @@ export async function routeJourneyText(
   if (open && (await answerIncidentType(ctx, active, open))) return;
 
   switch (replyClass) {
-    case 'OK':
+    case "OK":
       await confirmCheckIn(ctx, active);
       return;
-    case 'ARRIVED':
+    case "ARRIVED":
       await markArrived(ctx, active);
       return;
-    case 'YES':
+    case "YES":
       // `YES` means "arrived" only as an answer to the arrival prompt. Without
       // the prompt it is as unclear as any other word.
       if (active.arrivalPromptSentAt) {
@@ -345,7 +424,7 @@ export async function routeJourneyText(
       }
       await handleUnclear(ctx, active, replyClass);
       return;
-    case 'NO':
+    case "NO":
       if (active.arrivalPromptSentAt) {
         await reportNotArrived(ctx, active);
         return;

@@ -11,40 +11,44 @@
  * live with the others in `src/server/config.ts`.
  */
 
-import { BOARD_STALE_AFTER_SEC, WATCHDOG_LATE_GRACE_SEC } from '../config';
-import type { MonitorAlertPurpose } from '../db/schema';
+import { BOARD_STALE_AFTER_SEC, WATCHDOG_LATE_GRACE_SEC } from "../config";
+import type { MonitorAlertPurpose } from "../db/schema";
 
 /** Board copy for each Monitor alert purpose, used in the per-alert action label. */
 const MONITOR_ALERT_LABELS: Readonly<Record<MonitorAlertPurpose, string>> = {
-  monitor_alert_missed_checkin: 'Missed check-in',
-  monitor_alert_not_arrived: 'Not arrived',
-  monitor_alert_incident: 'Incident',
-  monitor_alert_extension_denied: 'Extension denied',
+  monitor_alert_missed_checkin: "Missed check-in",
+  monitor_alert_not_arrived: "Not arrived",
+  monitor_alert_incident: "Incident",
+  monitor_alert_extension_denied: "Extension denied",
 };
 
 export function monitorAlertLabel(purpose: string): string {
-  return MONITOR_ALERT_LABELS[purpose as MonitorAlertPurpose] ?? 'Alert';
+  return MONITOR_ALERT_LABELS[purpose as MonitorAlertPurpose] ?? "Alert";
 }
 
 /**
  * What the board says when it cannot vouch for what it is showing. Fixed by
  * `SPEC.md` Reliability 7 and reproduced to the character.
  */
-export const BOARD_STALE_MESSAGE = 'Data is stale, call your Travellers directly';
+export const BOARD_STALE_MESSAGE =
+  "Data is stale, call your Travellers directly";
 
 /** Shown, with a sign-in link, when the board's session has ended. */
-export const BOARD_SIGNED_OUT_MESSAGE = 'Signed out';
+export const BOARD_SIGNED_OUT_MESSAGE = "Signed out";
 
 /** Shown when a refresh asked the Watchdog to check and it did not answer in time. */
 export const WATCHDOG_NO_ANSWER_MESSAGE =
-  'The Watchdog has not answered the check request yet. Its countdown shows when it last checked.';
+  "The Watchdog has not answered the check request yet. Its countdown shows when it last checked.";
 
 /**
  * Seconds left until the Watchdog's next check, from the server's number at the
  * moment it arrived and the time elapsed since. Recomputed from elapsed time,
  * never decremented, so a throttled background tab does not freeze the number.
  */
-export function watchdogRemaining(serverSec: number, elapsedMs: number): number {
+export function watchdogRemaining(
+  serverSec: number,
+  elapsedMs: number,
+): number {
   return Math.round(serverSec - elapsedMs / 1000);
 }
 
@@ -70,7 +74,7 @@ export function isBoardStale(input: {
  * was given. Separate from the Watchdog's own verdict on purpose: this one only
  * decides what a person is shown, and the Watchdog decides what is done.
  */
-export type BoardHealth = 'healthy' | 'degraded' | 'unknown';
+export type BoardHealth = "healthy" | "degraded" | "unknown";
 
 export function boardHealth(input: {
   readonly heartbeatAgeSec: number | null;
@@ -78,17 +82,17 @@ export function boardHealth(input: {
   readonly outageOpen: boolean;
 }): BoardHealth {
   if (input.outageOpen) {
-    return 'degraded';
+    return "degraded";
   }
   if (input.heartbeatAgeSec === null) {
     // The worker has never written a beat. Nothing is firing, and saying
     // "healthy" would be the dangerous answer.
-    return 'unknown';
+    return "unknown";
   }
-  return input.heartbeatAgeSec <= input.staleAfterSec ? 'healthy' : 'degraded';
+  return input.heartbeatAgeSec <= input.staleAfterSec ? "healthy" : "degraded";
 }
 
-export type BoardStatus = 'ok' | 'warning' | 'critical';
+export type BoardStatus = "ok" | "warning" | "critical";
 
 /**
  * What the health banner's icon says: how worried a Monitor should be.
@@ -108,9 +112,9 @@ export function boardStatus(input: {
   readonly messagingDown: boolean;
 }): BoardStatus {
   if (input.lastRefreshFailed || input.outageOpen || input.messagingDown) {
-    return 'critical';
+    return "critical";
   }
-  return boardHealth(input) === 'healthy' ? 'ok' : 'warning';
+  return boardHealth(input) === "healthy" ? "ok" : "warning";
 }
 
 /**
@@ -161,7 +165,10 @@ export function watchdogCountdown(
     return { text: `Watchdog has not run yet${every}`, late: true };
   }
   if (secondsToCheck > 0) {
-    return { text: `Watchdog check in ${String(secondsToCheck)}s${every}`, late: false };
+    return {
+      text: `Watchdog check in ${String(secondsToCheck)}s${every}`,
+      late: false,
+    };
   }
   if (secondsToCheck >= -WATCHDOG_LATE_GRACE_SEC) {
     return { text: `Watchdog checking now${every}`, late: false };

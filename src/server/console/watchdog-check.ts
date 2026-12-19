@@ -1,12 +1,12 @@
-import { MS_PER_SECOND } from '../clock';
+import { MS_PER_SECOND } from "../clock";
 import {
   WATCHDOG_CHECK_MIN_GAP_SEC,
   WATCHDOG_CHECK_POLL_MS,
   WATCHDOG_CHECK_WAIT_SEC,
-} from '../config';
-import type { Executor } from '../db/client';
-import { requestWatchdogCheck } from '../db/repo/platform-setting';
-import { readBeat, WATCHDOG_PROCESS } from '../db/repo/watchdog';
+} from "../config";
+import type { Executor } from "../db/client";
+import { requestWatchdogCheck } from "../db/repo/platform-setting";
+import { readBeat, WATCHDOG_PROCESS } from "../db/repo/watchdog";
 
 export interface WatchdogCheckOptions {
   readonly waitMs: number;
@@ -35,7 +35,11 @@ export async function requestCheckAndWait(
   options: WatchdogCheckOptions = DEFAULT_OPTIONS,
 ): Promise<boolean> {
   const before = await readBeat(db, WATCHDOG_PROCESS);
-  if (before !== null && now.getTime() - before.getTime() < WATCHDOG_CHECK_MIN_GAP_SEC * MS_PER_SECOND) {
+  if (
+    before !== null &&
+    now.getTime() - before.getTime() <
+      WATCHDOG_CHECK_MIN_GAP_SEC * MS_PER_SECOND
+  ) {
     return true;
   }
 
@@ -44,7 +48,11 @@ export async function requestCheckAndWait(
   for (let waited = 0; waited < options.waitMs; waited += options.pollMs) {
     await options.sleep(options.pollMs);
     const beat = await readBeat(db, WATCHDOG_PROCESS);
-    if (beat !== null && (before === null || beat.getTime() !== before.getTime())) return true;
+    if (
+      beat !== null &&
+      (before === null || beat.getTime() !== before.getTime())
+    )
+      return true;
   }
   return false;
 }

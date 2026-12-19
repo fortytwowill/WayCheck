@@ -49,13 +49,13 @@ export interface ProbeInput {
  */
 export type MessagingProbe =
   | {
-      readonly kind: 'answered';
+      readonly kind: "answered";
       readonly accountStatus: string;
       readonly numberFound: boolean;
       readonly smsCapable: boolean;
     }
-  | { readonly kind: 'no_credentials' }
-  | { readonly kind: 'failed'; readonly reason: string };
+  | { readonly kind: "no_credentials" }
+  | { readonly kind: "failed"; readonly reason: string };
 
 export interface MessageGateway {
   sendSms(input: SendSmsInput): Promise<SendSmsResult>;
@@ -75,5 +75,5 @@ export interface MessageGateway {
  * delivered text.
  */
 export class SendFailedError extends Error {
-  override readonly name = 'SendFailedError';
+  override readonly name = "SendFailedError";
 }

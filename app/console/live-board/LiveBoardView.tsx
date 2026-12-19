@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 import {
   ActionIcon,
@@ -14,29 +14,36 @@ import {
   Text,
   Title,
   Tooltip,
-} from '@mantine/core';
-import { notifications } from '@mantine/notifications';
-import { IconBellRingingFilled, IconRefresh, IconReportSearch } from '@tabler/icons-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import {
+  IconBellRingingFilled,
+  IconRefresh,
+  IconReportSearch,
+} from "@tabler/icons-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { clockTime } from '@/components/clock-time';
-import { PhoneDisclosure } from '@/components/phone-disclosure';
-import { CloseJourneyDialog } from './CloseJourneyDialog';
-import { ExtendArrivalDialog } from './ExtendArrivalDialog';
-import { JourneyActionsMenu, type BoardAlertItem } from './JourneyActionsMenu';
-import { ResolveIncidentDialog } from './ResolveIncidentDialog';
-import { INCIDENT_TYPE_LABEL, type IncidentType } from '@/server/domain/incident';
-import { JourneyTimelineDialog } from '@/components/journey-timeline-dialog';
-import { RiskEvaluationDialog } from './RiskEvaluationDialog';
-import { RiskScoreBadge, RiskScoreLegend } from './RiskScore';
-import { BoardStatusIcon } from '@/components/board-status-icon';
-import { ConsoleHeader } from '@/components/console-header';
+import { clockTime } from "@/components/clock-time";
+import { PhoneDisclosure } from "@/components/phone-disclosure";
+import { CloseJourneyDialog } from "./CloseJourneyDialog";
+import { ExtendArrivalDialog } from "./ExtendArrivalDialog";
+import { JourneyActionsMenu, type BoardAlertItem } from "./JourneyActionsMenu";
+import { ResolveIncidentDialog } from "./ResolveIncidentDialog";
+import {
+  INCIDENT_TYPE_LABEL,
+  type IncidentType,
+} from "@/server/domain/incident";
+import { JourneyTimelineDialog } from "@/components/journey-timeline-dialog";
+import { RiskEvaluationDialog } from "./RiskEvaluationDialog";
+import { RiskScoreBadge, RiskScoreLegend } from "./RiskScore";
+import { BoardStatusIcon } from "@/components/board-status-icon";
+import { ConsoleHeader } from "@/components/console-header";
 import {
   BOARD_FETCH_TIMEOUT_SEC,
   BOARD_REFRESH_SEC,
   BOARD_STALE_AFTER_SEC,
   WATCHDOG_CHECK_WAIT_SEC,
-} from '@/server/config';
+} from "@/server/config";
 import {
   attentionRank,
   BOARD_SIGNED_OUT_MESSAGE,
@@ -47,19 +54,23 @@ import {
   WATCHDOG_NO_ANSWER_MESSAGE,
   watchdogCountdown,
   watchdogRemaining,
-} from '@/server/domain/live-board';
-import Link from 'next/link';
+} from "@/server/domain/live-board";
+import Link from "next/link";
 
-const NEEDS_ATTENTION = 'Needs attention';
+const NEEDS_ATTENTION = "Needs attention";
 
-const APPROVAL_BADGE: Readonly<Record<string, { label: string; color: string }>> = {
-  pending: { label: 'Approval pending', color: 'yellow' },
-  approved: { label: 'Approved', color: 'green' },
-  denied: { label: 'Not approved', color: 'red' },
+const APPROVAL_BADGE: Readonly<
+  Record<string, { label: string; color: string }>
+> = {
+  pending: { label: "Approval pending", color: "yellow" },
+  approved: { label: "Approved", color: "green" },
+  denied: { label: "Not approved", color: "red" },
 };
 
 /** A withdrawn Approval, and none at all, show no badge. */
-function approvalBadge(state: string | null): { label: string; color: string } | undefined {
+function approvalBadge(
+  state: string | null,
+): { label: string; color: string } | undefined {
   return state === null ? undefined : APPROVAL_BADGE[state];
 }
 
@@ -93,7 +104,8 @@ interface BoardRowJson {
   readonly monitorAlerts: readonly BoardAlertItem[];
   readonly riskScore: number | null;
   readonly extensionCount: number;
-  readonly approvalState: 'pending' | 'approved' | 'denied' | 'withdrawn' | null;
+  readonly approvalState:
+    "pending" | "approved" | "denied" | "withdrawn" | null;
   readonly incidentOpen: boolean;
   readonly incidentType: string | null;
 }
@@ -115,7 +127,7 @@ interface BoardJson {
   readonly watchdogAnswered?: boolean;
 }
 
-type RefreshKind = 'timed' | 'manual';
+type RefreshKind = "timed" | "manual";
 
 export function LiveBoardView({
   canManage = false,
@@ -132,7 +144,7 @@ export function LiveBoardView({
   const [signedOut, setSignedOut] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [action, setAction] = useState<{
-    readonly kind: 'timeline' | 'extend' | 'close' | 'incident';
+    readonly kind: "timeline" | "extend" | "close" | "incident";
     readonly row: BoardRowJson;
   } | null>(null);
   const [evaluating, setEvaluating] = useState<{
@@ -141,7 +153,10 @@ export function LiveBoardView({
   } | null>(null);
   // What the one-second ticker shows: the Watchdog's countdown and the age of
   // the data, both recomputed from elapsed time since the last answer.
-  const [tick, setTick] = useState<{ watchdogSec: number | null; ageSec: number }>({
+  const [tick, setTick] = useState<{
+    watchdogSec: number | null;
+    ageSec: number;
+  }>({
     watchdogSec: null,
     ageSec: 0,
   });
@@ -151,7 +166,9 @@ export function LiveBoardView({
   const watchdogBaseRef = useRef<number | null>(null);
   // One reload per overdue Watchdog check, so a dead Watchdog is not polled every second.
   const reloadTriggeredRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  const timerRef = useRef<ReturnType<typeof setInterval> | undefined>(
+    undefined,
+  );
 
   const refresh = useCallback(async (kind: RefreshKind) => {
     if (inFlightRef.current) return;
@@ -160,14 +177,16 @@ export function LiveBoardView({
     try {
       // A manual refresh also waits for the Watchdog to answer, so it gets longer.
       const timeoutSec =
-        BOARD_FETCH_TIMEOUT_SEC + (kind === 'manual' ? WATCHDOG_CHECK_WAIT_SEC : 0);
-      const response = await fetch('/api/console/live-board', {
-        method: kind === 'manual' ? 'POST' : 'GET',
-        cache: 'no-store',
+        BOARD_FETCH_TIMEOUT_SEC +
+        (kind === "manual" ? WATCHDOG_CHECK_WAIT_SEC : 0);
+      const response = await fetch("/api/console/live-board", {
+        method: kind === "manual" ? "POST" : "GET",
+        cache: "no-store",
         signal: AbortSignal.timeout(timeoutSec * 1000),
       });
       if (response.status === 401) setSignedOut(true);
-      if (!response.ok) throw new Error(`the board answered ${String(response.status)}`);
+      if (!response.ok)
+        throw new Error(`the board answered ${String(response.status)}`);
       const data = (await response.json()) as BoardJson;
       const base = data.health.watchdogNextCheckInSec;
       setBoard(data);
@@ -178,8 +197,11 @@ export function LiveBoardView({
       watchdogBaseRef.current = base;
       if (base === null || base > -2) reloadTriggeredRef.current = false;
       setTick({ watchdogSec: base, ageSec: 0 });
-      if (kind === 'manual' && data.watchdogAnswered === false) {
-        notifications.show({ color: 'yellow', message: WATCHDOG_NO_ANSWER_MESSAGE });
+      if (kind === "manual" && data.watchdogAnswered === false) {
+        notifications.show({
+          color: "yellow",
+          message: WATCHDOG_NO_ANSWER_MESSAGE,
+        });
       }
     } catch {
       // A failed refresh turns the board stale however recent the last success
@@ -191,7 +213,10 @@ export function LiveBoardView({
       // One scheduler: every refresh (timed or manual) restarts the interval,
       // so a manual refresh and the timer can never drift apart.
       clearInterval(timerRef.current);
-      timerRef.current = setInterval(() => void refreshRef.current('timed'), BOARD_REFRESH_MS);
+      timerRef.current = setInterval(
+        () => void refreshRef.current("timed"),
+        BOARD_REFRESH_MS,
+      );
     }
   }, []);
 
@@ -207,8 +232,11 @@ export function LiveBoardView({
   // The first fetch runs from a timer callback, not the effect body; the
   // interval is the scheduler and the manual button restarts it: one system.
   useEffect(() => {
-    timerRef.current = setInterval(() => void refreshRef.current('timed'), BOARD_REFRESH_MS);
-    const first = setTimeout(() => void refreshRef.current('timed'), 0);
+    timerRef.current = setInterval(
+      () => void refreshRef.current("timed"),
+      BOARD_REFRESH_MS,
+    );
+    const first = setTimeout(() => void refreshRef.current("timed"), 0);
     return () => {
       clearInterval(timerRef.current);
       clearTimeout(first);
@@ -218,15 +246,21 @@ export function LiveBoardView({
   // A Monitor says they are calling about this Journey's flagged Check-ins.
   const acknowledge = async (row: BoardRowJson) => {
     try {
-      const response = await fetch(`/api/console/journeys/${row.journeyId}/acknowledge`, {
-        method: 'POST',
-        cache: 'no-store',
-      });
+      const response = await fetch(
+        `/api/console/journeys/${row.journeyId}/acknowledge`,
+        {
+          method: "POST",
+          cache: "no-store",
+        },
+      );
       if (!response.ok) {
-        const body = (await response.json().catch(() => ({}))) as { error?: string };
+        const body = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
         notifications.show({
-          color: 'red',
-          message: body.error ?? `Could not acknowledge (${String(response.status)}).`,
+          color: "red",
+          message:
+            body.error ?? `Could not acknowledge (${String(response.status)}).`,
           autoClose: false,
         });
         return;
@@ -236,16 +270,16 @@ export function LiveBoardView({
         alreadyAcknowledged?: boolean;
       };
       notifications.show({
-        color: body.alreadyAcknowledged ? 'yellow' : 'green',
+        color: body.alreadyAcknowledged ? "yellow" : "green",
         message: body.alreadyAcknowledged
           ? `${row.travellerName}: already acknowledged.`
           : `Acknowledged: ${row.travellerName} is being called.`,
       });
-      void refreshRef.current('timed');
+      void refreshRef.current("timed");
     } catch {
       notifications.show({
-        color: 'red',
-        message: 'Could not acknowledge. Check your connection and try again.',
+        color: "red",
+        message: "Could not acknowledge. Check your connection and try again.",
         autoClose: false,
       });
     }
@@ -257,13 +291,16 @@ export function LiveBoardView({
     try {
       const response = await fetch(
         `/api/console/journeys/${row.journeyId}/alerts/${String(alert.id)}/acknowledge`,
-        { method: 'POST', cache: 'no-store' },
+        { method: "POST", cache: "no-store" },
       );
       if (!response.ok) {
-        const body = (await response.json().catch(() => ({}))) as { error?: string };
+        const body = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
         notifications.show({
-          color: 'red',
-          message: body.error ?? `Could not acknowledge (${String(response.status)}).`,
+          color: "red",
+          message:
+            body.error ?? `Could not acknowledge (${String(response.status)}).`,
           autoClose: false,
         });
         return;
@@ -272,16 +309,16 @@ export function LiveBoardView({
         alreadyAcknowledged?: boolean;
       };
       notifications.show({
-        color: body.alreadyAcknowledged ? 'yellow' : 'green',
+        color: body.alreadyAcknowledged ? "yellow" : "green",
         message: body.alreadyAcknowledged
           ? `${label} #${String(alert.id)}: already acknowledged.`
           : `Acknowledged: ${label} #${String(alert.id)} for ${row.travellerName}.`,
       });
-      void refreshRef.current('timed');
+      void refreshRef.current("timed");
     } catch {
       notifications.show({
-        color: 'red',
-        message: 'Could not acknowledge. Check your connection and try again.',
+        color: "red",
+        message: "Could not acknowledge. Check your connection and try again.",
         autoClose: false,
       });
     }
@@ -297,11 +334,16 @@ export function LiveBoardView({
       if (receivedAt === null) return;
       const elapsedMs = performance.now() - receivedAt;
       const base = watchdogBaseRef.current;
-      const watchdogSec = base === null ? null : watchdogRemaining(base, elapsedMs);
+      const watchdogSec =
+        base === null ? null : watchdogRemaining(base, elapsedMs);
       setTick({ watchdogSec, ageSec: Math.floor(elapsedMs / 1000) });
-      if (watchdogSec !== null && watchdogSec <= -2 && !reloadTriggeredRef.current) {
+      if (
+        watchdogSec !== null &&
+        watchdogSec <= -2 &&
+        !reloadTriggeredRef.current
+      ) {
         reloadTriggeredRef.current = true;
-        void refreshRef.current('timed');
+        void refreshRef.current("timed");
       }
     }, 1000);
     return () => clearInterval(ticker);
@@ -311,13 +353,16 @@ export function LiveBoardView({
   // moment it is looked at again.
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void refreshRef.current('timed');
+      if (document.visibilityState === "visible")
+        void refreshRef.current("timed");
     };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
 
-  const stale = board !== null && isBoardStale({ lastRefreshAgeSec: tick.ageSec, lastRefreshFailed });
+  const stale =
+    board !== null &&
+    isBoardStale({ lastRefreshAgeSec: tick.ageSec, lastRefreshFailed });
 
   // null until the first answer: no verdict is better than a wrong one.
   const status =
@@ -331,7 +376,9 @@ export function LiveBoardView({
         })
       : null;
 
-  const countdown = board ? watchdogCountdown(tick.watchdogSec, board.health.watchdogIntervalSec) : null;
+  const countdown = board
+    ? watchdogCountdown(tick.watchdogSec, board.health.watchdogIntervalSec)
+    : null;
 
   return (
     <Container size="lg" py="xl">
@@ -342,8 +389,14 @@ export function LiveBoardView({
             countdown under the table. */}
         <Group justify="space-between" align="center" px="md">
           <Group gap="xs" align="center" role="status">
-            {status ? <BoardStatusIcon status={status} /> : <Skeleton circle height={16} />}
-            <Text size="xs" fw={500}>Monitoring Health</Text>
+            {status ? (
+              <BoardStatusIcon status={status} />
+            ) : (
+              <Skeleton circle height={16} />
+            )}
+            <Text size="xs" fw={500}>
+              Monitoring Health
+            </Text>
             {board?.health.outageOpen && (
               <Text size="xs" c="red">
                 · outage open
@@ -351,7 +404,8 @@ export function LiveBoardView({
             )}
             {board?.health.messagingDown && (
               <Text size="xs" c="red">
-                · messaging is down: Journeys cannot start. {board.health.messagingDetail}
+                · messaging is down: Journeys cannot start.{" "}
+                {board.health.messagingDetail}
               </Text>
             )}
             {(lastRefreshFailed || stale) && (
@@ -372,7 +426,7 @@ export function LiveBoardView({
           </Group>
           <Group gap="xs" align="center">
             {countdown && (
-              <Text size="xs" c={countdown.late ? 'red' : 'dimmed'}>
+              <Text size="xs" c={countdown.late ? "red" : "dimmed"}>
                 {countdown.text}
               </Text>
             )}
@@ -386,7 +440,9 @@ export function LiveBoardView({
 
         <Card withBorder p="md">
           <Group justify="space-between" align="center" mb="sm">
-            <Title order={2} size="h4">Underway Journeys</Title>
+            <Title order={2} size="h4">
+              Underway Journeys
+            </Title>
             <Tooltip label="Refresh now">
               <Button
                 variant="filled"
@@ -395,7 +451,7 @@ export function LiveBoardView({
                 px={8}
                 aria-label="Refresh the board now"
                 loading={refreshing}
-                onClick={() => void refresh('manual')}
+                onClick={() => void refresh("manual")}
               >
                 <IconRefresh size={14} />
               </Button>
@@ -433,7 +489,7 @@ export function LiveBoardView({
                                   role="img"
                                   aria-label={NEEDS_ATTENTION}
                                   title={NEEDS_ATTENTION}
-                                  style={{ flex: 'none' }}
+                                  style={{ flex: "none" }}
                                 />
                               )}
                               <Text size="sm">{row.travellerName}</Text>
@@ -459,19 +515,32 @@ export function LiveBoardView({
                                 canAct={canAct}
                                 canAcknowledge={row.flaggedCount > 0}
                                 alerts={row.monitorAlerts}
-                                onTimeline={() => setAction({ kind: 'timeline', row })}
+                                onTimeline={() =>
+                                  setAction({ kind: "timeline", row })
+                                }
                                 onAcknowledge={() => void acknowledge(row)}
-                                onAcknowledgeAlert={(alert) => void acknowledgeAlert(row, alert)}
-                                onExtend={() => setAction({ kind: 'extend', row })}
-                                onClose={() => setAction({ kind: 'close', row })}
+                                onAcknowledgeAlert={(alert) =>
+                                  void acknowledgeAlert(row, alert)
+                                }
+                                onExtend={() =>
+                                  setAction({ kind: "extend", row })
+                                }
+                                onClose={() =>
+                                  setAction({ kind: "close", row })
+                                }
                                 canResolveIncident={row.incidentOpen}
-                                onResolveIncident={() => setAction({ kind: 'incident', row })}
+                                onResolveIncident={() =>
+                                  setAction({ kind: "incident", row })
+                                }
                               />
                             </Group>
                           </Group>
                         </Table.Td>
                         <Table.Td data-label="Phone">
-                          <PhoneDisclosure phone={row.travellerPhone} name={row.travellerName} />
+                          <PhoneDisclosure
+                            phone={row.travellerPhone}
+                            name={row.travellerName}
+                          />
                         </Table.Td>
                         <Table.Td data-label="Journey">
                           {row.startPoint} → {row.destination}
@@ -479,28 +548,46 @@ export function LiveBoardView({
                         <Table.Td data-label="Risk">
                           <RiskScoreBadge score={row.riskScore} />
                         </Table.Td>
-                        <Table.Td data-label="Started" ff="monospace">{clockTime(row.startedAt)}</Table.Td>
+                        <Table.Td data-label="Started" ff="monospace">
+                          {clockTime(row.startedAt)}
+                        </Table.Td>
                         <Table.Td data-label="Expected">
                           <Group gap={6} wrap="nowrap">
-                            <Text size="sm" ff="monospace">{clockTime(row.expectedArrival, timeZone)}</Text>
+                            <Text size="sm" ff="monospace">
+                              {clockTime(row.expectedArrival, timeZone)}
+                            </Text>
                             {row.extensionCount > 0 && (
                               <Badge size="xs" color="blue" variant="light">
                                 Extended
                               </Badge>
                             )}
                             {approvalBadge(row.approvalState) && (
-                              <Badge size="xs" variant="light" color={approvalBadge(row.approvalState)?.color ?? 'gray'}>
+                              <Badge
+                                size="xs"
+                                variant="light"
+                                color={
+                                  approvalBadge(row.approvalState)?.color ??
+                                  "gray"
+                                }
+                              >
                                 {approvalBadge(row.approvalState)?.label}
                               </Badge>
                             )}
                           </Group>
                         </Table.Td>
-                        <Table.Td data-label="Check-in" ff="monospace">{clockTime(row.lastCheckInAt)}</Table.Td>
-                        <Table.Td data-label="Next due" ff="monospace">{clockTime(row.nextCheckInDueAt)}</Table.Td>
+                        <Table.Td data-label="Check-in" ff="monospace">
+                          {clockTime(row.lastCheckInAt)}
+                        </Table.Td>
+                        <Table.Td data-label="Next due" ff="monospace">
+                          {clockTime(row.nextCheckInDueAt)}
+                        </Table.Td>
                         <Table.Td data-label="Flags">
                           <Group gap={6} wrap="nowrap">
-                            <Text size="sm" c={row.flaggedCount > 0 ? 'red' : 'dimmed'}>
-                              {row.flaggedCount || '—'}
+                            <Text
+                              size="sm"
+                              c={row.flaggedCount > 0 ? "red" : "dimmed"}
+                            >
+                              {row.flaggedCount || "—"}
                             </Text>
                             {row.acknowledgedCount > 0 && (
                               <Badge size="xs" color="yellow" variant="light">
@@ -509,22 +596,29 @@ export function LiveBoardView({
                             )}
                             {row.incidentOpen && (
                               <Badge size="xs" color="red" variant="filled">
-                                Incident:{' '}
+                                Incident:{" "}
                                 {row.incidentType
-                                  ? (INCIDENT_TYPE_LABEL[row.incidentType as IncidentType] ?? row.incidentType)
-                                  : 'type not given'}
+                                  ? (INCIDENT_TYPE_LABEL[
+                                      row.incidentType as IncidentType
+                                    ] ?? row.incidentType)
+                                  : "type not given"}
                               </Badge>
                             )}
                           </Group>
                         </Table.Td>
-                        <Table.Td data-label="Undelivered" c={row.undeliveredAlertCount > 0 ? 'red' : 'dimmed'}>
-                          {row.undeliveredAlertCount || '—'}
+                        <Table.Td
+                          data-label="Undelivered"
+                          c={row.undeliveredAlertCount > 0 ? "red" : "dimmed"}
+                        >
+                          {row.undeliveredAlertCount || "—"}
                         </Table.Td>
                         <Table.Td
                           data-label="Unacknowledged"
-                          c={row.unacknowledgedAlertCount > 0 ? 'red' : 'dimmed'}
+                          c={
+                            row.unacknowledgedAlertCount > 0 ? "red" : "dimmed"
+                          }
                         >
-                          {row.unacknowledgedAlertCount || '—'}
+                          {row.unacknowledgedAlertCount || "—"}
                         </Table.Td>
                       </Table.Tr>
                     ))}
@@ -536,10 +630,10 @@ export function LiveBoardView({
           ) : (
             <Text c="dimmed">
               {board
-                ? 'No Journey is underway right now.'
+                ? "No Journey is underway right now."
                 : lastRefreshFailed
-                  ? 'The board could not be loaded.'
-                  : 'Loading the board…'}
+                  ? "The board could not be loaded."
+                  : "Loading the board…"}
             </Text>
           )}
         </Card>
@@ -552,7 +646,7 @@ export function LiveBoardView({
             onClose={() => setEvaluating(null)}
           />
         )}
-        {action?.kind === 'timeline' && (
+        {action?.kind === "timeline" && (
           <JourneyTimelineDialog
             key={action.row.journeyId}
             journeyId={action.row.journeyId}
@@ -560,7 +654,7 @@ export function LiveBoardView({
             onClose={() => setAction(null)}
           />
         )}
-        {action?.kind === 'extend' && (
+        {action?.kind === "extend" && (
           <ExtendArrivalDialog
             key={action.row.journeyId}
             journeyId={action.row.journeyId}
@@ -571,11 +665,11 @@ export function LiveBoardView({
             onClose={() => setAction(null)}
             onDone={() => {
               setAction(null);
-              void refreshRef.current('timed');
+              void refreshRef.current("timed");
             }}
           />
         )}
-        {action?.kind === 'close' && (
+        {action?.kind === "close" && (
           <CloseJourneyDialog
             key={action.row.journeyId}
             journeyId={action.row.journeyId}
@@ -584,11 +678,11 @@ export function LiveBoardView({
             onClose={() => setAction(null)}
             onDone={() => {
               setAction(null);
-              void refreshRef.current('timed');
+              void refreshRef.current("timed");
             }}
           />
         )}
-        {action?.kind === 'incident' && (
+        {action?.kind === "incident" && (
           <ResolveIncidentDialog
             key={action.row.journeyId}
             journeyId={action.row.journeyId}
@@ -597,7 +691,7 @@ export function LiveBoardView({
             onClose={() => setAction(null)}
             onDone={() => {
               setAction(null);
-              void refreshRef.current('timed');
+              void refreshRef.current("timed");
             }}
           />
         )}

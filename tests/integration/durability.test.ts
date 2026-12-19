@@ -1,13 +1,16 @@
-import { asc, eq, sql } from 'drizzle-orm';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { asc, eq, sql } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { insertOutbound, recordDeliveryReceipt } from '@/server/db/repo/message-log';
-import { journey, messageLog, monitorAlert } from '@/server/db/schema';
-import type { Deps } from '@/server/deps';
-import { handleInbound } from '@/server/inbound/handle-inbound';
-import { startBoss, type BossHandle } from '@/server/jobs/boss';
-import { createRegistry } from '@/server/jobs/registry';
-import { handleAlertDeliveryReceipt } from '@/server/monitor-alerts';
+import {
+  insertOutbound,
+  recordDeliveryReceipt,
+} from "@/server/db/repo/message-log";
+import { journey, messageLog, monitorAlert } from "@/server/db/schema";
+import type { Deps } from "@/server/deps";
+import { handleInbound } from "@/server/inbound/handle-inbound";
+import { startBoss, type BossHandle } from "@/server/jobs/boss";
+import { createRegistry } from "@/server/jobs/registry";
+import { handleAlertDeliveryReceipt } from "@/server/monitor-alerts";
 
 import {
   createHarness,
@@ -16,7 +19,7 @@ import {
   truncateAll,
   type Fixture,
   type Harness,
-} from './support/harness';
+} from "./support/harness";
 
 /**
  * card:
@@ -33,7 +36,7 @@ import {
  */
 
 /** In the past, so every `start_after` a handler writes is already due here. */
-const START = new Date('2026-01-05T17:00:00.000Z');
+const START = new Date("2026-01-05T17:00:00.000Z");
 
 let harness: Harness;
 let fixture: Fixture;
@@ -64,18 +67,21 @@ afterEach(async () => {
   await boss.stop();
 });
 
-describe('a job outlives the worker that queued it', () => {
-  it('runs exactly once after a stop and a restart', async () => {
+describe("a job outlives the worker that queued it", () => {
+  it("runs exactly once after a stop and a restart", async () => {
     // One inbound text, so a real `message.send` job is waiting in the database.
     await handleInbound(workerDeps(), {
       to: fixture.company.smsNumber,
       from: fixture.traveller.phone,
-      body: 'JOURNEY',
-      providerSid: 'SM-durability-1',
+      body: "JOURNEY",
+      providerSid: "SM-durability-1",
     });
 
-    const [queuedRow] = await harness.db.select().from(messageLog).where(eq(messageLog.direction, 'outbound'));
-    expect(queuedRow?.status).toBe('pending');
+    const [queuedRow] = await harness.db
+      .select()
+      .from(messageLog)
+      .where(eq(messageLog.direction, "outbound"));
+    expect(queuedRow?.status).toBe("pending");
 
     // The worker stops with the job due and nothing sent.
     await boss.stop();
@@ -85,25 +91,30 @@ describe('a job outlives the worker that queued it', () => {
     boss = await startBoss({ connectionString: testDbUrl(), log: harness.log });
     const registry = createRegistry(workerDeps());
 
-    expect(await boss.runDue('message.send', registry['message.send'])).toBe(1);
+    expect(await boss.runDue("message.send", registry["message.send"])).toBe(1);
     expect(harness.gateway.sent).toHaveLength(1);
-    expect(harness.gateway.sent[0]?.body).toContain('Where are you starting from?');
+    expect(harness.gateway.sent[0]?.body).toContain(
+      "Where are you starting from?",
+    );
 
     // Nothing is left for a third run to send.
-    expect(await boss.runDue('message.send', registry['message.send'])).toBe(0);
+    expect(await boss.runDue("message.send", registry["message.send"])).toBe(0);
     expect(harness.gateway.sent).toHaveLength(1);
 
-    const [sentRow] = await harness.db.select().from(messageLog).where(eq(messageLog.id, queuedRow?.id ?? ''));
-    expect(sentRow?.status).toBe('sent');
+    const [sentRow] = await harness.db
+      .select()
+      .from(messageLog)
+      .where(eq(messageLog.id, queuedRow?.id ?? ""));
+    expect(sentRow?.status).toBe("sent");
     expect(sentRow?.attempts).toBe(1);
   });
 
-  it('keeps the message queued when the gateway is down, and the sweep gets it out', async () => {
+  it("keeps the message queued when the gateway is down, and the sweep gets it out", async () => {
     await handleInbound(workerDeps(), {
       to: fixture.company.smsNumber,
       from: fixture.traveller.phone,
-      body: 'JOURNEY',
-      providerSid: 'SM-durability-2',
+      body: "JOURNEY",
+      providerSid: "SM-durability-2",
     });
 
     const registry = createRegistry(workerDeps());
@@ -111,31 +122,41 @@ describe('a job outlives the worker that queued it', () => {
 
     // Invariant 1: the failed attempt is not swallowed. It reaches the test the
     // way it reaches pg-boss, which is what schedules the retry.
-    await expect(boss.runDue('message.send', registry['message.send'])).rejects.toThrow();
+    await expect(
+      boss.runDue("message.send", registry["message.send"]),
+    ).rejects.toThrow();
     expect(harness.gateway.sent).toHaveLength(0);
 
-    const [afterFailure] = await harness.db.select().from(messageLog).where(eq(messageLog.direction, 'outbound'));
-    expect(afterFailure?.status).toBe('pending');
+    const [afterFailure] = await harness.db
+      .select()
+      .from(messageLog)
+      .where(eq(messageLog.direction, "outbound"));
+    expect(afterFailure?.status).toBe("pending");
     expect(afterFailure?.attempts).toBe(1);
     expect(afterFailure?.error).toBeTruthy();
 
     // pg-boss holds the retry for JOB_RETRY_DELAY_SECONDS, so nothing is due yet.
-    expect(await boss.runDue('message.send', registry['message.send'])).toBe(0);
+    expect(await boss.runDue("message.send", registry["message.send"])).toBe(0);
 
     // The sweep is the safety net that does not depend on that retry surviving:
     // a pending row older than a minute is queued again, and goes out once.
     harness.clock.advanceMinutes(2);
-    await boss.enqueue('message.sweep', {});
-    expect(await boss.runDue('message.sweep', registry['message.sweep'])).toBe(1);
-    expect(await boss.runDue('message.send', registry['message.send'])).toBe(1);
+    await boss.enqueue("message.sweep", {});
+    expect(await boss.runDue("message.sweep", registry["message.sweep"])).toBe(
+      1,
+    );
+    expect(await boss.runDue("message.send", registry["message.send"])).toBe(1);
     expect(harness.gateway.sent).toHaveLength(1);
 
-    const [afterSweep] = await harness.db.select().from(messageLog).where(eq(messageLog.direction, 'outbound'));
-    expect(afterSweep?.status).toBe('sent');
+    const [afterSweep] = await harness.db
+      .select()
+      .from(messageLog)
+      .where(eq(messageLog.direction, "outbound"));
+    expect(afterSweep?.status).toBe("sent");
   });
 });
 
-describe('the durable acknowledgement deadline', () => {
+describe("the durable acknowledgement deadline", () => {
   async function linkedSentAttempt(): Promise<{
     readonly alertId: number;
     readonly messageId: string;
@@ -147,9 +168,9 @@ describe('the durable acknowledgement deadline', () => {
         companyId: fixture.company.id,
         travellerId: fixture.traveller.id,
         monitorId: fixture.monitor.id,
-        state: 'underway',
-        startPoint: 'Calgary',
-        destination: 'Red Deer',
+        state: "underway",
+        startPoint: "Calgary",
+        destination: "Red Deer",
         plannedDeparture: new Date(START.getTime() - 30 * 60_000),
         expectedArrival: new Date(START.getTime() + 120 * 60_000),
         handsFree: true,
@@ -161,8 +182,8 @@ describe('the durable acknowledgement deadline', () => {
       .values({
         companyId: fixture.company.id,
         journeyId: active!.id,
-        purpose: 'monitor_alert_extension_denied',
-        originKey: 'monitor_alert_extension_denied:durability',
+        purpose: "monitor_alert_extension_denied",
+        originKey: "monitor_alert_extension_denied:durability",
         subjectId: active!.id,
         arrivalRound: null,
       })
@@ -173,18 +194,19 @@ describe('the durable acknowledgement deadline', () => {
         companyId: fixture.company.id,
         personId: fixture.monitor.id,
         journeyId: active!.id,
-        purpose: 'monitor_alert_extension_denied',
-        body: 'Waycheck ALERT: a linked durability alert.',
-        dedupeKey: 'monitor_alert_extension_denied:durability',
+        purpose: "monitor_alert_extension_denied",
+        body: "Waycheck ALERT: a linked durability alert.",
+        dedupeKey: "monitor_alert_extension_denied:durability",
         monitorAlert: { id: alert!.id, step: 1 },
       },
       START,
     );
-    if (!alert || !row) throw new Error('fixture: the linked alert insert returned no row');
-    const providerSid = 'SM-durability-linked';
+    if (!alert || !row)
+      throw new Error("fixture: the linked alert insert returned no row");
+    const providerSid = "SM-durability-linked";
     await harness.db
       .update(messageLog)
-      .set({ status: 'sent', providerSid })
+      .set({ status: "sent", providerSid })
       .where(eq(messageLog.id, row.id));
     return { alertId: alert.id, messageId: row.id, providerSid };
   }
@@ -192,27 +214,36 @@ describe('the durable acknowledgement deadline', () => {
   // protects: the delivery marker and the ACK deadline job commit or roll back together, through pg-boss's Drizzle transaction adapter
   // fails_when: a failed transaction leaves the row delivered, a deadline armed, or a durable job behind
   // no_claim: uses a deliberate throw after enqueue; real network failure is not exercised
-  it('rolls the marker and the deadline job back together when the transaction fails', async () => {
+  it("rolls the marker and the deadline job back together when the transaction fails", async () => {
     const { alertId, messageId, providerSid } = await linkedSentAttempt();
     const now = harness.clock.now();
 
     await expect(
       harness.db.transaction(async (tx) => {
-        const updated = await recordDeliveryReceipt(tx, providerSid, 'delivered', null, now);
+        const updated = await recordDeliveryReceipt(
+          tx,
+          providerSid,
+          "delivered",
+          null,
+          now,
+        );
         await handleAlertDeliveryReceipt({
           tx,
           enqueue: boss.enqueue,
           log: harness.log,
           now,
           message: updated!,
-          status: 'delivered',
+          status: "delivered",
         });
-        throw new Error('crash after enqueue');
+        throw new Error("crash after enqueue");
       }),
-    ).rejects.toThrow('crash after enqueue');
+    ).rejects.toThrow("crash after enqueue");
 
-    const [row] = await harness.db.select().from(messageLog).where(eq(messageLog.id, messageId));
-    expect(row?.status).toBe('sent');
+    const [row] = await harness.db
+      .select()
+      .from(messageLog)
+      .where(eq(messageLog.id, messageId));
+    expect(row?.status).toBe("sent");
     const [alert] = await harness.db
       .select()
       .from(monitorAlert)
@@ -228,19 +259,25 @@ describe('the durable acknowledgement deadline', () => {
   // protects: one durable deadline job survives a worker restart and running it twice advances the alert exactly once
   // fails_when: the saved start_after differs from the persisted ACK due time, a restart loses the job, or draining it twice places two calls
   // no_claim: the historical FixedClock is what makes start_after already due in database time, as in full-journey.test.ts
-  it('keeps one durable deadline across a restart and drains it twice without a second voice attempt', async () => {
+  it("keeps one durable deadline across a restart and drains it twice without a second voice attempt", async () => {
     const { alertId, messageId, providerSid } = await linkedSentAttempt();
     const now = harness.clock.now();
 
     await harness.db.transaction(async (tx) => {
-      const updated = await recordDeliveryReceipt(tx, providerSid, 'delivered', null, now);
+      const updated = await recordDeliveryReceipt(
+        tx,
+        providerSid,
+        "delivered",
+        null,
+        now,
+      );
       await handleAlertDeliveryReceipt({
         tx,
         enqueue: boss.enqueue,
         log: harness.log,
         now,
         message: updated!,
-        status: 'delivered',
+        status: "delivered",
       });
     });
 
@@ -249,7 +286,7 @@ describe('the durable acknowledgement deadline', () => {
       .from(monitorAlert)
       .where(eq(monitorAlert.id, alertId));
     const due = armed?.ackDueAt;
-    if (!due) throw new Error('the ACK deadline was not armed');
+    if (!due) throw new Error("the ACK deadline was not armed");
     const jobs = await harness.db.execute<{ data: unknown; start_after: Date }>(
       sql`select data, start_after from pgboss.job where name = 'alert.ack-timeout'`,
     );
@@ -263,8 +300,12 @@ describe('the durable acknowledgement deadline', () => {
     const registry = createRegistry(workerDeps());
     harness.clock.set(due);
 
-    expect(await boss.runDue('alert.ack-timeout', registry['alert.ack-timeout'], 1)).toBe(1);
-    expect(await boss.runDue('alert.ack-timeout', registry['alert.ack-timeout'], 1)).toBe(0);
+    expect(
+      await boss.runDue("alert.ack-timeout", registry["alert.ack-timeout"], 1),
+    ).toBe(1);
+    expect(
+      await boss.runDue("alert.ack-timeout", registry["alert.ack-timeout"], 1),
+    ).toBe(0);
 
     const attempts = await harness.db
       .select()
@@ -273,12 +314,16 @@ describe('the durable acknowledgement deadline', () => {
       .orderBy(asc(messageLog.monitorAlertStep));
     expect(attempts).toHaveLength(2);
     expect(attempts[1]?.monitorAlertStep).toBe(2);
-    expect(attempts[1]?.channel).toBe('voice');
-    expect(attempts[1]?.status).toBe('pending');
+    expect(attempts[1]?.channel).toBe("voice");
+    expect(attempts[1]?.status).toBe("pending");
 
     // The queued voice attempt goes out once; draining again places no second call.
-    expect(await boss.runDue('message.send', registry['message.send'], 1)).toBe(1);
-    expect(await boss.runDue('message.send', registry['message.send'], 1)).toBe(0);
+    expect(await boss.runDue("message.send", registry["message.send"], 1)).toBe(
+      1,
+    );
+    expect(await boss.runDue("message.send", registry["message.send"], 1)).toBe(
+      0,
+    );
     expect(harness.gateway.calls).toHaveLength(1);
     const after = await harness.db
       .select()
@@ -290,10 +335,20 @@ describe('the durable acknowledgement deadline', () => {
   // protects: a job whose start_after is in the future is not fetched early
   // fails_when: pg-boss hands out a job before its start_after
   // no_claim: does not test the polling loop, only fetch timing against database now
-  it('does not fetch a job scheduled in the future', async () => {
+  it("does not fetch a job scheduled in the future", async () => {
     const future = new Date(Date.now() + 60 * 60_000);
-    await boss.enqueue('alert.notify-exhausted', { alertId: 1 }, { startAfter: future });
+    await boss.enqueue(
+      "alert.notify-exhausted",
+      { alertId: 1 },
+      { startAfter: future },
+    );
     const registry = createRegistry(workerDeps());
-    expect(await boss.runDue('alert.notify-exhausted', registry['alert.notify-exhausted'], 1)).toBe(0);
+    expect(
+      await boss.runDue(
+        "alert.notify-exhausted",
+        registry["alert.notify-exhausted"],
+        1,
+      ),
+    ).toBe(0);
   });
 });

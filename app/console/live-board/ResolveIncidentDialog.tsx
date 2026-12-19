@@ -1,12 +1,20 @@
-'use client';
+"use client";
 
-import { Alert, Button, Group, Modal, Stack, Text, Textarea } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
-import { useState } from 'react';
+import {
+  Alert,
+  Button,
+  Group,
+  Modal,
+  Stack,
+  Text,
+  Textarea,
+} from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { useState } from "react";
 
-import { CallButton } from '@/components/phone-link';
-import { formatPhone } from '@/server/domain/phone';
-import { MONITOR_NOTE_MAX_CHARS } from '@/server/config';
+import { CallButton } from "@/components/phone-link";
+import { formatPhone } from "@/server/domain/phone";
+import { MONITOR_NOTE_MAX_CHARS } from "@/server/config";
 
 /**
  * A Monitor resolves an open Incident after calling the Traveller (`docs/adr/0015`).
@@ -23,7 +31,7 @@ interface Props {
   readonly onDone: () => void;
 }
 
-type Outcome = 'resume' | 'close';
+type Outcome = "resume" | "close";
 
 export function ResolveIncidentDialog({
   journeyId,
@@ -32,7 +40,7 @@ export function ResolveIncidentDialog({
   onClose,
   onDone,
 }: Props) {
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState("");
   const [sending, setSending] = useState<Outcome | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,41 +48,58 @@ export function ResolveIncidentDialog({
     setSending(outcome);
     setError(null);
     try {
-      const response = await fetch(`/api/console/journeys/${journeyId}/incident`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ note, outcome }),
-      });
+      const response = await fetch(
+        `/api/console/journeys/${journeyId}/incident`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ note, outcome }),
+        },
+      );
       if (response.ok) {
-        const body = (await response.json().catch(() => ({}))) as { outcome?: string; skipped?: number };
+        const body = (await response.json().catch(() => ({}))) as {
+          outcome?: string;
+          skipped?: number;
+        };
         notifications.show({
-          color: 'green',
+          color: "green",
           message:
-            body.outcome === 'closed'
+            body.outcome === "closed"
               ? `${travellerName}'s Journey is closed.`
               : `${travellerName}'s Journey continues. ${String(body.skipped ?? 0)} Check-in(s) skipped.`,
         });
         onDone();
         return;
       }
-      const body = (await response.json().catch(() => ({}))) as { error?: string };
-      setError(body.error ?? `The Incident could not be resolved (${String(response.status)}).`);
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      setError(
+        body.error ??
+          `The Incident could not be resolved (${String(response.status)}).`,
+      );
     } catch {
-      setError('The Incident could not be resolved. Check your connection and try again.');
+      setError(
+        "The Incident could not be resolved. Check your connection and try again.",
+      );
     } finally {
       setSending(null);
     }
   }
 
-  const blank = note.trim() === '';
+  const blank = note.trim() === "";
 
   return (
-    <Modal opened title={`Resolve ${travellerName}'s Incident`} onClose={onClose}>
+    <Modal
+      opened
+      title={`Resolve ${travellerName}'s Incident`}
+      onClose={onClose}
+    >
       <Stack gap="md">
         <Text size="sm">
-          Call {travellerName} on {formatPhone(travellerPhone)} first. Resume the Journey once they
-          are safe and carrying on, so Check-ins restart. Close the Journey only if they will not
-          continue.
+          Call {travellerName} on {formatPhone(travellerPhone)} first. Resume
+          the Journey once they are safe and carrying on, so Check-ins restart.
+          Close the Journey only if they will not continue.
         </Text>
         <CallButton name={travellerName} phone={travellerPhone} />
         <Textarea
@@ -98,16 +123,16 @@ export function ResolveIncidentDialog({
           <Button
             color="red"
             variant="outline"
-            loading={sending === 'close'}
+            loading={sending === "close"}
             disabled={blank || sending !== null}
-            onClick={() => void submit('close')}
+            onClick={() => void submit("close")}
           >
             Close Journey
           </Button>
           <Button
-            loading={sending === 'resume'}
+            loading={sending === "resume"}
             disabled={blank || sending !== null}
-            onClick={() => void submit('resume')}
+            onClick={() => void submit("resume")}
           >
             Resume Journey
           </Button>

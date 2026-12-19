@@ -1,6 +1,6 @@
-import type { Executor } from './db/client';
-import { insertOutbound, type OutboundInput } from './db/repo/message-log';
-import type { Enqueue, PendingJob } from './jobs/queues';
+import type { Executor } from "./db/client";
+import { insertOutbound, type OutboundInput } from "./db/repo/message-log";
+import type { Enqueue, PendingJob } from "./jobs/queues";
 
 /**
  * The outbox write, used by the inbound handler and by every job that sends.
@@ -22,7 +22,7 @@ export async function queueText(
 ): Promise<void> {
   const row = await insertOutbound(exec, input, now);
   if (row) {
-    jobs.push({ queue: 'message.send', payload: { messageId: row.id } });
+    jobs.push({ queue: "message.send", payload: { messageId: row.id } });
   }
 }
 
@@ -31,7 +31,10 @@ export async function queueText(
  * to the job runner. Call it only after the transaction that collected them has
  * committed.
  */
-export async function enqueueAll(enqueue: Enqueue, jobs: readonly PendingJob[]): Promise<void> {
+export async function enqueueAll(
+  enqueue: Enqueue,
+  jobs: readonly PendingJob[],
+): Promise<void> {
   for (const job of jobs) {
     await enqueue(job.queue, job.payload, job.options);
   }

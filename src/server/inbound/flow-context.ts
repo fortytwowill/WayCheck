@@ -1,8 +1,8 @@
-import type { Executor } from '../db/client';
-import type { Company, Person } from '../db/schema';
-import type { Deps } from '../deps';
-import type { PendingJob } from '../jobs/queues';
-import { queueText } from '../outbox';
+import type { Executor } from "../db/client";
+import type { Company, Person } from "../db/schema";
+import type { Deps } from "../deps";
+import type { PendingJob } from "../jobs/queues";
+import { queueText } from "../outbox";
 
 /**
  * What both halves of the inbound router share: the declaration flow and the

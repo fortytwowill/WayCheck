@@ -14,15 +14,23 @@ Mantine v9 documents this setup for the App Router, and `app/layout.tsx` already
 
 ```tsx
 // app/layout.tsx  (server component)
-import '@mantine/core/styles.css';
-import { ColorSchemeScript, mantineHtmlProps } from '@mantine/core';
-import { Providers } from './providers';
+import "@mantine/core/styles.css";
+import { ColorSchemeScript, mantineHtmlProps } from "@mantine/core";
+import { Providers } from "./providers";
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="en-CA" {...mantineHtmlProps}>
-      <head><ColorSchemeScript /></head>
-      <body><Providers>{children}</Providers></body>
+      <head>
+        <ColorSchemeScript />
+      </head>
+      <body>
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }
@@ -30,10 +38,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
 ```tsx
 // app/providers.tsx
-'use client';
-import { MantineProvider } from '@mantine/core';
-import { Notifications } from '@mantine/notifications';
-import { theme } from '@/theme';
+"use client";
+import { MantineProvider } from "@mantine/core";
+import { Notifications } from "@mantine/notifications";
+import { theme } from "@/theme";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -117,17 +125,17 @@ Live Board's data comes from `readLiveBoard` in
 staleness window. The table below is the role map; anything in it not built yet
 is listed in `docs/BUILD-PLAN-CONSOLE.md`.
 
-| Screen | Roles | Purpose |
-|---|---|---|
-| Sign-in | all | email magic link |
-| Live Board | Admin, Monitor, Approver | Journeys underway, Risk Score (green 0–3, yellow 4–5, red 6–16) with a per-Traveller risk evaluation dialog, Watchdog countdown at the Settings interval, next Check-in, flags; rows with something unanswered (a flagged Check-in nobody acknowledged, an open Incident, an alert that reached nobody) come first and carry a bell, then those a Monitor has acknowledged; data reloads every 15 s. The refresh button reloads the list and asks the Watchdog to check now, so the countdown restarts because a check happened; a Watchdog that does not answer in 10 s gets a yellow notice. The countdown and the age of the data come from the server's numbers and elapsed time, so a background tab does not freeze them; the board reloads when the tab is shown again, turns stale when a request fails or hangs, and shows "Signed out" with a sign-in link when the session ends. Every Console header has a Sign out button |
-| Flagged Check-ins | Monitor | list; closing one requires a written description |
-| Journey detail | Admin, Monitor, Approver | timeline of messages and states |
-| Approvals | Approver | pending Journeys, Approve or Deny |
-| Reports | Admin, Monitor, Approver | period picker, on-screen table, CSV download |
-| Settings | Admin | Twilio credentials, Resend email, outside-service keys (Google Maps, road conditions), Monitor and Approver lists (top person is the Monitor/Approver; reorder and remove only, people join by invitation), Watchdog interval (platform operator only) |
-| Travellers | Admin, Monitor, Approver | Admin: send an invitation as a Traveller, Monitor or Approver by number or email, review what people sent and approve or reject it, cancel or resend an invitation, edit or remove a Traveller. Monitor and Approver: a read-only list of name, phone and emergency contact (`/console/travellers`) |
-| Enrol | anyone with the link | the invited person's own form: details and consent, plus an emergency contact for a Traveller or the role's duties and a required acceptance for a Monitor or Approver (`/enrol/[token]`, no sign-in) |
+| Screen            | Roles                    | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in           | all                      | email magic link                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Live Board        | Admin, Monitor, Approver | Journeys underway, Risk Score (green 0–3, yellow 4–5, red 6–16) with a per-Traveller risk evaluation dialog, Watchdog countdown at the Settings interval, next Check-in, flags; rows with something unanswered (a flagged Check-in nobody acknowledged, an open Incident, an alert that reached nobody) come first and carry a bell, then those a Monitor has acknowledged; data reloads every 15 s. The refresh button reloads the list and asks the Watchdog to check now, so the countdown restarts because a check happened; a Watchdog that does not answer in 10 s gets a yellow notice. The countdown and the age of the data come from the server's numbers and elapsed time, so a background tab does not freeze them; the board reloads when the tab is shown again, turns stale when a request fails or hangs, and shows "Signed out" with a sign-in link when the session ends. Every Console header has a Sign out button |
+| Flagged Check-ins | Monitor                  | list; closing one requires a written description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Journey detail    | Admin, Monitor, Approver | timeline of messages and states                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Approvals         | Approver                 | pending Journeys, Approve or Deny                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Reports           | Admin, Monitor, Approver | period picker, on-screen table, CSV download                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Settings          | Admin                    | Twilio credentials, Resend email, outside-service keys (Google Maps, road conditions), Monitor and Approver lists (top person is the Monitor/Approver; reorder and remove only, people join by invitation), Watchdog interval (platform operator only)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Travellers        | Admin, Monitor, Approver | Admin: send an invitation as a Traveller, Monitor or Approver by number or email, review what people sent and approve or reject it, cancel or resend an invitation, edit or remove a Traveller. Monitor and Approver: a read-only list of name, phone and emergency contact (`/console/travellers`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Enrol             | anyone with the link     | the invited person's own form: details and consent, plus an emergency contact for a Traveller or the role's duties and a required acceptance for a Monitor or Approver (`/enrol/[token]`, no sign-in)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
 ## Rules
 

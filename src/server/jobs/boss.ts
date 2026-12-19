@@ -1,15 +1,15 @@
-import { sql } from 'drizzle-orm';
-import { PgBoss, fromDrizzle } from 'pg-boss';
-import postgres from 'postgres';
+import { sql } from "drizzle-orm";
+import { PgBoss, fromDrizzle } from "pg-boss";
+import postgres from "postgres";
 
 import {
   JOB_RETRY_DELAY_SECONDS,
   JOB_RETRY_LIMIT,
   MESSAGE_SWEEP_CRON,
   MESSAGING_CHECK_CRON,
-} from '../config';
-import type { Logger } from '../log';
-import { QUEUE_NAMES, type Enqueue, type QueueName } from './queues';
+} from "../config";
+import type { Logger } from "../log";
+import { QUEUE_NAMES, type Enqueue, type QueueName } from "./queues";
 
 /**
  * The only module that knows pg-boss exists (an eslint rule enforces it).
@@ -39,12 +39,16 @@ export type HandlerRegistry = Readonly<Record<QueueName, JobHandler>>;
  * retries, but nothing reads that table. The log line is what an operator,
  * and the error reporter, sees.
  */
-export function loggingFailures(queue: QueueName, handler: JobHandler, log: Logger): JobHandler {
+export function loggingFailures(
+  queue: QueueName,
+  handler: JobHandler,
+  log: Logger,
+): JobHandler {
   return async (payload) => {
     try {
       await handler(payload);
     } catch (error: unknown) {
-      log.error('job failed', { queue, error });
+      log.error("job failed", { queue, error });
       throw error;
     }
   };
@@ -68,7 +72,11 @@ export interface BossHandle {
    * already past its `start_after` in database time, so one at a time, in the
    * order they were created, is what keeps the sequence the Traveller sees.
    */
-  runDue(queue: QueueName, handler: JobHandler, limit?: number): Promise<number>;
+  runDue(
+    queue: QueueName,
+    handler: JobHandler,
+    limit?: number,
+  ): Promise<number>;
   /** Waits for running handlers, then closes the pool. */
   stop(): Promise<void>;
 }
@@ -101,13 +109,15 @@ async function grantBossToApp(connectionString: string): Promise<void> {
  * fresh database would otherwise reject the first `send`. A queue that is
  * declared but has no handler registered is a bug the worker's own test catches.
  */
-export async function startBoss(options: StartBossOptions): Promise<BossHandle> {
+export async function startBoss(
+  options: StartBossOptions,
+): Promise<BossHandle> {
   const boss = new PgBoss(options.connectionString);
 
   // Invariant 1: a job runner that fails quietly would stop every alert without
   // anyone noticing, so its errors go to the logger rather than nowhere.
-  boss.on('error', (error: unknown) => {
-    options.log.error('pg-boss error', { error });
+  boss.on("error", (error: unknown) => {
+    options.log.error("pg-boss error", { error });
   });
 
   await boss.start();
@@ -121,13 +131,15 @@ export async function startBoss(options: StartBossOptions): Promise<BossHandle> 
     });
   }
 
-  await boss.schedule('message.sweep', MESSAGE_SWEEP_CRON, {});
-  await boss.schedule('messaging.check', MESSAGING_CHECK_CRON, {});
+  await boss.schedule("message.sweep", MESSAGE_SWEEP_CRON, {});
+  await boss.schedule("messaging.check", MESSAGING_CHECK_CRON, {});
 
   const enqueue: Enqueue = async (queue, payload, jobOptions, tx) => {
     const id = await boss.send(queue, payload as object, {
       ...(jobOptions?.startAfter ? { startAfter: jobOptions.startAfter } : {}),
-      ...(jobOptions?.singletonKey ? { singletonKey: jobOptions.singletonKey } : {}),
+      ...(jobOptions?.singletonKey
+        ? { singletonKey: jobOptions.singletonKey }
+        : {}),
       // The transaction-aware send: the job row commits with the state change.
       ...(tx ? { db: fromDrizzle(tx, sql) } : {}),
     });
@@ -135,7 +147,9 @@ export async function startBoss(options: StartBossOptions): Promise<BossHandle> 
     // a singleton key, so a null answer means the insert did not happen and the
     // transaction must roll back rather than believe its job exists.
     if (tx && id === null) {
-      throw new Error(`pg-boss refused to enqueue ${queue} inside the transaction`);
+      throw new Error(
+        `pg-boss refused to enqueue ${queue} inside the transaction`,
+      );
     }
   };
 
@@ -152,7 +166,7 @@ export async function startBoss(options: StartBossOptions): Promise<BossHandle> 
           }
         });
       }
-      options.log.info('worker listening', { queues: QUEUE_NAMES.length });
+      options.log.info("worker listening", { queues: QUEUE_NAMES.length });
     },
     runDue: async (queue, handler, limit = RUN_DUE_BATCH_SIZE) => {
       const jobs = await boss.fetch<unknown>(queue, { batchSize: limit });

@@ -1,17 +1,17 @@
-import { addMinutes } from './clock';
+import { addMinutes } from "./clock";
 import {
   findById as findCheckInById,
   StaleCheckInError,
   transitionCheckIn,
-} from './db/repo/check-in';
-import { findById as findJourneyById } from './db/repo/journey';
+} from "./db/repo/check-in";
+import { findById as findJourneyById } from "./db/repo/journey";
 import {
   insertOutbound,
   lockMessage,
   markCancelled,
   markUnconfirmed,
   type SendClaim,
-} from './db/repo/message-log';
+} from "./db/repo/message-log";
 import {
   advanceAlertStep,
   armAckDeadline,
@@ -25,21 +25,21 @@ import {
   lockCompanyAlert,
   markAlertAcknowledged,
   markAlertExhausted,
-} from './db/repo/monitor-alert';
-import { findCompanyById, findFallbacksAfter } from './db/repo/person';
-import type { Executor, Tx } from './db/client';
+} from "./db/repo/monitor-alert";
+import { findCompanyById, findFallbacksAfter } from "./db/repo/person";
+import type { Executor, Tx } from "./db/client";
 import type {
   MessageChannel,
   MessageLog,
   MonitorAlert,
   MonitorAlertPurpose,
   MonitorAlertStage,
-} from './db/schema';
-import type { Deps } from './deps';
-import type { DeliveryStatus } from './domain/delivery';
-import { monitorAckInstruction } from './domain/messages';
-import type { Enqueue, PendingJob } from './jobs/queues';
-import type { Logger } from './log';
+} from "./db/schema";
+import type { Deps } from "./deps";
+import type { DeliveryStatus } from "./domain/delivery";
+import { monitorAckInstruction } from "./domain/messages";
+import type { Enqueue, PendingJob } from "./jobs/queues";
+import type { Logger } from "./log";
 
 /**
  * Monitor alert lifecycle decisions (Issue C2a).
@@ -60,8 +60,12 @@ import type { Logger } from './log';
  */
 
 export type MonitorAckActor =
-  | { readonly source: 'sms'; readonly personId: string }
-  | { readonly source: 'console'; readonly userId: string; readonly journeyId: string };
+  | { readonly source: "sms"; readonly personId: string }
+  | {
+      readonly source: "console";
+      readonly userId: string;
+      readonly journeyId: string;
+    };
 
 export interface MonitorAckInput {
   readonly companyId: string;
@@ -71,8 +75,8 @@ export interface MonitorAckInput {
 }
 
 export type MonitorAckOutcome =
-  | { readonly kind: 'acknowledged'; readonly journeyId: string }
-  | { readonly kind: 'already_acknowledged' | 'not_found' | 'not_actionable' };
+  | { readonly kind: "acknowledged"; readonly journeyId: string }
+  | { readonly kind: "already_acknowledged" | "not_found" | "not_actionable" };
 
 export interface QueueMonitorAlertInput {
   readonly companyId: string;
@@ -136,7 +140,7 @@ export async function queueMonitorAlert(
     );
   }
 
-  jobs.push({ queue: 'message.send', payload: { messageId: first.id } });
+  jobs.push({ queue: "message.send", payload: { messageId: first.id } });
 }
 
 /**
@@ -151,47 +155,62 @@ export async function acknowledgeMonitorAlert(
   input: MonitorAckInput,
 ): Promise<MonitorAckOutcome> {
   const alert = await lockCompanyAlert(tx, input.alertId, input.companyId);
-  if (!alert) return { kind: 'not_found' };
+  if (!alert) return { kind: "not_found" };
 
-  if (input.actor.source === 'console' && alert.journeyId !== input.actor.journeyId) {
-    return { kind: 'not_found' };
+  if (
+    input.actor.source === "console" &&
+    alert.journeyId !== input.actor.journeyId
+  ) {
+    return { kind: "not_found" };
   }
-  if (input.actor.source === 'sms') {
+  if (input.actor.source === "sms") {
     const attempt = await findAttemptForStep(tx, alert.id, alert.currentStep);
     if (!attempt) {
-      throw new Error(`monitor_alert ${alert.id} has no attempt for its current step`);
+      throw new Error(
+        `monitor_alert ${alert.id} has no attempt for its current step`,
+      );
     }
     // Only the person the alert is current on may stop the chain by SMS.
-    if (attempt.personId !== input.actor.personId) return { kind: 'not_found' };
+    if (attempt.personId !== input.actor.personId) return { kind: "not_found" };
   }
 
-  if (alert.acknowledgedAt !== null) return { kind: 'already_acknowledged' };
-  if (!(await isAlertSourceActive(tx, alert))) return { kind: 'not_actionable' };
+  if (alert.acknowledgedAt !== null) return { kind: "already_acknowledged" };
+  if (!(await isAlertSourceActive(tx, alert)))
+    return { kind: "not_actionable" };
 
-  if (alert.purpose === 'monitor_alert_missed_checkin') {
+  if (alert.purpose === "monitor_alert_missed_checkin") {
     const checkIn = await findCheckInById(tx, alert.subjectId);
-    if (!checkIn || checkIn.journeyId !== alert.journeyId) return { kind: 'not_actionable' };
-    if (checkIn.state === 'flagged') {
+    if (!checkIn || checkIn.journeyId !== alert.journeyId)
+      return { kind: "not_actionable" };
+    if (checkIn.state === "flagged") {
       try {
-        await transitionCheckIn(tx, checkIn, 'acknowledged', { acknowledgedAt: input.now }, input.now);
+        await transitionCheckIn(
+          tx,
+          checkIn,
+          "acknowledged",
+          { acknowledgedAt: input.now },
+          input.now,
+        );
       } catch (error: unknown) {
         // A late OK confirmed it at the same moment: the source is resolved.
-        if (error instanceof StaleCheckInError) return { kind: 'not_actionable' };
+        if (error instanceof StaleCheckInError)
+          return { kind: "not_actionable" };
         throw error;
       }
-    } else if (checkIn.state !== 'acknowledged') {
-      return { kind: 'not_actionable' };
+    } else if (checkIn.state !== "acknowledged") {
+      return { kind: "not_actionable" };
     }
   }
 
   const actor =
-    input.actor.source === 'sms'
+    input.actor.source === "sms"
       ? { personId: input.actor.personId }
       : { userId: input.actor.userId };
   const wrote = await markAlertAcknowledged(tx, alert.id, actor, input.now);
-  if (!wrote) throw new Error(`monitor_alert ${alert.id} could not be acknowledged`);
+  if (!wrote)
+    throw new Error(`monitor_alert ${alert.id} could not be acknowledged`);
 
-  return { kind: 'acknowledged', journeyId: alert.journeyId };
+  return { kind: "acknowledged", journeyId: alert.journeyId };
 }
 
 export interface AlertWriter {
@@ -208,14 +227,19 @@ export interface AlertWriter {
  * `failed` receipt advances immediately. Everything else is a silent no-op.
  */
 export async function handleAlertDeliveryReceipt(
-  writer: AlertWriter & { readonly message: MessageLog; readonly status: DeliveryStatus },
+  writer: AlertWriter & {
+    readonly message: MessageLog;
+    readonly status: DeliveryStatus;
+  },
 ): Promise<void> {
   const { tx, enqueue, log, now, message, status } = writer;
   if (message.monitorAlertId === null) return;
 
   const alert = await lockAlert(tx, message.monitorAlertId);
   if (!alert) {
-    throw new Error(`message_log ${message.id} names monitor_alert ${message.monitorAlertId} which does not exist`);
+    throw new Error(
+      `message_log ${message.id} names monitor_alert ${message.monitorAlertId} which does not exist`,
+    );
   }
 
   if (
@@ -223,17 +247,20 @@ export async function handleAlertDeliveryReceipt(
     alert.journeyId !== message.journeyId ||
     message.monitorAlertStep !== alert.currentStep
   ) {
-    log.info('delivery receipt for a stale monitor alert attempt; doing nothing', {
-      alertId: alert.id,
-      messageId: message.id,
-      step: message.monitorAlertStep,
-      currentStep: alert.currentStep,
-    });
+    log.info(
+      "delivery receipt for a stale monitor alert attempt; doing nothing",
+      {
+        alertId: alert.id,
+        messageId: message.id,
+        step: message.monitorAlertStep,
+        currentStep: alert.currentStep,
+      },
+    );
     return;
   }
 
   if (alert.acknowledgedAt !== null || alert.exhaustedAt !== null) {
-    log.debug('delivery receipt for an alert that is already settled', {
+    log.debug("delivery receipt for an alert that is already settled", {
       alertId: alert.id,
       messageId: message.id,
     });
@@ -241,7 +268,7 @@ export async function handleAlertDeliveryReceipt(
   }
 
   if (!(await isAlertSourceActive(tx, alert))) {
-    log.info('monitor alert source is resolved; the receipt re-arms nothing', {
+    log.info("monitor alert source is resolved; the receipt re-arms nothing", {
       alertId: alert.id,
       messageId: message.id,
       purpose: alert.purpose,
@@ -249,20 +276,31 @@ export async function handleAlertDeliveryReceipt(
     return;
   }
 
-  if (status === 'delivered') {
+  if (status === "delivered") {
     const company = await findCompanyById(tx, alert.companyId);
     if (!company) throw new Error(`monitor_alert ${alert.id} lost its Company`);
     const due = addMinutes(now, company.monitorAckTimeoutMin);
-    const armed = await armAckDeadline(tx, alert.id, alert.currentStep, due, now);
+    const armed = await armAckDeadline(
+      tx,
+      alert.id,
+      alert.currentStep,
+      due,
+      now,
+    );
     if (!armed) {
-      log.debug('the acknowledgement window was already armed', {
+      log.debug("the acknowledgement window was already armed", {
         alertId: alert.id,
         messageId: message.id,
       });
       return;
     }
-    await enqueue('alert.ack-timeout', { alertId: alert.id, messageId: message.id }, { startAfter: due }, tx);
-    log.info('monitor alert acknowledgement window armed', {
+    await enqueue(
+      "alert.ack-timeout",
+      { alertId: alert.id, messageId: message.id },
+      { startAfter: due },
+      tx,
+    );
+    log.info("monitor alert acknowledgement window armed", {
       alertId: alert.id,
       messageId: message.id,
       step: alert.currentStep,
@@ -271,15 +309,23 @@ export async function handleAlertDeliveryReceipt(
     return;
   }
 
-  if (status === 'failed' || status === 'undelivered') {
-    await advanceMonitorAlert({ tx, enqueue, log, now, alert, attempt: message, trigger: 'transport' });
+  if (status === "failed" || status === "undelivered") {
+    await advanceMonitorAlert({
+      tx,
+      enqueue,
+      log,
+      now,
+      alert,
+      attempt: message,
+      trigger: "transport",
+    });
   }
 }
 
 export interface AdvanceRequest {
   readonly alert: MonitorAlert;
   readonly attempt: MessageLog;
-  readonly trigger: 'transport' | 'ack_timeout';
+  readonly trigger: "transport" | "ack_timeout";
 }
 
 interface NextRung {
@@ -295,16 +341,18 @@ interface NextRung {
  */
 export async function advanceMonitorAlert(
   writer: AlertWriter & AdvanceRequest,
-): Promise<'advanced' | 'exhausted' | 'noop'> {
+): Promise<"advanced" | "exhausted" | "noop"> {
   const { tx, enqueue, log, now, alert, attempt, trigger } = writer;
   if (attempt.personId === null) {
-    throw new Error(`message_log ${attempt.id} is an alert attempt with no recipient`);
+    throw new Error(
+      `message_log ${attempt.id} is an alert attempt with no recipient`,
+    );
   }
 
   const next = await nextRungFor(tx, alert, attempt, trigger);
   if (!next) {
     await exhaustMonitorAlert({ tx, enqueue, log, now, alert });
-    return 'exhausted';
+    return "exhausted";
   }
 
   const nextStep = alert.currentStep + 1;
@@ -315,7 +363,7 @@ export async function advanceMonitorAlert(
     { step: nextStep, stage: next.stage },
     now,
   );
-  if (!moved) return 'noop';
+  if (!moved) return "noop";
 
   const row = await insertOutbound(
     tx,
@@ -332,11 +380,13 @@ export async function advanceMonitorAlert(
     now,
   );
   if (!row) {
-    throw new Error(`monitor_alert ${alert.id} could not insert attempt ${String(nextStep)}`);
+    throw new Error(
+      `monitor_alert ${alert.id} could not insert attempt ${String(nextStep)}`,
+    );
   }
-  await enqueue('message.send', { messageId: row.id }, undefined, tx);
+  await enqueue("message.send", { messageId: row.id }, undefined, tx);
 
-  log.warn('an unacknowledged Monitor alert moved to its next step', {
+  log.warn("an unacknowledged Monitor alert moved to its next step", {
     alertId: alert.id,
     messageId: attempt.id,
     step: nextStep,
@@ -347,47 +397,54 @@ export async function advanceMonitorAlert(
     purpose: alert.purpose,
     journeyId: alert.journeyId,
   });
-  return 'advanced';
+  return "advanced";
 }
 
 async function nextRungFor(
   tx: Tx,
   alert: MonitorAlert,
   attempt: MessageLog,
-  trigger: 'transport' | 'ack_timeout',
+  trigger: "transport" | "ack_timeout",
 ): Promise<NextRung | undefined> {
   const personId = attempt.personId as string;
 
-  if (alert.stage === 'sms') {
-    return trigger === 'transport'
-      ? { stage: 'sms_retry', channel: 'sms', personId }
-      : { stage: 'voice', channel: 'voice', personId };
+  if (alert.stage === "sms") {
+    return trigger === "transport"
+      ? { stage: "sms_retry", channel: "sms", personId }
+      : { stage: "voice", channel: "voice", personId };
   }
-  if (alert.stage === 'sms_retry') {
-    return { stage: 'voice', channel: 'voice', personId };
+  if (alert.stage === "sms_retry") {
+    return { stage: "voice", channel: "voice", personId };
   }
 
   // Voice done either way: the next Fallback this alert has not addressed yet.
   const journey = await findJourneyById(tx, alert.journeyId);
   if (!journey) throw new Error(`monitor_alert ${alert.id} lost its Journey`);
-  const candidates = await findFallbacksAfter(tx, alert.companyId, 'monitor', journey.monitorId);
+  const candidates = await findFallbacksAfter(
+    tx,
+    alert.companyId,
+    "monitor",
+    journey.monitorId,
+  );
   const tried = new Set(await listAttemptRecipientIds(tx, alert.id));
   const next = candidates.find((entry) => !tried.has(entry.personId));
-  return next ? { stage: 'sms', channel: 'sms', personId: next.personId } : undefined;
+  return next
+    ? { stage: "sms", channel: "sms", personId: next.personId }
+    : undefined;
 }
 
 async function exhaustMonitorAlert(
   writer: AlertWriter & { readonly alert: MonitorAlert },
 ): Promise<void> {
   const { tx, enqueue, log, now, alert } = writer;
-  const reason = alert.everDelivered ? 'unacknowledged' : 'undelivered';
+  const reason = alert.everDelivered ? "unacknowledged" : "undelivered";
   const changed = await markAlertExhausted(tx, alert.id, reason, now);
   if (!changed) return;
-  await enqueue('alert.notify-exhausted', { alertId: alert.id }, undefined, tx);
+  await enqueue("alert.notify-exhausted", { alertId: alert.id }, undefined, tx);
   log.error(
-    reason === 'undelivered'
-      ? 'Monitor alert exhausted: no attempt was confirmed delivered'
-      : 'Monitor alert exhausted: it was delivered and nobody acknowledged',
+    reason === "undelivered"
+      ? "Monitor alert exhausted: no attempt was confirmed delivered"
+      : "Monitor alert exhausted: it was delivered and nobody acknowledged",
     {
       alertId: alert.id,
       purpose: alert.purpose,
@@ -399,7 +456,7 @@ async function exhaustMonitorAlert(
 
 /** The linked half of `message.confirm`. The caller has established the row is linked. */
 export async function confirmMonitorAlertAttempt(
-  deps: Pick<Deps, 'db' | 'clock' | 'log' | 'enqueue' | 'config'>,
+  deps: Pick<Deps, "db" | "clock" | "log" | "enqueue" | "config">,
   messageId: string,
 ): Promise<void> {
   const now = deps.clock.now();
@@ -407,9 +464,14 @@ export async function confirmMonitorAlertAttempt(
 
   await deps.db.transaction(async (tx) => {
     const attempt = await lockMessage(tx, messageId);
-    if (!attempt) throw new Error(`message.confirm: message_log ${messageId} does not exist`);
+    if (!attempt)
+      throw new Error(
+        `message.confirm: message_log ${messageId} does not exist`,
+      );
     if (attempt.monitorAlertId === null) {
-      throw new Error(`message.confirm: message_log ${messageId} is not a Monitor alert attempt`);
+      throw new Error(
+        `message.confirm: message_log ${messageId} is not a Monitor alert attempt`,
+      );
     }
 
     const alert = await lockAlert(tx, attempt.monitorAlertId);
@@ -420,31 +482,46 @@ export async function confirmMonitorAlertAttempt(
     }
 
     if (attempt.monitorAlertStep !== alert.currentStep) {
-      log.debug('message.confirm: the alert has moved past this attempt');
+      log.debug("message.confirm: the alert has moved past this attempt");
       return;
     }
     if (alert.acknowledgedAt !== null || alert.exhaustedAt !== null) {
-      log.debug('message.confirm: the alert is already settled');
+      log.debug("message.confirm: the alert is already settled");
       return;
     }
     if (!(await isAlertSourceActive(tx, alert))) {
-      log.info('message.confirm: the monitor alert source is resolved', { alertId: alert.id });
+      log.info("message.confirm: the monitor alert source is resolved", {
+        alertId: alert.id,
+      });
       return;
     }
-    if (attempt.status === 'delivered') {
-      log.debug('message.confirm: delivered; the acknowledgement timer owns this attempt');
+    if (attempt.status === "delivered") {
+      log.debug(
+        "message.confirm: delivered; the acknowledgement timer owns this attempt",
+      );
       return;
     }
-    if (attempt.status === 'pending' || attempt.status === 'sending' || attempt.status === 'cancelled') {
-      log.debug('message.confirm: no terminal transport state to act on', { status: attempt.status });
+    if (
+      attempt.status === "pending" ||
+      attempt.status === "sending" ||
+      attempt.status === "cancelled"
+    ) {
+      log.debug("message.confirm: no terminal transport state to act on", {
+        status: attempt.status,
+      });
       return;
     }
-    if (attempt.status === 'received') {
-      throw new Error(`message_log ${messageId} is an inbound row linked to a Monitor alert`);
+    if (attempt.status === "received") {
+      throw new Error(
+        `message_log ${messageId} is an inbound row linked to a Monitor alert`,
+      );
     }
 
-    if (attempt.status === 'sent') {
-      const deadline = addMinutes(attempt.updatedAt, deps.config.deliveryWaitMin);
+    if (attempt.status === "sent") {
+      const deadline = addMinutes(
+        attempt.updatedAt,
+        deps.config.deliveryWaitMin,
+      );
       if (now.getTime() < deadline.getTime()) {
         throw new Error(
           `message.confirm for ${messageId} ran before its delivery wait ended at ${deadline.toISOString()}`,
@@ -457,7 +534,7 @@ export async function confirmMonitorAlertAttempt(
         now,
       );
       if (!marked) {
-        log.debug('message.confirm: a receipt arrived while this job ran');
+        log.debug("message.confirm: a receipt arrived while this job ran");
         return;
       }
       await advanceMonitorAlert({
@@ -466,8 +543,8 @@ export async function confirmMonitorAlertAttempt(
         log,
         now,
         alert,
-        attempt: { ...attempt, status: 'undelivered' },
-        trigger: 'transport',
+        attempt: { ...attempt, status: "undelivered" },
+        trigger: "transport",
       });
       return;
     }
@@ -480,13 +557,13 @@ export async function confirmMonitorAlertAttempt(
       now,
       alert,
       attempt,
-      trigger: 'transport',
+      trigger: "transport",
     });
   });
 }
 
 /** What the send job's eligibility guard found after claiming a linked row. */
-export type LinkedSendGuard = 'send' | 'lost_claim' | 'cancelled';
+export type LinkedSendGuard = "send" | "lost_claim" | "cancelled";
 
 /**
  * Re-checked after claiming a linked attempt and before calling the gateway:
@@ -502,32 +579,37 @@ export async function guardLinkedSend(input: {
 }): Promise<LinkedSendGuard> {
   const { tx, claim, now, log } = input;
   const row = await lockMessage(tx, claim.id);
-  if (!row) throw new Error(`message_log ${claim.id} disappeared while claimed for sending`);
-  if (row.status !== 'sending' || row.attempts !== claim.attempts) {
-    log.debug('message.send: the claim was lost before the gateway call', {
+  if (!row)
+    throw new Error(
+      `message_log ${claim.id} disappeared while claimed for sending`,
+    );
+  if (row.status !== "sending" || row.attempts !== claim.attempts) {
+    log.debug("message.send: the claim was lost before the gateway call", {
       status: row.status,
       attempts: row.attempts,
     });
-    return 'lost_claim';
+    return "lost_claim";
   }
-  if (row.monitorAlertId === null) return 'send';
+  if (row.monitorAlertId === null) return "send";
 
   const alert = await lockAlert(tx, row.monitorAlertId);
   if (!alert) {
-    throw new Error(`message_log ${claim.id} names monitor_alert ${row.monitorAlertId} which does not exist`);
+    throw new Error(
+      `message_log ${claim.id} names monitor_alert ${row.monitorAlertId} which does not exist`,
+    );
   }
 
   const reason = await suppressionReason(tx, alert, row);
-  if (reason === undefined) return 'send';
+  if (reason === undefined) return "send";
 
   const cancelled = await markCancelled(tx, claim, now);
-  log.info('monitor alert attempt suppressed before sending', {
+  log.info("monitor alert attempt suppressed before sending", {
     alertId: alert.id,
     messageId: claim.id,
     reason,
     cancelled,
   });
-  return 'cancelled';
+  return "cancelled";
 }
 
 async function suppressionReason(
@@ -535,10 +617,10 @@ async function suppressionReason(
   alert: MonitorAlert,
   attempt: MessageLog,
 ): Promise<string | undefined> {
-  if (attempt.monitorAlertStep !== alert.currentStep) return 'stale_step';
-  if (alert.acknowledgedAt !== null) return 'acknowledged';
-  if (alert.exhaustedAt !== null) return 'exhausted';
-  if (!(await isAlertSourceActive(tx, alert))) return 'source_resolved';
+  if (attempt.monitorAlertStep !== alert.currentStep) return "stale_step";
+  if (alert.acknowledgedAt !== null) return "acknowledged";
+  if (alert.exhaustedAt !== null) return "exhausted";
+  if (!(await isAlertSourceActive(tx, alert))) return "source_resolved";
   return undefined;
 }
 

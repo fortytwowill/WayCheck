@@ -1,9 +1,9 @@
-'use client';
+"use client";
 
-import { Button, Tooltip } from '@mantine/core';
-import { IconDeviceLaptop, IconMoon, IconSun } from '@tabler/icons-react';
-import { useMantineColorScheme, type MantineColorScheme } from '@mantine/core';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { Button, Tooltip } from "@mantine/core";
+import { IconDeviceLaptop, IconMoon, IconSun } from "@tabler/icons-react";
+import { useMantineColorScheme, type MantineColorScheme } from "@mantine/core";
+import { useSyncExternalStore, type ReactNode } from "react";
 
 /**
  * The light / system / dark toggle, in the iCTRL and Grapplr pattern: a small
@@ -17,9 +17,9 @@ export const THEME_OPTIONS: ReadonlyArray<{
   label: string;
   icon: ReactNode;
 }> = [
-  { value: 'light', label: 'Light', icon: <IconSun size={14} /> },
-  { value: 'auto', label: 'System', icon: <IconDeviceLaptop size={14} /> },
-  { value: 'dark', label: 'Dark', icon: <IconMoon size={14} /> },
+  { value: "light", label: "Light", icon: <IconSun size={14} /> },
+  { value: "auto", label: "System", icon: <IconDeviceLaptop size={14} /> },
+  { value: "dark", label: "Dark", icon: <IconMoon size={14} /> },
 ];
 
 // False while the server renders and while the browser hydrates, true after:
@@ -31,8 +31,12 @@ export function ThemeToggle() {
   // Mantine reads localStorage during the first client render, but the server
   // cannot, so a person who picked light or dark would hydrate against HTML
   // that says "System". Until mounted, show what the server showed.
-  const mounted = useSyncExternalStore(subscribeNever, () => true, () => false);
-  const colorScheme = mounted ? stored : 'auto';
+  const mounted = useSyncExternalStore(
+    subscribeNever,
+    () => true,
+    () => false,
+  );
+  const colorScheme = mounted ? stored : "auto";
 
   return (
     <Tooltip label="Theme: light, system or dark" position="bottom">
@@ -40,8 +44,8 @@ export function ThemeToggle() {
         {THEME_OPTIONS.map((option) => (
           <Button
             key={option.value}
-            variant={colorScheme === option.value ? 'light' : 'default'}
-            color={colorScheme === option.value ? 'blue' : 'gray'}
+            variant={colorScheme === option.value ? "light" : "default"}
+            color={colorScheme === option.value ? "blue" : "gray"}
             size="compact-sm"
             aria-label={option.label}
             aria-pressed={colorScheme === option.value}

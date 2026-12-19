@@ -1,10 +1,10 @@
-import { eq } from 'drizzle-orm';
-import { z } from 'zod';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
-import { resetConfigCache } from '@/server/config';
-import { upsertDeclaredCondition } from '@/server/db/repo/declared-condition';
-import { saveSourceCheck } from '@/server/db/repo/source-check';
+import { resetConfigCache } from "@/server/config";
+import { upsertDeclaredCondition } from "@/server/db/repo/declared-condition";
+import { saveSourceCheck } from "@/server/db/repo/source-check";
 import {
   authMember,
   authOrganization,
@@ -14,17 +14,17 @@ import {
   journey,
   person,
   type Journey,
-} from '@/server/db/schema';
-import type { SourceCheckResult } from '@/server/domain/source-check';
+} from "@/server/db/schema";
+import type { SourceCheckResult } from "@/server/domain/source-check";
 
-import { GET as evaluation } from '../../app/api/console/journeys/[journeyId]/risk/route';
+import { GET as evaluation } from "../../app/api/console/journeys/[journeyId]/risk/route";
 import {
   createHarness,
   seedFixture,
   testDbUrl,
   truncateAll,
   type Harness,
-} from './support/harness';
+} from "./support/harness";
 
 /**
  * card:
@@ -49,7 +49,7 @@ afterAll(() => {
 
 let harness: Harness;
 let fixture: Awaited<ReturnType<typeof seedFixture>>;
-const now = new Date('2026-07-15T16:00:00.000Z');
+const now = new Date("2026-07-15T16:00:00.000Z");
 
 const Evaluation = z.object({
   travellerName: z.string(),
@@ -72,18 +72,44 @@ const Evaluation = z.object({
 
 const MINIMAL_RESULT: SourceCheckResult = {
   places: {
-    start: { ok: true, detail: 'Calgary, AB, Canada', query: 'Calgary', address: 'Calgary, AB, Canada' },
-    destination: { ok: true, detail: 'Banff, AB, Canada', query: 'Banff', address: 'Banff, AB, Canada' },
+    start: {
+      ok: true,
+      detail: "Calgary, AB, Canada",
+      query: "Calgary",
+      address: "Calgary, AB, Canada",
+    },
+    destination: {
+      ok: true,
+      detail: "Banff, AB, Canada",
+      query: "Banff",
+      address: "Banff, AB, Canada",
+    },
   },
   weather: {
-    start: { ok: true, detail: 'Sunny', condition: 'clear', description: 'Sunny' },
-    destination: { ok: true, detail: 'Sunny', condition: 'clear', description: 'Sunny' },
+    start: {
+      ok: true,
+      detail: "Sunny",
+      condition: "clear",
+      description: "Sunny",
+    },
+    destination: {
+      ok: true,
+      detail: "Sunny",
+      condition: "clear",
+      description: "Sunny",
+    },
   },
   daylight: {
-    start: { ok: false, detail: 'sunrise-sunset.org answered nothing readable.' },
-    destination: { ok: false, detail: 'sunrise-sunset.org answered nothing readable.' },
+    start: {
+      ok: false,
+      detail: "sunrise-sunset.org answered nothing readable.",
+    },
+    destination: {
+      ok: false,
+      detail: "sunrise-sunset.org answered nothing readable.",
+    },
   },
-  route: { ok: true, detail: '', durationSec: 5100, distanceKm: 127 },
+  route: { ok: true, detail: "", durationSec: 5100, distanceKm: 127 },
   roads: { feeds: [], events: [] },
 };
 
@@ -98,7 +124,7 @@ beforeEach(async () => {
   await harness.db.insert(authOrganization).values({
     id: fixture.company.id,
     name: fixture.company.name,
-    slug: 'test-co',
+    slug: "test-co",
     createdAt: now,
     updatedAt: now,
   });
@@ -140,20 +166,20 @@ async function declaredJourney(): Promise<Journey> {
       companyId: fixture.company.id,
       travellerId: fixture.traveller.id,
       monitorId: fixture.monitor.id,
-      state: 'ready',
-      startPoint: 'Calgary',
-      destination: 'Banff',
-      plannedDeparture: new Date('2026-07-15T20:30:00.000Z'),
-      expectedArrival: new Date('2026-07-16T00:00:00.000Z'),
+      state: "ready",
+      startPoint: "Calgary",
+      destination: "Banff",
+      plannedDeparture: new Date("2026-07-15T20:30:00.000Z"),
+      expectedArrival: new Date("2026-07-16T00:00:00.000Z"),
       handsFree: true,
-      declaredWeather: 'clear',
-      declaredRoad: 'wet',
-      nightTravel: 'no',
-      phoneCoverage: 'yes',
+      declaredWeather: "clear",
+      declaredRoad: "wet",
+      nightTravel: "no",
+      phoneCoverage: "yes",
       riskScore: 1,
     })
     .returning();
-  if (!row) throw new Error('fixture: the Journey insert returned no row');
+  if (!row) throw new Error("fixture: the Journey insert returned no row");
   await upsertDeclaredCondition(
     harness.db,
     row.id,
@@ -164,81 +190,98 @@ async function declaredJourney(): Promise<Journey> {
   return row;
 }
 
-function request(journeyId: string, token?: string): Parameters<typeof evaluation>[0] {
-  return new Request(`http://localhost/api/console/journeys/${journeyId}/risk`, {
-    headers: token ? { cookie: `better-auth.session_token=${token}` } : {},
-  });
+function request(
+  journeyId: string,
+  token?: string,
+): Parameters<typeof evaluation>[0] {
+  return new Request(
+    `http://localhost/api/console/journeys/${journeyId}/risk`,
+    {
+      headers: token ? { cookie: `better-auth.session_token=${token}` } : {},
+    },
+  );
 }
 
 function call(journeyId: string, token?: string) {
-  return evaluation(request(journeyId, token), { params: Promise.resolve({ journeyId }) });
+  return evaluation(request(journeyId, token), {
+    params: Promise.resolve({ journeyId }),
+  });
 }
 
-describe('who may read a risk evaluation', () => {
-  it('serves a Monitor the eight rows and the stored score', async () => {
-    await enrol('monitor', 'token-monitor');
+describe("who may read a risk evaluation", () => {
+  it("serves a Monitor the eight rows and the stored score", async () => {
+    await enrol("monitor", "token-monitor");
     const declared = await declaredJourney();
 
-    const response = await call(declared.id, 'token-monitor');
+    const response = await call(declared.id, "token-monitor");
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get("cache-control")).toBe("no-store");
 
     const body = Evaluation.parse(await response.json());
     expect(body.rows).toHaveLength(8);
     expect(body.riskScore).toBe(1);
-    expect(body.travellerName).toBe('Taylor Traveller');
+    expect(body.travellerName).toBe("Taylor Traveller");
     expect(body.checkedAt).toBe(now.toISOString());
-    expect(body.rows.map((row) => row.points)).toEqual([0, 0, 0, 0, 1, 0, 0, 0]);
+    expect(body.rows.map((row) => row.points)).toEqual([
+      0, 0, 0, 0, 1, 0, 0, 0,
+    ]);
   });
 
-  it('serves an Approver', async () => {
-    await enrol('approver', 'token-approver');
+  it("serves an Approver", async () => {
+    await enrol("approver", "token-approver");
     const declared = await declaredJourney();
 
-    expect((await call(declared.id, 'token-approver')).status).toBe(200);
+    expect((await call(declared.id, "token-approver")).status).toBe(200);
   });
 
-  it('refuses a member with no Console role, and a request with no session', async () => {
-    await enrol('member', 'token-member');
+  it("refuses a member with no Console role, and a request with no session", async () => {
+    await enrol("member", "token-member");
     const declared = await declaredJourney();
 
-    expect((await call(declared.id, 'token-member')).status).toBe(403);
+    expect((await call(declared.id, "token-member")).status).toBe(403);
     expect((await call(declared.id)).status).toBe(401);
   });
 
-  it('answers 404 for a Journey of another Company, as for one that does not exist', async () => {
-    await enrol('monitor', 'token-monitor');
+  it("answers 404 for a Journey of another Company, as for one that does not exist", async () => {
+    await enrol("monitor", "token-monitor");
     const [other] = await harness.db
       .insert(company)
-      .values({ name: 'Other Co', timeZone: 'America/Edmonton', smsNumber: '+14035550900' })
+      .values({
+        name: "Other Co",
+        timeZone: "America/Edmonton",
+        smsNumber: "+14035550900",
+      })
       .returning();
     const [stranger] = await harness.db
       .insert(person)
       .values({
-        companyId: other?.id ?? '',
-        name: 'Other Traveller',
-        phone: '+14035550901',
-        role: 'traveller',
-        consent: 'granted',
+        companyId: other?.id ?? "",
+        name: "Other Traveller",
+        phone: "+14035550901",
+        role: "traveller",
+        consent: "granted",
       })
       .returning();
     const [theirs] = await harness.db
       .insert(journey)
       .values({
-        companyId: other?.id ?? '',
-        travellerId: stranger?.id ?? '',
+        companyId: other?.id ?? "",
+        travellerId: stranger?.id ?? "",
         monitorId: fixture.monitor.id,
-        state: 'ready',
-        startPoint: 'Elsewhere',
-        destination: 'Nowhere',
+        state: "ready",
+        startPoint: "Elsewhere",
+        destination: "Nowhere",
         plannedDeparture: now,
         expectedArrival: new Date(now.getTime() + 60 * 60_000),
       })
       .returning();
 
-    const foreign = await call(theirs?.id ?? '', 'token-monitor');
-    const missing = await call('00000000-0000-4000-8000-000000000000', 'token-monitor');
-    const malformed = await call('not-a-uuid', 'token-monitor');
+    const foreign = await call(theirs?.id ?? "", "token-monitor");
+    const missing = await call(
+      "00000000-0000-4000-8000-000000000000",
+      "token-monitor",
+    );
+    const malformed = await call("not-a-uuid", "token-monitor");
 
     expect(foreign.status).toBe(404);
     expect(missing.status).toBe(404);
@@ -247,37 +290,43 @@ describe('who may read a risk evaluation', () => {
   });
 });
 
-describe('what the evaluation shows', () => {
-  it('still shows the Traveller answers when the stored check cannot be read', async () => {
-    await enrol('monitor', 'token-monitor');
+describe("what the evaluation shows", () => {
+  it("still shows the Traveller answers when the stored check cannot be read", async () => {
+    await enrol("monitor", "token-monitor");
     const declared = await declaredJourney();
     await saveSourceCheck(
       harness.db,
       declared.id,
-      { not: 'a source check' } as unknown as SourceCheckResult,
+      { not: "a source check" } as unknown as SourceCheckResult,
       now,
     );
 
-    const body = Evaluation.parse(await (await call(declared.id, 'token-monitor')).json());
+    const body = Evaluation.parse(
+      await (await call(declared.id, "token-monitor")).json(),
+    );
 
     expect(body.checkedAt).toBeNull();
-    expect(body.rows.find((row) => row.factor === 'weather')?.sources).toEqual(['Not checked.']);
-    expect(body.rows.find((row) => row.factor === 'roads')?.traveller).toBe('Wet');
+    expect(body.rows.find((row) => row.factor === "weather")?.sources).toEqual([
+      "Not checked.",
+    ]);
+    expect(body.rows.find((row) => row.factor === "roads")?.traveller).toBe(
+      "Wet",
+    );
   });
 });
 
-describe('after an Arrival Extension', () => {
+describe("after an Arrival Extension", () => {
   // protects: the "Journey length" row carries the point that risk_score now includes
   // fails_when: the row keeps showing the declared 3.5 h, so the dialog disagrees with the badge
   // no_claim: does not cover how the extension itself is written
-  it('scores the extended length from the real start', async () => {
-    await enrol('monitor', 'token-monitor');
+  it("scores the extended length from the real start", async () => {
+    await enrol("monitor", "token-monitor");
     const declared = await declaredJourney();
-    const startedAt = new Date('2026-07-15T20:30:00.000Z');
+    const startedAt = new Date("2026-07-15T20:30:00.000Z");
     await harness.db
       .update(journey)
       .set({
-        state: 'underway',
+        state: "underway",
         startedAt,
         arrivalExtendedTo: new Date(startedAt.getTime() + 5 * 3_600_000),
         extensionCount: 1,
@@ -285,8 +334,10 @@ describe('after an Arrival Extension', () => {
       })
       .where(eq(journey.id, declared.id));
 
-    const body = Evaluation.parse(await (await call(declared.id, 'token-monitor')).json());
-    const row = body.rows.find((r) => r.factor === 'duration');
+    const body = Evaluation.parse(
+      await (await call(declared.id, "token-monitor")).json(),
+    );
+    const row = body.rows.find((r) => r.factor === "duration");
     expect(row?.points).toBe(1);
   });
 });

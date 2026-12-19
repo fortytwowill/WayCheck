@@ -1,8 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from "vitest";
 
-import { ConfigError, resetConfigCache } from '@/server/config';
+import { ConfigError, resetConfigCache } from "@/server/config";
 
-import { register } from '../../instrumentation';
+import { register } from "../../instrumentation";
 
 /**
  * card:
@@ -36,27 +36,27 @@ afterEach(() => {
   resetConfigCache();
 });
 
-describe('web startup', () => {
-  it('validates the environment on the Node runtime', async () => {
-    env.NEXT_RUNTIME = 'nodejs';
+describe("web startup", () => {
+  it("validates the environment on the Node runtime", async () => {
+    env.NEXT_RUNTIME = "nodejs";
     resetConfigCache();
 
     await expect(register()).resolves.toBeUndefined();
   });
 
-  it('refuses to start a production server with development tools enabled', async () => {
-    env.NEXT_RUNTIME = 'nodejs';
-    env.NODE_ENV = 'production';
-    env.DEV_TOOLS_ENABLED = 'true';
+  it("refuses to start a production server with development tools enabled", async () => {
+    env.NEXT_RUNTIME = "nodejs";
+    env.NODE_ENV = "production";
+    env.DEV_TOOLS_ENABLED = "true";
     resetConfigCache();
 
     await expect(register()).rejects.toThrow(ConfigError);
   });
 
-  it('reads nothing on the edge runtime, which has no server environment', async () => {
-    env.NEXT_RUNTIME = 'edge';
-    env.NODE_ENV = 'production';
-    env.DEV_TOOLS_ENABLED = 'true';
+  it("reads nothing on the edge runtime, which has no server environment", async () => {
+    env.NEXT_RUNTIME = "edge";
+    env.NODE_ENV = "production";
+    env.DEV_TOOLS_ENABLED = "true";
     resetConfigCache();
 
     await expect(register()).resolves.toBeUndefined();

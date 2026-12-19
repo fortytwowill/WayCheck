@@ -1,7 +1,7 @@
-import { systemClock, type Clock } from './clock';
-import { getConfig, type Config } from './config';
-import { ensureCompanyScope, getDb, type Database } from './db/client';
-import { createLogger, type Logger } from './log';
+import { systemClock, type Clock } from "./clock";
+import { getConfig, type Config } from "./config";
+import { ensureCompanyScope, getDb, type Database } from "./db/client";
+import { createLogger, type Logger } from "./log";
 
 /**
  * What every web entry point (a route handler or a Console page) needs: the
@@ -23,14 +23,21 @@ export interface WebContext {
   readonly log: Logger;
 }
 
-const globalForWeb = globalThis as typeof globalThis & { __waycheckWebLog?: Logger };
+const globalForWeb = globalThis as typeof globalThis & {
+  __waycheckWebLog?: Logger;
+};
 
 export function webContext(): WebContext {
   ensureCompanyScope();
   const config = getConfig();
   globalForWeb.__waycheckWebLog ??= createLogger(
     { level: config.logLevel, now: () => systemClock.now() },
-    { process: 'web' },
+    { process: "web" },
   );
-  return { config, db: getDb(config.databaseUrl).db, clock: systemClock, log: globalForWeb.__waycheckWebLog };
+  return {
+    config,
+    db: getDb(config.databaseUrl).db,
+    clock: systemClock,
+    log: globalForWeb.__waycheckWebLog,
+  };
 }

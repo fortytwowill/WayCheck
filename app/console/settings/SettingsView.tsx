@@ -1,18 +1,18 @@
-'use client';
+"use client";
 
-import { Alert, Container, Stack, Text } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
-import { useCallback, useEffect, useState } from 'react';
+import { Alert, Container, Stack, Text } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { useCallback, useEffect, useState } from "react";
 
-import { ConsoleHeader } from '@/components/console-header';
+import { ConsoleHeader } from "@/components/console-header";
 
-import { ContactListCard } from './ContactListCard';
-import { EmailCard } from './EmailCard';
-import { MessagingCard } from './MessagingCard';
-import { MonitorAckCard } from './MonitorAckCard';
-import { ServicesCard } from './ServicesCard';
-import { WatchdogCard } from './WatchdogCard';
-import type { SettingsJson } from './types';
+import { ContactListCard } from "./ContactListCard";
+import { EmailCard } from "./EmailCard";
+import { MessagingCard } from "./MessagingCard";
+import { MonitorAckCard } from "./MonitorAckCard";
+import { ServicesCard } from "./ServicesCard";
+import { WatchdogCard } from "./WatchdogCard";
+import type { SettingsJson } from "./types";
 
 /**
  * The Settings page (`docs/adr/0001` + `SPEC.md` Company configuration):
@@ -27,15 +27,19 @@ export function SettingsView() {
 
   const load = useCallback(async () => {
     try {
-      const response = await fetch('/api/console/settings', { cache: 'no-store' });
-      if (!response.ok) throw new Error(`the settings answered ${response.status}`);
+      const response = await fetch("/api/console/settings", {
+        cache: "no-store",
+      });
+      if (!response.ok)
+        throw new Error(`the settings answered ${response.status}`);
       setData((await response.json()) as SettingsJson);
       setRefused(null);
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'The settings could not load.';
+      const message =
+        error instanceof Error ? error.message : "The settings could not load.";
       setRefused(message);
       // A failed reload after a save must not blank a page that already loaded.
-      notifications.show({ color: 'red', message, autoClose: false });
+      notifications.show({ color: "red", message, autoClose: false });
     } finally {
       setLoading(false);
     }
@@ -76,16 +80,35 @@ export function SettingsView() {
         <Stack gap="lg" maw={760} w="100%" mx="auto">
           <MessagingCard credentials={data.credentials} onSaved={load} />
 
-          <EmailCard key={`${String(data.email.configured)}:${data.email.from ?? ''}`} email={data.email} onSaved={load} />
+          <EmailCard
+            key={`${String(data.email.configured)}:${data.email.from ?? ""}`}
+            email={data.email}
+            onSaved={load}
+          />
 
+          <ServicesCard
+            key={String(data.sources.roadBcEnabled)}
+            sources={data.sources}
+            onSaved={load}
+          />
 
-          <ServicesCard key={String(data.sources.roadBcEnabled)} sources={data.sources} onSaved={load} />
+          <ContactListCard
+            ladder="monitor"
+            rows={data.monitorList}
+            onChanged={load}
+          />
 
-          <ContactListCard ladder="monitor" rows={data.monitorList} onChanged={load} />
+          <ContactListCard
+            ladder="approver"
+            rows={data.approverList}
+            onChanged={load}
+          />
 
-          <ContactListCard ladder="approver" rows={data.approverList} onChanged={load} />
-
-          <WatchdogCard key={data.watchdog.intervalSec} watchdog={data.watchdog} onSaved={load} />
+          <WatchdogCard
+            key={data.watchdog.intervalSec}
+            watchdog={data.watchdog}
+            onSaved={load}
+          />
 
           <MonitorAckCard
             key={data.monitorAcknowledgement.timeoutMin}

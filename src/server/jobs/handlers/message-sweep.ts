@@ -1,9 +1,12 @@
-import { SWEEP_PENDING_MIN_AGE_MIN } from '../../config';
-import { runWithCompanyContext } from '../../db/client';
-import { listCompanyIds } from '../../db/repo/company-scope';
-import { findPendingOlderThan, recoverStrandedClaims } from '../../db/repo/message-log';
-import type { Deps } from '../../deps';
-import { addMinutes } from '../../clock';
+import { SWEEP_PENDING_MIN_AGE_MIN } from "../../config";
+import { runWithCompanyContext } from "../../db/client";
+import { listCompanyIds } from "../../db/repo/company-scope";
+import {
+  findPendingOlderThan,
+  recoverStrandedClaims,
+} from "../../db/repo/message-log";
+import type { Deps } from "../../deps";
+import { addMinutes } from "../../clock";
 
 /**
  * The outbox safety net, run on a schedule. Two jobs in one pass:
@@ -28,11 +31,14 @@ export async function runMessageSweep(deps: Deps): Promise<void> {
         companyId,
       );
       for (const row of recovered) {
-        deps.log.warn('recovered a send claim from a worker that stopped mid-send', {
-          messageId: row.id,
-          purpose: row.purpose,
-          attempts: row.attempts,
-        });
+        deps.log.warn(
+          "recovered a send claim from a worker that stopped mid-send",
+          {
+            messageId: row.id,
+            purpose: row.purpose,
+            attempts: row.attempts,
+          },
+        );
       }
 
       const due = await findPendingOlderThan(
@@ -41,7 +47,7 @@ export async function runMessageSweep(deps: Deps): Promise<void> {
         companyId,
       );
       for (const row of due) {
-        await deps.enqueue('message.send', { messageId: row.id });
+        await deps.enqueue("message.send", { messageId: row.id });
       }
     });
   }

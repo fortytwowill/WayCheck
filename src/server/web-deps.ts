@@ -1,9 +1,9 @@
-import type { Deps } from './deps';
-import { FakeGateway } from './gateway/fake-gateway';
-import { createMailer } from './mail/create-mailer';
-import { startBoss, type BossHandle } from './jobs/boss';
-import type { Enqueue } from './jobs/queues';
-import { webContext } from './web-context';
+import type { Deps } from "./deps";
+import { FakeGateway } from "./gateway/fake-gateway";
+import { createMailer } from "./mail/create-mailer";
+import { startBoss, type BossHandle } from "./jobs/boss";
+import type { Enqueue } from "./jobs/queues";
+import { webContext } from "./web-context";
 
 /**
  * The `Deps` the web process hands to `handleInbound` when a real inbound text
@@ -25,7 +25,10 @@ const globalForWeb = globalThis as typeof globalThis & {
 
 function webBoss(): Promise<BossHandle> {
   const { config, log } = webContext();
-  globalForWeb.__waycheckWebBoss ??= startBoss({ connectionString: config.databaseUrl, log });
+  globalForWeb.__waycheckWebBoss ??= startBoss({
+    connectionString: config.databaseUrl,
+    log,
+  });
   return globalForWeb.__waycheckWebBoss;
 }
 

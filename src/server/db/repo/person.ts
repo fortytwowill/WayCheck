@@ -1,6 +1,6 @@
-import { and, asc, eq, getTableColumns, sql } from 'drizzle-orm';
+import { and, asc, eq, getTableColumns, sql } from "drizzle-orm";
 
-import type { Executor } from '../client';
+import type { Executor } from "../client";
 import {
   company,
   journey,
@@ -9,7 +9,7 @@ import {
   type Company,
   type FallbackLadder,
   type Person,
-} from '../schema';
+} from "../schema";
 
 /** Queries against `company` and `person`. No business rules. */
 
@@ -28,7 +28,10 @@ export async function findCompanyById(
   exec: Executor,
   companyId: string,
 ): Promise<Company | undefined> {
-  const [row] = await exec.select().from(company).where(eq(company.id, companyId));
+  const [row] = await exec
+    .select()
+    .from(company)
+    .where(eq(company.id, companyId));
   return row;
 }
 
@@ -38,7 +41,10 @@ export async function setCompanySmsNumber(
   companyId: string,
   smsNumber: string,
 ): Promise<void> {
-  await exec.update(company).set({ smsNumber }).where(eq(company.id, companyId));
+  await exec
+    .update(company)
+    .set({ smsNumber })
+    .where(eq(company.id, companyId));
 }
 
 /** Sets how long a Monitor has to acknowledge a delivered alert. False when no such Company. */
@@ -76,19 +82,24 @@ export async function findPersonByPhone(
  * per Traveller is a later issue; every new Journey gets this one.
  */
 export class MonitorNotSetError extends Error {
-  override readonly name = 'MonitorNotSetError';
+  override readonly name = "MonitorNotSetError";
 
   constructor(readonly companyId: string) {
     super(`Company ${companyId} has no Monitor set`);
   }
 }
 
-export async function findCompanyMonitor(exec: Executor, companyId: string): Promise<Person> {
+export async function findCompanyMonitor(
+  exec: Executor,
+  companyId: string,
+): Promise<Person> {
   const [monitor] = await exec
     .select(getTableColumns(person))
     .from(fallback)
     .innerJoin(person, eq(person.id, fallback.personId))
-    .where(and(eq(fallback.companyId, companyId), eq(fallback.ladder, 'monitor')))
+    .where(
+      and(eq(fallback.companyId, companyId), eq(fallback.ladder, "monitor")),
+    )
     .orderBy(asc(fallback.position))
     .limit(1);
   if (monitor) return monitor;
@@ -172,7 +183,11 @@ export async function lockList(
   companyId: string,
   ladder: FallbackLadder,
 ): Promise<void> {
-  await exec.select({ id: fallback.id }).from(fallback).where(onLadder(companyId, ladder)).for('update');
+  await exec
+    .select({ id: fallback.id })
+    .from(fallback)
+    .where(onLadder(companyId, ladder))
+    .for("update");
 }
 
 /** Removes a person from a list and closes the gap left behind. */
@@ -198,7 +213,10 @@ export async function removeFromList(
   let next = 1;
   for (const row of remaining) {
     if (row.position !== next) {
-      await exec.update(fallback).set({ position: next }).where(eq(fallback.id, row.id));
+      await exec
+        .update(fallback)
+        .set({ position: next })
+        .where(eq(fallback.id, row.id));
     }
     next += 1;
   }
@@ -254,8 +272,11 @@ export async function findPersonById(
  * role: not a Traveller and on no list. Removing someone from a list keeps their
  * row (Journeys point at it), so without this their number would stay unusable.
  */
-export async function isReusableContact(exec: Executor, who: Person): Promise<boolean> {
-  if (who.role === 'traveller') return false;
+export async function isReusableContact(
+  exec: Executor,
+  who: Person,
+): Promise<boolean> {
+  if (who.role === "traveller") return false;
   const [onList] = await exec
     .select({ id: fallback.id })
     .from(fallback)
@@ -266,15 +287,24 @@ export async function isReusableContact(exec: Executor, who: Person): Promise<bo
 
 /** Whether a number held by this person can be enrolled again: a Traveller whose consent is not granted. */
 export function isReenrollableTraveller(who: Person): boolean {
-  return who.role === 'traveller' && who.consent !== 'granted';
+  return who.role === "traveller" && who.consent !== "granted";
 }
 
 /** Travellers of the Company that Waycheck serves: enrolled and not removed. */
-export async function listTravellers(exec: Executor, companyId: string): Promise<readonly Person[]> {
+export async function listTravellers(
+  exec: Executor,
+  companyId: string,
+): Promise<readonly Person[]> {
   return exec
     .select()
     .from(person)
-    .where(and(eq(person.companyId, companyId), eq(person.role, 'traveller'), eq(person.consent, 'granted')))
+    .where(
+      and(
+        eq(person.companyId, companyId),
+        eq(person.role, "traveller"),
+        eq(person.consent, "granted"),
+      ),
+    )
     .orderBy(asc(person.name));
 }
 
@@ -290,8 +320,8 @@ export async function findTravellerByEmail(
     .where(
       and(
         eq(person.companyId, companyId),
-        eq(person.role, 'traveller'),
-        eq(person.consent, 'granted'),
+        eq(person.role, "traveller"),
+        eq(person.consent, "granted"),
         sql`lower(${person.email}) = ${email}`,
       ),
     )
@@ -314,6 +344,12 @@ export async function findEmergencyContactForJourney(
     .from(journey)
     .innerJoin(person, eq(person.id, journey.travellerId))
     .where(and(eq(journey.id, journeyId), eq(journey.companyId, companyId)));
-  if (!row || row.name === null || row.phone === null || row.relationship === null) return null;
+  if (
+    !row ||
+    row.name === null ||
+    row.phone === null ||
+    row.relationship === null
+  )
+    return null;
   return { name: row.name, phone: row.phone, relationship: row.relationship };
 }

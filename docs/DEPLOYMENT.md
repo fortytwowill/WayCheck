@@ -20,20 +20,20 @@ Never committed (`.gitignore` covers `.env*`, `.dockerignore` keeps it out of th
 image). Compose reads it for the variables in `docker-compose.prod.yml`, and every
 app container gets it through `env_file`.
 
-| Key | Value |
-|---|---|
-| `WAYCHECK_TAG` | image tag to build or run, for example the commit hash |
-| `POSTGRES_PASSWORD` | database password; `DATABASE_URL` is built from it |
-| `BETTER_AUTH_SECRET` | at least 32 characters (`openssl rand -hex 32`) |
-| `WAYCHECK_CREDENTIALS_KEY` | at least 16 characters. Changing it makes every stored Company credential unreadable |
-| `OPERATOR_EMAIL` | where Undelivered Alerts go |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Resend: `smtp.resend.com`, `465`, `true`, `resend`, the API key (ADR 0009) |
-| `MAIL_FROM` | sender address on a domain verified in Resend |
-| `PUBLIC_BASE_URL` | the HTTPS address users reach |
-| `BUG_REPORT_PROXY_SECRET` | at least 32 random characters; generate with `openssl rand -hex 32`, shared with the HTTPS proxy |
-| `DEADMAN_URL` | external dead-man ping; the Watchdog warns when unset |
-| `SENTRY_DSN` | optional: the DSN of your own Sentry project. Errors from `web`, `worker` and `watchdog` are reported there; unset sends nothing |
-| `SMS_PROVIDER` | `fake` until Twilio is wired and reviewed |
+| Key                                                                   | Value                                                                                                                            |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `WAYCHECK_TAG`                                                        | image tag to build or run, for example the commit hash                                                                           |
+| `POSTGRES_PASSWORD`                                                   | database password; `DATABASE_URL` is built from it                                                                               |
+| `BETTER_AUTH_SECRET`                                                  | at least 32 characters (`openssl rand -hex 32`)                                                                                  |
+| `WAYCHECK_CREDENTIALS_KEY`                                            | at least 16 characters. Changing it makes every stored Company credential unreadable                                             |
+| `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go                                                                                                      |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Resend: `smtp.resend.com`, `465`, `true`, `resend`, the API key (ADR 0009)                                                       |
+| `MAIL_FROM`                                                           | sender address on a domain verified in Resend                                                                                    |
+| `PUBLIC_BASE_URL`                                                     | the HTTPS address users reach                                                                                                    |
+| `BUG_REPORT_PROXY_SECRET`                                             | at least 32 random characters; generate with `openssl rand -hex 32`, shared with the HTTPS proxy                                 |
+| `DEADMAN_URL`                                                         | external dead-man ping; the Watchdog warns when unset                                                                            |
+| `SENTRY_DSN`                                                          | optional: the DSN of your own Sentry project. Errors from `web`, `worker` and `watchdog` are reported there; unset sends nothing |
+| `SMS_PROVIDER`                                                        | `fake` until Twilio is wired and reviewed                                                                                        |
 
 `NODE_ENV=production` and `DEV_TOOLS_ENABLED=false` are set in the compose file
 and cannot be overridden by the env file. The web service publishes port 3000 on

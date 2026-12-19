@@ -1,8 +1,13 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from "drizzle-orm";
 
-import { assertApprovalTransition } from '../../domain/transitions';
-import type { Executor } from '../client';
-import { approval, type Approval, type ApprovalState, type DenialCause } from '../schema';
+import { assertApprovalTransition } from "../../domain/transitions";
+import type { Executor } from "../client";
+import {
+  approval,
+  type Approval,
+  type ApprovalState,
+  type DenialCause,
+} from "../schema";
 
 /**
  * Queries against `approval`, plus the one function allowed to write
@@ -11,7 +16,7 @@ import { approval, type Approval, type ApprovalState, type DenialCause } from '.
 
 /** The state moved between the read and the write; a late text or timer lost the race. */
 export class StaleApprovalError extends Error {
-  override readonly name = 'StaleApprovalError';
+  override readonly name = "StaleApprovalError";
 
   constructor(
     readonly approvalId: string,
@@ -24,23 +29,34 @@ export class StaleApprovalError extends Error {
 /** What an Approval is about: an Arrival Extension, or the planned departure and arrival times. */
 export type ApprovalSubjectInput =
   | { readonly arrivalExtensionId: string }
-  | { readonly departureAt: Date; readonly arrivalAt: Date; readonly reasons: string };
+  | {
+      readonly departureAt: Date;
+      readonly arrivalAt: Date;
+      readonly reasons: string;
+    };
 
 export async function insertPendingApproval(
   exec: Executor,
-  input: { readonly companyId: string; readonly journeyId: string } & ApprovalSubjectInput,
+  input: {
+    readonly companyId: string;
+    readonly journeyId: string;
+  } & ApprovalSubjectInput,
   now: Date,
 ): Promise<Approval> {
-  assertApprovalTransition(null, 'pending');
+  assertApprovalTransition(null, "pending");
   const [row] = await exec
     .insert(approval)
-    .values({ ...input, state: 'pending', createdAt: now, updatedAt: now })
+    .values({ ...input, state: "pending", createdAt: now, updatedAt: now })
     .returning();
-  if (!row) throw new Error('insertPendingApproval: the insert returned no row');
+  if (!row)
+    throw new Error("insertPendingApproval: the insert returned no row");
   return row;
 }
 
-export async function findApprovalById(exec: Executor, id: string): Promise<Approval | undefined> {
+export async function findApprovalById(
+  exec: Executor,
+  id: string,
+): Promise<Approval | undefined> {
   const [row] = await exec.select().from(approval).where(eq(approval.id, id));
   return row;
 }
@@ -53,7 +69,12 @@ export async function findDepartureApproval(
   const [row] = await exec
     .select()
     .from(approval)
-    .where(and(eq(approval.journeyId, journeyId), sql`${approval.arrivalExtensionId} is null`));
+    .where(
+      and(
+        eq(approval.journeyId, journeyId),
+        sql`${approval.arrivalExtensionId} is null`,
+      ),
+    );
   return row;
 }
 
@@ -64,7 +85,9 @@ export async function findPendingApprovalForJourney(
   const [row] = await exec
     .select()
     .from(approval)
-    .where(and(eq(approval.journeyId, journeyId), eq(approval.state, 'pending')))
+    .where(
+      and(eq(approval.journeyId, journeyId), eq(approval.state, "pending")),
+    )
     .orderBy(desc(approval.createdAt))
     .limit(1);
   return row;
@@ -83,11 +106,16 @@ export async function markAsked(
 ): Promise<Approval | undefined> {
   const [row] = await exec
     .update(approval)
-    .set({ askedPersonId: ask.personId, askedPosition: ask.position, askedAt: now, updatedAt: now })
+    .set({
+      askedPersonId: ask.personId,
+      askedPosition: ask.position,
+      askedAt: now,
+      updatedAt: now,
+    })
     .where(
       and(
         eq(approval.id, current.id),
-        eq(approval.state, 'pending'),
+        eq(approval.state, "pending"),
         sql`${approval.askedPosition} is not distinct from ${current.askedPosition}`,
       ),
     )
@@ -99,7 +127,10 @@ export async function transitionApproval(
   exec: Executor,
   current: Approval,
   to: ApprovalState,
-  patch: { readonly decidedByPersonId?: string | null; readonly denialCause?: DenialCause },
+  patch: {
+    readonly decidedByPersonId?: string | null;
+    readonly denialCause?: DenialCause;
+  },
   now: Date,
 ): Promise<Approval> {
   assertApprovalTransition(current.state, to);
@@ -134,7 +165,7 @@ export async function findPendingApprovalAskedOf(
     .where(
       and(
         eq(approval.companyId, companyId),
-        eq(approval.state, 'pending'),
+        eq(approval.state, "pending"),
         sql`exists (
           select 1 from message_log ml
           where ml.purpose = 'approval_request'

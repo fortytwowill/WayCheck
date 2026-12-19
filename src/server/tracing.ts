@@ -4,9 +4,9 @@ import {
   type Span,
   type SpanAttributes,
   type SpanOptions,
-} from '@opentelemetry/api';
-import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
-import { NodeSDK } from '@opentelemetry/sdk-node';
+} from "@opentelemetry/api";
+import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
+import { NodeSDK } from "@opentelemetry/sdk-node";
 
 /**
  * OpenTelemetry tracing, opt-in by environment.
@@ -27,7 +27,7 @@ const globalForTracing = globalThis as typeof globalThis & {
   __waycheckTracingStarted?: boolean;
 };
 
-const TRACER = trace.getTracer('waycheck');
+const TRACER = trace.getTracer("waycheck");
 
 /**
  * Starts the tracing SDK for one process (`web`, `worker`, `watchdog`). A
@@ -53,7 +53,10 @@ export function startTracing(processName: string): void {
     traceExporter: new OTLPTraceExporter({
       // The exporter reads OTEL_EXPORTER_OTLP_ENDPOINT itself; stating it
       // keeps the dependency explicit and honours a local override.
-      url: new URL('v1/traces', endpoint.endsWith('/') ? endpoint : `${endpoint}/`).toString(),
+      url: new URL(
+        "v1/traces",
+        endpoint.endsWith("/") ? endpoint : `${endpoint}/`,
+      ).toString(),
     }),
   });
   sdk.start();

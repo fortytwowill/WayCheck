@@ -1,4 +1,4 @@
-import type { CompanyCredential } from '../db/schema';
+import type { CompanyCredential } from "../db/schema";
 
 /** What Settings may say about saved secrets: that they exist, never what they are. */
 
@@ -18,4 +18,3 @@ export function emailSummary(row: CompanyCredential | undefined) {
     from: row?.resendFrom ?? null,
   };
 }
-

@@ -1,4 +1,4 @@
-import type { MessageStatus } from '../db/schema';
+import type { MessageStatus } from "../db/schema";
 
 /**
  * Twilio's message statuses, mapped onto Waycheck's.
@@ -12,7 +12,7 @@ import type { MessageStatus } from '../db/schema';
 /** The statuses a receipt can move a row to. */
 export type DeliveryStatus = Extract<
   MessageStatus,
-  'sent' | 'delivered' | 'undelivered' | 'failed'
+  "sent" | "delivered" | "undelivered" | "failed"
 >;
 
 /**
@@ -21,17 +21,17 @@ export type DeliveryStatus = Extract<
  * left, and nobody has confirmed it arrived.
  */
 const PROVIDER_STATUS: Readonly<Record<string, DeliveryStatus>> = {
-  accepted: 'sent',
-  scheduled: 'sent',
-  queued: 'sent',
-  sending: 'sent',
-  sent: 'sent',
-  delivered: 'delivered',
+  accepted: "sent",
+  scheduled: "sent",
+  queued: "sent",
+  sending: "sent",
+  sent: "sent",
+  delivered: "delivered",
   // WhatsApp only, but it is a confirmed arrival.
-  read: 'delivered',
-  undelivered: 'undelivered',
-  failed: 'failed',
-  canceled: 'failed',
+  read: "delivered",
+  undelivered: "undelivered",
+  failed: "failed",
+  canceled: "failed",
 };
 
 /**
@@ -56,15 +56,15 @@ export function mapProviderStatus(raw: string): DeliveryStatus | undefined {
  * message table's rules.
  */
 const CALL_STATUS: Readonly<Record<string, DeliveryStatus>> = {
-  queued: 'sent',
-  initiated: 'sent',
-  ringing: 'sent',
-  'in-progress': 'sent',
-  completed: 'delivered',
-  busy: 'undelivered',
-  'no-answer': 'undelivered',
-  canceled: 'undelivered',
-  failed: 'failed',
+  queued: "sent",
+  initiated: "sent",
+  ringing: "sent",
+  "in-progress": "sent",
+  completed: "delivered",
+  busy: "undelivered",
+  "no-answer": "undelivered",
+  canceled: "undelivered",
+  failed: "failed",
 };
 
 export function mapCallStatus(raw: string): DeliveryStatus | undefined {
@@ -80,16 +80,16 @@ export function mapCallStatus(raw: string): DeliveryStatus | undefined {
  * alert; Approvals are a later child issue.
  */
 export const CONFIRMED_PURPOSES: readonly string[] = [
-  'monitor_alert_missed_checkin',
-  'monitor_alert_not_arrived',
+  "monitor_alert_missed_checkin",
+  "monitor_alert_not_arrived",
   // A Traveller's Incident: the Monitor must call, so it climbs the same ladder.
-  'monitor_alert_incident',
+  "monitor_alert_incident",
   // A denied Arrival Extension is an alert like any other: the Monitor must call.
-  'monitor_alert_extension_denied',
+  "monitor_alert_extension_denied",
   // `SPEC.md` Reliability 2: "An unconfirmed Check-in prompt skips straight to
   // the Voice Confirmation." It is tracked for that one reason, and escalates
   // differently from an alert: see `CHECKIN_PROMPT_PURPOSE` below.
-  'checkin_prompt',
+  "checkin_prompt",
 ];
 
 /**
@@ -100,7 +100,7 @@ export const CONFIRMED_PURPOSES: readonly string[] = [
  * `SPEC.md` "Escalation ladders" already ends in a Monitor alert and a second
  * path to one would alert twice. "It is never treated as the Traveller's fault."
  */
-export const CHECKIN_PROMPT_PURPOSE = 'checkin_prompt';
+export const CHECKIN_PROMPT_PURPOSE = "checkin_prompt";
 
 export function needsDeliveryConfirmation(purpose: string): boolean {
   return CONFIRMED_PURPOSES.includes(purpose);
@@ -112,10 +112,10 @@ export function needsDeliveryConfirmation(purpose: string): boolean {
  * tells the confirm job which attempt it is looking at, so no column is needed
  * to count them.
  */
-export const RETRY_SUFFIX = ':retry';
+export const RETRY_SUFFIX = ":retry";
 
 /** The suffix of the voice attempt, the channel switch after the SMS retry. */
-export const VOICE_SUFFIX = ':voice';
+export const VOICE_SUFFIX = ":voice";
 
 export function isRetryKey(dedupeKey: string | null): boolean {
   return dedupeKey !== null && dedupeKey.endsWith(RETRY_SUFFIX);
@@ -130,22 +130,22 @@ export function isRetryKey(dedupeKey: string | null): boolean {
  * keeps the ladder visible in one place rather than as a gap in a handler.
  */
 export type Escalation =
-  | { readonly kind: 'sms_retry' }
-  | { readonly kind: 'voice_call' }
+  | { readonly kind: "sms_retry" }
+  | { readonly kind: "voice_call" }
   /** Try the next person: the Fallback at this position in the Company's list. */
-  | { readonly kind: 'fallback'; readonly position: number }
-  | { readonly kind: 'undelivered_alert' };
+  | { readonly kind: "fallback"; readonly position: number }
+  | { readonly kind: "undelivered_alert" };
 
 /** Which person an attempt was for, and how far that person's channels have run. */
 interface Rung {
   /** 0 is the Journey's own Monitor. 1 and up are Fallbacks, in order. */
   readonly position: number;
-  readonly stage: 'first' | 'retry' | 'voice';
+  readonly stage: "first" | "retry" | "voice";
   /** The key with every ladder suffix removed. */
   readonly base: string;
 }
 
-const FALLBACK_PREFIX = ':f';
+const FALLBACK_PREFIX = ":f";
 
 /**
  * Reads the ladder position out of a dedupe key.
@@ -156,18 +156,18 @@ const FALLBACK_PREFIX = ':f';
  */
 function parseRung(dedupeKey: string): Rung {
   let rest = dedupeKey;
-  let stage: Rung['stage'] = 'first';
+  let stage: Rung["stage"] = "first";
 
   if (rest.endsWith(VOICE_SUFFIX)) {
     rest = rest.slice(0, -VOICE_SUFFIX.length);
-    stage = 'voice';
+    stage = "voice";
   }
 
   if (rest.endsWith(RETRY_SUFFIX)) {
     rest = rest.slice(0, -RETRY_SUFFIX.length);
     // A `:retry:voice` key is the call; a bare `:retry` is the retry.
-    if (stage === 'first') {
-      stage = 'retry';
+    if (stage === "first") {
+      stage = "retry";
     }
   }
 
@@ -192,25 +192,28 @@ function parseRung(dedupeKey: string): Rung {
  * Every person gets all three channels before the next person is tried, and the
  * ladder ends only when the Company's Fallback list runs out.
  */
-export function nextEscalation(dedupeKey: string | null, fallbackCount: number): Escalation {
+export function nextEscalation(
+  dedupeKey: string | null,
+  fallbackCount: number,
+): Escalation {
   // Nothing can be made idempotent without a key, so another attempt could
   // duplicate an alert. Telling the operator is the safe direction.
   if (dedupeKey === null) {
-    return { kind: 'undelivered_alert' };
+    return { kind: "undelivered_alert" };
   }
 
   const rung = parseRung(dedupeKey);
 
   switch (rung.stage) {
-    case 'first':
-      return { kind: 'sms_retry' };
-    case 'retry':
-      return { kind: 'voice_call' };
-    case 'voice': {
+    case "first":
+      return { kind: "sms_retry" };
+    case "retry":
+      return { kind: "voice_call" };
+    case "voice": {
       const next = rung.position + 1;
       return next <= fallbackCount
-        ? { kind: 'fallback', position: next }
-        : { kind: 'undelivered_alert' };
+        ? { kind: "fallback", position: next }
+        : { kind: "undelivered_alert" };
     }
   }
 }

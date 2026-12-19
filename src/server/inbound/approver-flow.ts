@@ -1,19 +1,23 @@
-import { approvalSubject, decideApproval, type ApprovalSubject } from '../approval-flow';
-import { findPendingApprovalAskedOf } from '../db/repo/approval';
-import { findJourneyParties, type JourneyParties } from '../db/repo/journey';
-import type { Executor } from '../db/client';
-import { linkInboundToJourney } from '../db/repo/message-log';
-import type { Company, Person } from '../db/schema';
-import type { Deps } from '../deps';
+import {
+  approvalSubject,
+  decideApproval,
+  type ApprovalSubject,
+} from "../approval-flow";
+import { findPendingApprovalAskedOf } from "../db/repo/approval";
+import { findJourneyParties, type JourneyParties } from "../db/repo/journey";
+import type { Executor } from "../db/client";
+import { linkInboundToJourney } from "../db/repo/message-log";
+import type { Company, Person } from "../db/schema";
+import type { Deps } from "../deps";
 import {
   approvalAnswerAck,
   approvalReprompt,
   departureApprovalAnswerAck,
   departureApprovalReprompt,
-} from '../domain/messages';
-import { classifyReply } from '../domain/reply';
-import type { PendingJob } from '../jobs/queues';
-import { queueText } from '../outbox';
+} from "../domain/messages";
+import { classifyReply } from "../domain/reply";
+import type { PendingJob } from "../jobs/queues";
+import { queueText } from "../outbox";
 
 /**
  * An Approver's text. The only thing it can mean is YES or NO to the Approval
@@ -31,7 +35,11 @@ export async function routeApproverText(input: {
   readonly jobs: PendingJob[];
 }): Promise<boolean> {
   const { deps, exec, company, approver, now, jobs } = input;
-  const pending = await findPendingApprovalAskedOf(exec, company.id, approver.id);
+  const pending = await findPendingApprovalAskedOf(
+    exec,
+    company.id,
+    approver.id,
+  );
   if (!pending) return false;
 
   await linkInboundToJourney(exec, input.inboundId, pending.journeyId, now);
@@ -56,21 +64,23 @@ export async function routeApproverText(input: {
     );
 
   const answer = classifyReply(input.body);
-  if (answer === 'YES' || answer === 'NO') {
-    const approved = answer === 'YES';
+  if (answer === "YES" || answer === "NO") {
+    const approved = answer === "YES";
     await decideApproval(
       ctx,
       pending,
-      approved ? { approved, by: approver } : { approved, by: approver, cause: 'approver_no' },
+      approved
+        ? { approved, by: approver }
+        : { approved, by: approver, cause: "approver_no" },
     );
     await send(
-      'approval_answer_ack',
+      "approval_answer_ack",
       ackBody(subject, parties, company.timeZone, approved),
       `approval_answer_ack:${pending.id}`,
     );
   } else {
     await send(
-      'approval_reprompt',
+      "approval_reprompt",
       repromptBody(subject, parties, company.timeZone),
       `approval_reprompt:${input.inboundId}`,
     );
@@ -84,8 +94,11 @@ function ackBody(
   zone: string,
   approved: boolean,
 ): string {
-  if (subject.kind === 'departure') {
-    return departureApprovalAnswerAck({ approved, travellerName: parties.traveller.name });
+  if (subject.kind === "departure") {
+    return departureApprovalAnswerAck({
+      approved,
+      travellerName: parties.traveller.name,
+    });
   }
   return approvalAnswerAck({
     approved,
@@ -96,8 +109,12 @@ function ackBody(
   });
 }
 
-function repromptBody(subject: ApprovalSubject, parties: JourneyParties, zone: string): string {
-  if (subject.kind === 'departure') {
+function repromptBody(
+  subject: ApprovalSubject,
+  parties: JourneyParties,
+  zone: string,
+): string {
+  if (subject.kind === "departure") {
     return departureApprovalReprompt({ travellerName: parties.traveller.name });
   }
   return approvalReprompt({

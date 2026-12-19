@@ -1,6 +1,6 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-import { systemClock } from '@/server/clock';
+import { systemClock } from "@/server/clock";
 import {
   MONITOR_ACK_WAIT_MINUTES_DEFAULT,
   MONITOR_ACK_WAIT_MINUTES_MAX,
@@ -8,23 +8,26 @@ import {
   WATCHDOG_INTERVAL_DEFAULT_SEC,
   WATCHDOG_INTERVAL_MAX_SEC,
   WATCHDOG_INTERVAL_MIN_SEC,
-} from '@/server/config';
-import { isPlatformOperator } from '@/server/console/access';
-import { emailSummary, sourcesSummary } from '@/server/console/settings-summary';
-import { ADMIN_ONLY, consoleGate, readJson } from '@/server/console/api';
-import { E164 } from '@/server/domain/phone';
-import { noStoreJson } from '@/server/web-response';
-import { sealCredential } from '@/server/crypto/credentials';
-import { webContext } from '@/server/web-context';
-import { webDeps } from '@/server/web-deps';
-import { findCredential, upsertCredential } from '@/server/db/repo/credential';
-import { readWatchdogIntervalSec } from '@/server/db/repo/platform-setting';
-import { companyIdBySmsNumber } from '@/server/db/repo/company-scope';
+} from "@/server/config";
+import { isPlatformOperator } from "@/server/console/access";
+import {
+  emailSummary,
+  sourcesSummary,
+} from "@/server/console/settings-summary";
+import { ADMIN_ONLY, consoleGate, readJson } from "@/server/console/api";
+import { E164 } from "@/server/domain/phone";
+import { noStoreJson } from "@/server/web-response";
+import { sealCredential } from "@/server/crypto/credentials";
+import { webContext } from "@/server/web-context";
+import { webDeps } from "@/server/web-deps";
+import { findCredential, upsertCredential } from "@/server/db/repo/credential";
+import { readWatchdogIntervalSec } from "@/server/db/repo/platform-setting";
+import { companyIdBySmsNumber } from "@/server/db/repo/company-scope";
 import {
   findCompanyById,
   findList,
   setCompanySmsNumber,
-} from '@/server/db/repo/person';
+} from "@/server/db/repo/person";
 
 /**
  * Admin-only Company configuration (`docs/adr/0001` + `SPEC.md` Company
@@ -35,12 +38,14 @@ import {
  * route. Monitors are refused: configuration is an Admin-only surface.
  */
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 const CredentialsBody = z.object({
-  twilioAccountSid: z.string().regex(/^AC[0-9a-zA-Z]{32}$/, 'must be a Twilio Account SID (AC…)'),
+  twilioAccountSid: z
+    .string()
+    .regex(/^AC[0-9a-zA-Z]{32}$/, "must be a Twilio Account SID (AC…)"),
   twilioAuthToken: z.string().min(16).max(64),
-  twilioFromNumber: z.string().regex(E164, 'must be E.164 (+15551234567)'),
+  twilioFromNumber: z.string().regex(E164, "must be E.164 (+15551234567)"),
 });
 
 export async function GET(request: Request): Promise<Response> {
@@ -53,7 +58,9 @@ export async function GET(request: Request): Promise<Response> {
 
   return noStoreJson({
     credentials:
-      credential?.twilioAccountSid && credential.twilioAuthTokenEncrypted && company
+      credential?.twilioAccountSid &&
+      credential.twilioAuthTokenEncrypted &&
+      company
         ? {
             configured: true,
             twilioAccountSid: credential.twilioAccountSid,
@@ -62,20 +69,26 @@ export async function GET(request: Request): Promise<Response> {
           }
         : { configured: false },
     watchdog: {
-      intervalSec: (await readWatchdogIntervalSec(db)) ?? WATCHDOG_INTERVAL_DEFAULT_SEC,
+      intervalSec:
+        (await readWatchdogIntervalSec(db)) ?? WATCHDOG_INTERVAL_DEFAULT_SEC,
       minSec: WATCHDOG_INTERVAL_MIN_SEC,
       maxSec: WATCHDOG_INTERVAL_MAX_SEC,
-      editable: await isPlatformOperator(db, access.userId, config.operatorEmail),
+      editable: await isPlatformOperator(
+        db,
+        access.userId,
+        config.operatorEmail,
+      ),
     },
     monitorAcknowledgement: {
-      timeoutMin: company?.monitorAckTimeoutMin ?? MONITOR_ACK_WAIT_MINUTES_DEFAULT,
+      timeoutMin:
+        company?.monitorAckTimeoutMin ?? MONITOR_ACK_WAIT_MINUTES_DEFAULT,
       minMinutes: MONITOR_ACK_WAIT_MINUTES_MIN,
       maxMinutes: MONITOR_ACK_WAIT_MINUTES_MAX,
     },
     sources: sourcesSummary(credential),
     email: emailSummary(credential),
-    monitorList: await findList(db, access.companyId, 'monitor'),
-    approverList: await findList(db, access.companyId, 'approver'),
+    monitorList: await findList(db, access.companyId, "monitor"),
+    approverList: await findList(db, access.companyId, "approver"),
   });
 }
 
@@ -92,7 +105,7 @@ export async function PUT(request: Request): Promise<Response> {
   // and the write cannot both win: the unique sms_number index refuses the second.
   const outcome = await db.transaction(async (tx) => {
     const holder = await companyIdBySmsNumber(tx, body.twilioFromNumber);
-    if (holder && holder !== access.companyId) return 'taken' as const;
+    if (holder && holder !== access.companyId) return "taken" as const;
 
     await upsertCredential(
       tx,
@@ -106,16 +119,19 @@ export async function PUT(request: Request): Promise<Response> {
       now,
     );
     await setCompanySmsNumber(tx, access.companyId, body.twilioFromNumber);
-    return 'saved' as const;
+    return "saved" as const;
   });
 
-  if (outcome === 'taken') {
-    return noStoreJson({ error: 'That number already belongs to another Company.' }, 409);
+  if (outcome === "taken") {
+    return noStoreJson(
+      { error: "That number already belongs to another Company." },
+      409,
+    );
   }
 
   // Checked now rather than at the next hour, so a corrected token clears START at once.
   const deps = await webDeps();
-  await deps.enqueue('messaging.check', { companyId: access.companyId });
+  await deps.enqueue("messaging.check", { companyId: access.companyId });
 
   return noStoreJson(
     {

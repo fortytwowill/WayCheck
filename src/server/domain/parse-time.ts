@@ -1,7 +1,7 @@
-import { DEPARTURE_PAST_TOLERANCE_MIN, MAX_JOURNEY_HOURS } from '../config';
-import { err, ok, type Result } from './result';
-import { MS_PER_HOUR, MS_PER_MINUTE } from '../clock';
-import { zoneOffsetMs } from './tz';
+import { DEPARTURE_PAST_TOLERANCE_MIN, MAX_JOURNEY_HOURS } from "../config";
+import { err, ok, type Result } from "./result";
+import { MS_PER_HOUR, MS_PER_MINUTE } from "../clock";
+import { zoneOffsetMs } from "./tz";
 
 /**
  * A Traveller answers in Company local time; everything stored is an instant.
@@ -15,12 +15,12 @@ import { zoneOffsetMs } from './tz';
  */
 
 export type TimeErrorCode =
-  | 'unparseable'
-  | 'out_of_range'
-  | 'in_the_past'
-  | 'departure_required'
-  | 'before_departure'
-  | 'too_long';
+  | "unparseable"
+  | "out_of_range"
+  | "in_the_past"
+  | "departure_required"
+  | "before_departure"
+  | "too_long";
 
 export interface TimeError {
   readonly code: TimeErrorCode;
@@ -29,7 +29,7 @@ export interface TimeError {
 export interface ParseTimeOptions {
   readonly now: Date;
   readonly zone: string;
-  readonly kind: 'departure' | 'arrival';
+  readonly kind: "departure" | "arrival";
   // `| undefined` is explicit because exactOptionalPropertyTypes is on and a
   // caller mid-declaration genuinely holds `Date | undefined`.
   readonly departure?: Date | undefined;
@@ -57,8 +57,9 @@ function readWallTime(input: string): Result<WallTime, TimeError> {
     const rawHour = Number(meridiem[1]);
     const minute = meridiem[2] === undefined ? 0 : Number(meridiem[2]);
     // 1 to 12 only: "13pm" and "0pm" are mistakes, not times.
-    if (rawHour < 1 || rawHour > 12 || minute > 59) return err({ code: 'out_of_range' });
-    const hour = meridiem[3] === 'pm' ? (rawHour % 12) + 12 : rawHour % 12;
+    if (rawHour < 1 || rawHour > 12 || minute > 59)
+      return err({ code: "out_of_range" });
+    const hour = meridiem[3] === "pm" ? (rawHour % 12) + 12 : rawHour % 12;
     return ok({ hour, minute });
   }
 
@@ -66,7 +67,7 @@ function readWallTime(input: string): Result<WallTime, TimeError> {
   if (colon) {
     const hour = Number(colon[1]);
     const minute = Number(colon[2]);
-    if (hour > 23 || minute > 59) return err({ code: 'out_of_range' });
+    if (hour > 23 || minute > 59) return err({ code: "out_of_range" });
     return ok({ hour, minute });
   }
 
@@ -74,24 +75,28 @@ function readWallTime(input: string): Result<WallTime, TimeError> {
   if (four) {
     const hour = Number(four[1]);
     const minute = Number(four[2]);
-    if (hour > 23 || minute > 59) return err({ code: 'out_of_range' });
+    if (hour > 23 || minute > 59) return err({ code: "out_of_range" });
     return ok({ hour, minute });
   }
 
-  return err({ code: 'unparseable' });
+  return err({ code: "unparseable" });
 }
 
 /** The calendar date showing on a wall clock in `zone` at `instant`. */
-function localDate(instant: Date, zone: string): { year: number; month: number; day: number } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+function localDate(
+  instant: Date,
+  zone: string,
+): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
   }).formatToParts(instant);
 
-  const field = (type: string): number => Number(parts.find((p) => p.type === type)?.value);
-  return { year: field('year'), month: field('month'), day: field('day') };
+  const field = (type: string): number =>
+    Number(parts.find((p) => p.type === type)?.value);
+  return { year: field("year"), month: field("month"), day: field("day") };
 }
 
 /**
@@ -106,13 +111,21 @@ function wallTimeToInstant(
   time: WallTime,
   zone: string,
 ): Date {
-  const asIfUtc = Date.UTC(date.year, date.month - 1, date.day, time.hour, time.minute);
+  const asIfUtc = Date.UTC(
+    date.year,
+    date.month - 1,
+    date.day,
+    time.hour,
+    time.minute,
+  );
 
   const firstOffset = zoneOffsetMs(asIfUtc, zone);
   const firstGuess = asIfUtc - firstOffset;
 
   const secondOffset = zoneOffsetMs(firstGuess, zone);
-  return new Date(secondOffset === firstOffset ? firstGuess : asIfUtc - secondOffset);
+  return new Date(
+    secondOffset === firstOffset ? firstGuess : asIfUtc - secondOffset,
+  );
 }
 
 /**
@@ -122,47 +135,64 @@ function wallTimeToInstant(
  * alert should not have to work out whether 3:00 means morning or afternoon.
  */
 export function formatWallTime(instant: Date, zone: string): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: zone,
     hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
+    hour: "2-digit",
+    minute: "2-digit",
   }).formatToParts(instant);
 
-  const field = (type: string): string => parts.find((p) => p.type === type)?.value ?? '';
+  const field = (type: string): string =>
+    parts.find((p) => p.type === type)?.value ?? "";
   // Some ICU versions report midnight as 24.
-  const hour = field('hour') === '24' ? '00' : field('hour');
-  return `${hour}:${field('minute')}`;
+  const hour = field("hour") === "24" ? "00" : field("hour");
+  return `${hour}:${field("minute")}`;
 }
 
 /** "2 h 5 min", "2 h", "45 min": whole minutes, a zero part left out. */
 export function formatDuration(totalMinutes: number): string {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
-  return [hours > 0 ? `${String(hours)} h` : '', minutes > 0 || hours === 0 ? `${String(minutes)} min` : '']
-    .filter((part) => part !== '')
-    .join(' ');
+  return [
+    hours > 0 ? `${String(hours)} h` : "",
+    minutes > 0 || hours === 0 ? `${String(minutes)} min` : "",
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
 }
 
-export function parseTime(input: string, opts: ParseTimeOptions): Result<Date, TimeError> {
+export function parseTime(
+  input: string,
+  opts: ParseTimeOptions,
+): Result<Date, TimeError> {
   const wall = readWallTime(input);
   if (!wall.ok) return wall;
 
   // ADR 0002: Journeys are same-day, so the answer is always read as today in
   // the Company's zone. An arrival "before" its departure is therefore the
   // overnight case, and is refused rather than rolled into tomorrow.
-  const instant = wallTimeToInstant(localDate(opts.now, opts.zone), wall.value, opts.zone);
+  const instant = wallTimeToInstant(
+    localDate(opts.now, opts.zone),
+    wall.value,
+    opts.zone,
+  );
 
-  if (opts.kind === 'departure') {
-    const minutesPast = (opts.now.getTime() - instant.getTime()) / MS_PER_MINUTE;
-    if (minutesPast > DEPARTURE_PAST_TOLERANCE_MIN) return err({ code: 'in_the_past' });
+  if (opts.kind === "departure") {
+    const minutesPast =
+      (opts.now.getTime() - instant.getTime()) / MS_PER_MINUTE;
+    if (minutesPast > DEPARTURE_PAST_TOLERANCE_MIN)
+      return err({ code: "in_the_past" });
     return ok(instant);
   }
 
-  if (opts.departure === undefined) return err({ code: 'departure_required' });
-  if (instant.getTime() <= opts.departure.getTime()) return err({ code: 'before_departure' });
-  if (instant.getTime() - opts.departure.getTime() > MAX_JOURNEY_HOURS * MS_PER_HOUR) {
-    return err({ code: 'too_long' });
+  if (opts.departure === undefined) return err({ code: "departure_required" });
+  if (instant.getTime() <= opts.departure.getTime())
+    return err({ code: "before_departure" });
+  if (
+    instant.getTime() - opts.departure.getTime() >
+    MAX_JOURNEY_HOURS * MS_PER_HOUR
+  ) {
+    return err({ code: "too_long" });
   }
 
   return ok(instant);
@@ -170,14 +200,18 @@ export function parseTime(input: string, opts: ParseTimeOptions): Result<Date, T
 
 /** Local midnight of a `YYYY-MM-DD` calendar date in `zone`. */
 export function localDayStart(date: string, zone: string): Date {
-  const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+  const [year, month, day] = date.split("-").map(Number) as [
+    number,
+    number,
+    number,
+  ];
   return wallTimeToInstant({ year, month, day }, { hour: 0, minute: 0 }, zone);
 }
 
 /** The `YYYY-MM-DD` calendar date showing on a wall clock in `zone` at `instant`. */
 export function formatLocalDate(instant: Date, zone: string): string {
   const { year, month, day } = localDate(instant, zone);
-  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 /**

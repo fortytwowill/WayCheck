@@ -1,9 +1,9 @@
-import { Alert, Container } from '@mantine/core';
-import type { Metadata } from 'next';
+import { Alert, Container } from "@mantine/core";
+import type { Metadata } from "next";
 
-import { isAdmin } from '@/server/console/access';
-import { consolePageAccess } from '../page-access';
-import { SettingsView } from './SettingsView';
+import { isAdmin } from "@/server/console/access";
+import { consolePageAccess } from "../page-access";
+import { SettingsView } from "./SettingsView";
 
 /**
  * The Settings page (`docs/adr/0001` + `SPEC.md` Company configuration). The
@@ -11,9 +11,9 @@ import { SettingsView } from './SettingsView';
  * Admins get the page.
  */
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: 'Settings' };
+export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const { access } = await consolePageAccess();

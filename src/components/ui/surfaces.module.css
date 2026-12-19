@@ -31,7 +31,9 @@
 
 /* Blur is the expensive part and the part that degrades worst without a
    backdrop. Drop it where the browser cannot composite it cheaply. */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
   .glass {
     background-color: var(--mantine-color-body);
   }

@@ -1,5 +1,5 @@
-import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { ESLint } from "eslint";
+import { describe, expect, it } from "vitest";
 
 /**
  * card:
@@ -13,42 +13,45 @@ import { describe, expect, it } from 'vitest';
  *     by inspection, and this rule is what keeps it true
  */
 
-const RULE = 'import/no-restricted-paths';
+const RULE = "import/no-restricted-paths";
 
-async function lint(filePath: string, code: string): Promise<readonly string[]> {
+async function lint(
+  filePath: string,
+  code: string,
+): Promise<readonly string[]> {
   const eslint = new ESLint();
   const [result] = await eslint.lintText(code, { filePath });
-  return (result?.messages ?? []).map((message) => message.ruleId ?? 'fatal');
+  return (result?.messages ?? []).map((message) => message.ruleId ?? "fatal");
 }
 
-describe('dev isolation lint rule', () => {
-  it('fails a file outside the dev folders that imports from src/dev', async () => {
+describe("dev isolation lint rule", () => {
+  it("fails a file outside the dev folders that imports from src/dev", async () => {
     const rules = await lint(
-      'src/server/dev-isolation-probe.ts',
+      "src/server/dev-isolation-probe.ts",
       "import { assertDevTools } from '@/dev/guard';\nexport const probe = assertDevTools;\n",
     );
     expect(rules).toContain(RULE);
   }, 20000);
 
-  it('fails a relative import too, not only the @/ alias', async () => {
+  it("fails a relative import too, not only the @/ alias", async () => {
     const rules = await lint(
-      'src/server/dev-isolation-probe.ts',
+      "src/server/dev-isolation-probe.ts",
       "import { assertDevTools } from '../dev/guard';\nexport const probe = assertDevTools;\n",
     );
     expect(rules).toContain(RULE);
   });
 
-  it('allows dev code to import its own modules', async () => {
+  it("allows dev code to import its own modules", async () => {
     const rules = await lint(
-      'src/dev/dev-isolation-probe.ts',
+      "src/dev/dev-isolation-probe.ts",
       "import { assertDevTools } from '@/dev/guard';\nexport const probe = assertDevTools;\n",
     );
     expect(rules).not.toContain(RULE);
   });
 
-  it('allows a dev route to import the dev folder', async () => {
+  it("allows a dev route to import the dev folder", async () => {
     const rules = await lint(
-      'app/api/dev/probe/route.ts',
+      "app/api/dev/probe/route.ts",
       "import { assertDevTools } from '@/dev/guard';\nexport const probe = assertDevTools;\n",
     );
     expect(rules).not.toContain(RULE);

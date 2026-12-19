@@ -30,7 +30,7 @@ services:
       POSTGRES_PASSWORD: waycheck
       POSTGRES_DB: waycheck_test
     ports: ["127.0.0.1:5433:5432"]
-    tmpfs: ["/var/lib/postgresql"]   # throwaway, fast
+    tmpfs: ["/var/lib/postgresql"] # throwaway, fast
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U waycheck"]
       interval: 5s
@@ -41,8 +41,8 @@ services:
     profiles: ["dev-tools"]
     image: axllent/mailpit:v1.33.0
     ports:
-      - "127.0.0.1:${SMTP_PORT:-1025}:1025"        # SMTP, the app sends here
-      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"  # web inbox
+      - "127.0.0.1:${SMTP_PORT:-1025}:1025" # SMTP, the app sends here
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025" # web inbox
     environment:
       MP_MAX_MESSAGES: "500"
 

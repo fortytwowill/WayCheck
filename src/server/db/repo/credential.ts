@@ -1,7 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { eq } from "drizzle-orm";
 
-import type { Executor } from '../client';
-import { companyCredential, type CompanyCredential } from '../schema';
+import type { Executor } from "../client";
+import { companyCredential, type CompanyCredential } from "../schema";
 
 /** Queries against `company_credential`. No business rules. */
 
@@ -47,7 +47,6 @@ export interface CredentialFields {
   readonly resendApiKeyEncrypted?: string;
   readonly resendFrom?: string;
 }
-
 
 /** Insert-or-update of only the fields given, leaving every other column as it was. */
 export async function upsertCredentialFields(

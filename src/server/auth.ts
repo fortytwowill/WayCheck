@@ -1,15 +1,15 @@
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from "node:crypto";
 
-import { betterAuth } from 'better-auth';
-import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { magicLink } from 'better-auth/plugins';
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { magicLink } from "better-auth/plugins";
 
-import type { Config } from './config';
-import { getDb } from './db/client';
-import * as schema from './db/schema';
-import { createMailer } from './mail/create-mailer';
-import type { Logger } from './log';
-import type { Mailer } from './mail/mailer';
+import type { Config } from "./config";
+import { getDb } from "./db/client";
+import * as schema from "./db/schema";
+import { createMailer } from "./mail/create-mailer";
+import type { Logger } from "./log";
+import type { Mailer } from "./mail/mailer";
 
 /**
  * Better Auth, per `docs/adr/0004`: each Company is one Better Auth
@@ -40,8 +40,8 @@ function resolveSecret(config: Config): string {
   if (config.betterAuthSecret) {
     return config.betterAuthSecret;
   }
-  if (config.nodeEnv === 'production') {
-    throw new Error('BETTER_AUTH_SECRET is required when NODE_ENV=production.');
+  if (config.nodeEnv === "production") {
+    throw new Error("BETTER_AUTH_SECRET is required when NODE_ENV=production.");
   }
   return randomUUID();
 }
@@ -51,9 +51,9 @@ export function createAuth(config: Config, mailer: Mailer, log: Logger) {
 
   return betterAuth({
     secret: resolveSecret(config),
-    baseURL: config.publicBaseUrl ?? 'http://localhost:3000',
+    baseURL: config.publicBaseUrl ?? "http://localhost:3000",
     database: drizzleAdapter(db, {
-      provider: 'pg',
+      provider: "pg",
       // The adapter looks its models up by key; they map onto the auth_-prefixed
       // tables the schema declares.
       schema: {
@@ -71,11 +71,11 @@ export function createAuth(config: Config, mailer: Mailer, log: Logger) {
     plugins: [
       magicLink({
         sendMagicLink: async ({ email, url }) => {
-          log.info('sign-in link emailed', { email });
+          log.info("sign-in link emailed", { email });
           // The link is the credential, so the mail carries no other content.
           await mailer.send({
             to: email,
-            subject: 'Waycheck sign-in link',
+            subject: "Waycheck sign-in link",
             text: `Sign in to Waycheck:\n\n${url}\n\nThis link works once and expires shortly.`,
           });
         },
@@ -86,6 +86,10 @@ export function createAuth(config: Config, mailer: Mailer, log: Logger) {
 
 /** The web process's singleton. Lazy: call it inside the request, not at module scope. */
 export function getAuth(config: Config, log: Logger): WaycheckAuth {
-  globalForAuth.__waycheckAuth ??= createAuth(config, createMailer(config, log), log);
+  globalForAuth.__waycheckAuth ??= createAuth(
+    config,
+    createMailer(config, log),
+    log,
+  );
   return globalForAuth.__waycheckAuth;
 }

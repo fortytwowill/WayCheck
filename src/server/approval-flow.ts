@@ -1,15 +1,19 @@
-import type { Executor } from './db/client';
+import type { Executor } from "./db/client";
 import {
   findDepartureApproval,
   findPendingApprovalForJourney,
   insertPendingApproval,
   markAsked,
   transitionApproval,
-} from './db/repo/approval';
-import { findArrivalExtensionById } from './db/repo/arrival-extension';
-import { findJourneyParties, transitionJourney, type JourneyParties } from './db/repo/journey';
-import { findList, type ListEntry } from './db/repo/person';
-import { findSourceCheck } from './db/repo/source-check';
+} from "./db/repo/approval";
+import { findArrivalExtensionById } from "./db/repo/arrival-extension";
+import {
+  findJourneyParties,
+  transitionJourney,
+  type JourneyParties,
+} from "./db/repo/journey";
+import { findList, type ListEntry } from "./db/repo/person";
+import { findSourceCheck } from "./db/repo/source-check";
 import type {
   Approval,
   ArrivalExtension,
@@ -17,9 +21,9 @@ import type {
   Journey,
   JourneyState,
   Person,
-} from './db/schema';
-import { findConsoleUserName } from './console/access';
-import { RISK_SCORE_THRESHOLD_DEFAULT, type Config } from './config';
+} from "./db/schema";
+import { findConsoleUserName } from "./console/access";
+import { RISK_SCORE_THRESHOLD_DEFAULT, type Config } from "./config";
 import {
   daylightVerdict,
   daylightWindow,
@@ -27,7 +31,7 @@ import {
   formatReasons,
   parseReasons,
   type ApprovalReason,
-} from './domain/departure-approval';
+} from "./domain/departure-approval";
 import {
   approvalRequest,
   departureApproved,
@@ -37,13 +41,16 @@ import {
   monitorAlertExtensionDenied,
   monitorExtensionApproved,
   type ApprovalReasonsInput,
-} from './domain/messages';
-import { SourceCheckResultSchema, type SourceCheckResult } from './domain/source-check';
-import type { PendingJob } from './jobs/queues';
-import type { Logger } from './log';
-import { queueMonitorAlert } from './monitor-alerts';
-import { queueText } from './outbox';
-import { addMinutes } from './clock';
+} from "./domain/messages";
+import {
+  SourceCheckResultSchema,
+  type SourceCheckResult,
+} from "./domain/source-check";
+import type { PendingJob } from "./jobs/queues";
+import type { Logger } from "./log";
+import { queueMonitorAlert } from "./monitor-alerts";
+import { queueText } from "./outbox";
+import { addMinutes } from "./clock";
 
 /**
  * Approval of an Arrival Extension that raised the Risk Score above the
@@ -66,13 +73,17 @@ export interface ApprovalContext {
 
 export type ApprovalDecision =
   | { readonly approved: true; readonly by: Person }
-  | { readonly approved: false; readonly by: Person | null; readonly cause: DenialCause };
+  | {
+      readonly approved: false;
+      readonly by: Person | null;
+      readonly cause: DenialCause;
+    };
 
 /** What an Approval is about: an Arrival Extension, or a departure with the reasons it needs one. */
 export type ApprovalSubject =
-  | { readonly kind: 'extension'; readonly extension: ArrivalExtension }
+  | { readonly kind: "extension"; readonly extension: ArrivalExtension }
   | {
-      readonly kind: 'departure';
+      readonly kind: "departure";
       readonly departureAt: Date;
       readonly arrivalAt: Date;
       readonly reasons: readonly ApprovalReason[];
@@ -84,17 +95,26 @@ export interface DepartureRequest {
   readonly reasons: readonly ApprovalReason[];
 }
 
-export async function approvalSubject(exec: Executor, approval: Approval): Promise<ApprovalSubject> {
+export async function approvalSubject(
+  exec: Executor,
+  approval: Approval,
+): Promise<ApprovalSubject> {
   if (approval.arrivalExtensionId) {
-    const extension = await findArrivalExtensionById(exec, approval.arrivalExtensionId);
-    if (!extension) throw new Error(`approval ${approval.id} lost its extension`);
-    return { kind: 'extension', extension };
+    const extension = await findArrivalExtensionById(
+      exec,
+      approval.arrivalExtensionId,
+    );
+    if (!extension)
+      throw new Error(`approval ${approval.id} lost its extension`);
+    return { kind: "extension", extension };
   }
   if (!approval.departureAt || !approval.arrivalAt || !approval.reasons) {
-    throw new Error(`approval ${approval.id} is neither an extension nor a departure`);
+    throw new Error(
+      `approval ${approval.id} is neither an extension nor a departure`,
+    );
   }
   return {
-    kind: 'departure',
+    kind: "departure",
     departureAt: approval.departureAt,
     arrivalAt: approval.arrivalAt,
     reasons: parseReasons(approval.reasons),
@@ -103,22 +123,24 @@ export async function approvalSubject(exec: Executor, approval: Approval): Promi
 
 /** The Journey state in which an Approval is still wanted: `underway` for an extension, `ready` before departure. */
 export function liveJourneyState(approval: Approval): JourneyState {
-  return approval.arrivalExtensionId ? 'underway' : 'ready';
+  return approval.arrivalExtensionId ? "underway" : "ready";
 }
 
 /** The sun times stored for the Journey, or undefined until its source check is saved. */
 export async function daylightOf(
   exec: Executor,
   journeyId: string,
-): Promise<SourceCheckResult['daylight'] | undefined> {
+): Promise<SourceCheckResult["daylight"] | undefined> {
   const stored = await findSourceCheck(exec, journeyId);
-  return stored ? SourceCheckResultSchema.parse(stored.result).daylight : undefined;
+  return stored
+    ? SourceCheckResultSchema.parse(stored.result).daylight
+    : undefined;
 }
 
 /** The reasons this Journey needs Approval, if it departed and arrived at these times under this daylight. */
 export function reasonsToApprove(
-  journey: Pick<Journey, 'riskScore' | 'phoneCoverage'>,
-  daylight: SourceCheckResult['daylight'],
+  journey: Pick<Journey, "riskScore" | "phoneCoverage">,
+  daylight: SourceCheckResult["daylight"],
   times: { readonly departure: Date; readonly arrival: Date },
 ): ApprovalReason[] {
   return departureApprovalReasons({
@@ -153,12 +175,20 @@ export async function requestApproval(
 ): Promise<Approval> {
   const approval = await insertPendingApproval(
     ctx.exec,
-    { companyId, journeyId: extension.journeyId, arrivalExtensionId: extension.id },
+    {
+      companyId,
+      journeyId: extension.journeyId,
+      arrivalExtensionId: extension.id,
+    },
     ctx.now,
   );
-  const [first] = await findList(ctx.exec, companyId, 'approver');
+  const [first] = await findList(ctx.exec, companyId, "approver");
   if (!first) {
-    return decideApproval(ctx, approval, { approved: false, by: null, cause: 'no_approver' });
+    return decideApproval(ctx, approval, {
+      approved: false,
+      by: null,
+      cause: "no_approver",
+    });
   }
   return (await askApprover(ctx, approval, first)) ?? approval;
 }
@@ -187,9 +217,13 @@ export async function requestDepartureApproval(
     },
     ctx.now,
   );
-  const [first] = await findList(ctx.exec, journey.companyId, 'approver');
+  const [first] = await findList(ctx.exec, journey.companyId, "approver");
   if (!first) {
-    return decideApproval(ctx, approval, { approved: false, by: null, cause: 'no_approver' });
+    return decideApproval(ctx, approval, {
+      approved: false,
+      by: null,
+      cause: "no_approver",
+    });
   }
 
   const zone = await journeyZone(ctx.exec, journey.id);
@@ -200,7 +234,7 @@ export async function requestDepartureApproval(
       companyId: journey.companyId,
       personId: journey.travellerId,
       journeyId: journey.id,
-      purpose: 'departure_approval_requested',
+      purpose: "departure_approval_requested",
       body: departureApprovalRequested({
         ...(await reasonsInput(ctx.exec, journey, zone, request.reasons)),
         approverName: first.name,
@@ -224,21 +258,29 @@ async function requestBody(
   parties: JourneyParties,
   subject: ApprovalSubject,
 ): Promise<string> {
-  if (subject.kind === 'departure') {
+  if (subject.kind === "departure") {
     return departureApprovalRequest({
-      ...(await reasonsInput(ctx.exec, parties.journey, parties.company.timeZone, subject.reasons)),
+      ...(await reasonsInput(
+        ctx.exec,
+        parties.journey,
+        parties.company.timeZone,
+        subject.reasons,
+      )),
       travellerName: parties.traveller.name,
-      startPoint: parties.journey.startPoint ?? 'their start',
-      destination: parties.journey.destination ?? 'their destination',
+      startPoint: parties.journey.startPoint ?? "their start",
+      destination: parties.journey.destination ?? "their destination",
       departure: subject.departureAt,
       arrival: subject.arrivalAt,
     });
   }
-  const requesterName = await findConsoleUserName(ctx.exec, subject.extension.requestedByUserId);
+  const requesterName = await findConsoleUserName(
+    ctx.exec,
+    subject.extension.requestedByUserId,
+  );
   return approvalRequest({
     requesterName,
     travellerName: parties.traveller.name,
-    destination: parties.journey.destination ?? 'their destination',
+    destination: parties.journey.destination ?? "their destination",
     newArrival: subject.extension.newArrival,
     riskScore: subject.extension.riskScoreAfter,
     threshold: RISK_SCORE_THRESHOLD_DEFAULT,
@@ -271,14 +313,14 @@ export async function askApprover(
       companyId: approval.companyId,
       personId: entry.personId,
       journeyId: approval.journeyId,
-      purpose: 'approval_request',
+      purpose: "approval_request",
       body: await requestBody(ctx, parties, subject),
       dedupeKey: `approval_request:${approval.id}:p${entry.position}`,
     },
     ctx.now,
   );
   ctx.jobs.push({
-    queue: 'approval.timeout',
+    queue: "approval.timeout",
     payload: { approvalId: approval.id, position: entry.position },
     options: {
       startAfter: addMinutes(ctx.now, ctx.config.approvalTimeoutMin),
@@ -302,22 +344,37 @@ export async function decideApproval(
     ? await transitionApproval(
         ctx.exec,
         approval,
-        'approved',
+        "approved",
         { decidedByPersonId: decision.by.id },
         ctx.now,
       )
     : await transitionApproval(
         ctx.exec,
         approval,
-        'denied',
-        { decidedByPersonId: decision.by?.id ?? null, denialCause: decision.cause },
+        "denied",
+        {
+          decidedByPersonId: decision.by?.id ?? null,
+          denialCause: decision.cause,
+        },
         ctx.now,
       );
 
-  if (subject.kind === 'extension') {
-    await tellMonitorOfExtension(ctx, decided, parties, subject.extension, decision);
+  if (subject.kind === "extension") {
+    await tellMonitorOfExtension(
+      ctx,
+      decided,
+      parties,
+      subject.extension,
+      decision,
+    );
   } else {
-    await tellTravellerOfDeparture(ctx, decided, parties, subject.reasons, decision);
+    await tellTravellerOfDeparture(
+      ctx,
+      decided,
+      parties,
+      subject.reasons,
+      decision,
+    );
   }
   return decided;
 }
@@ -338,7 +395,7 @@ async function tellMonitorOfExtension(
         companyId: approval.companyId,
         personId: parties.journey.monitorId,
         journeyId: approval.journeyId,
-        purpose: 'monitor_extension_approved',
+        purpose: "monitor_extension_approved",
         body: monitorExtensionApproved({
           approverName: decision.by.name,
           travellerName: parties.traveller.name,
@@ -349,7 +406,10 @@ async function tellMonitorOfExtension(
       },
       ctx.now,
     );
-    ctx.log.info('arrival extension approved', { approvalId: approval.id, journeyId: approval.journeyId });
+    ctx.log.info("arrival extension approved", {
+      approvalId: approval.id,
+      journeyId: approval.journeyId,
+    });
   } else {
     await queueMonitorAlert(
       ctx.exec,
@@ -358,7 +418,7 @@ async function tellMonitorOfExtension(
         companyId: approval.companyId,
         journeyId: approval.journeyId,
         personId: parties.journey.monitorId,
-        purpose: 'monitor_alert_extension_denied',
+        purpose: "monitor_alert_extension_denied",
         originKey: `monitor_alert_extension_denied:${approval.id}`,
         subjectId: approval.id,
         arrivalRound: null,
@@ -373,7 +433,7 @@ async function tellMonitorOfExtension(
       },
       ctx.now,
     );
-    ctx.log.warn('arrival extension not approved', {
+    ctx.log.warn("arrival extension not approved", {
       approvalId: approval.id,
       journeyId: approval.journeyId,
       cause: decision.cause,
@@ -393,7 +453,12 @@ async function tellTravellerOfDeparture(
   decision: ApprovalDecision,
 ): Promise<void> {
   const { journey } = parties;
-  const input = await reasonsInput(ctx.exec, journey, parties.company.timeZone, reasons);
+  const input = await reasonsInput(
+    ctx.exec,
+    journey,
+    parties.company.timeZone,
+    reasons,
+  );
   if (decision.approved) {
     await queueText(
       ctx.exec,
@@ -402,20 +467,29 @@ async function tellTravellerOfDeparture(
         companyId: approval.companyId,
         personId: journey.travellerId,
         journeyId: journey.id,
-        purpose: 'departure_approved',
+        purpose: "departure_approved",
         body: departureApproved({
           approverName: decision.by.name,
-          destination: journey.destination ?? 'your destination',
+          destination: journey.destination ?? "your destination",
         }),
         dedupeKey: `departure_approved:${approval.id}`,
       },
       ctx.now,
     );
-    ctx.log.info('departure approved', { approvalId: approval.id, journeyId: journey.id });
+    ctx.log.info("departure approved", {
+      approvalId: approval.id,
+      journeyId: journey.id,
+    });
     return;
   }
 
-  await transitionJourney(ctx.exec, journey, 'cancelled', { closeReason: 'approval_denied' }, ctx.now);
+  await transitionJourney(
+    ctx.exec,
+    journey,
+    "cancelled",
+    { closeReason: "approval_denied" },
+    ctx.now,
+  );
   await queueText(
     ctx.exec,
     ctx.jobs,
@@ -423,13 +497,13 @@ async function tellTravellerOfDeparture(
       companyId: approval.companyId,
       personId: journey.travellerId,
       journeyId: journey.id,
-      purpose: 'journey_cancelled',
+      purpose: "journey_cancelled",
       body: departureDenied(input),
       dedupeKey: `departure_denied:${approval.id}`,
     },
     ctx.now,
   );
-  ctx.log.warn('departure not approved', {
+  ctx.log.warn("departure not approved", {
     approvalId: approval.id,
     journeyId: journey.id,
     cause: decision.cause,
@@ -443,5 +517,5 @@ export async function withdrawPendingApproval(
   now: Date,
 ): Promise<void> {
   const pending = await findPendingApprovalForJourney(exec, journeyId);
-  if (pending) await transitionApproval(exec, pending, 'withdrawn', {}, now);
+  if (pending) await transitionApproval(exec, pending, "withdrawn", {}, now);
 }

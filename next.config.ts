@@ -1,12 +1,13 @@
-import { isIP } from 'node:net';
+import { isIP } from "node:net";
 
-import type { NextConfig } from 'next';
+import type { NextConfig } from "next";
 
-const DEV_ORIGINS_ERROR = 'WAYCHECK_DEV_ORIGINS must contain bare hostnames or IP addresses.';
+const DEV_ORIGINS_ERROR =
+  "WAYCHECK_DEV_ORIGINS must contain bare hostnames or IP addresses.";
 
 /** A bare DNS hostname, IPv4 literal, or bracketed IPv6 literal; no scheme, port, path or wildcard. */
 function isDevOrigin(value: string): boolean {
-  if (value.startsWith('[') && value.endsWith(']')) {
+  if (value.startsWith("[") && value.endsWith("]")) {
     return isIP(value.slice(1, -1)) === 6;
   }
   if (isIP(value) !== 0) {
@@ -15,17 +16,19 @@ function isDevOrigin(value: string): boolean {
   if (value.length > 253) {
     return false;
   }
-  const labels = value.split('.');
+  const labels = value.split(".");
   if (
-    labels.some((label) => !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label))
+    labels.some(
+      (label) => !/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(label),
+    )
   ) {
     return false;
   }
-  return /[A-Za-z]/.test(labels[labels.length - 1] ?? '');
+  return /[A-Za-z]/.test(labels[labels.length - 1] ?? "");
 }
 
 function devOrigins(): string[] | undefined {
-  if (process.env.NODE_ENV !== 'development') {
+  if (process.env.NODE_ENV !== "development") {
     return undefined;
   }
   const raw = process.env.WAYCHECK_DEV_ORIGINS;
@@ -33,7 +36,7 @@ function devOrigins(): string[] | undefined {
     return undefined;
   }
   const entries = raw
-    .split(',')
+    .split(",")
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
   if (entries.length === 0) {
@@ -55,7 +58,7 @@ const nextConfig: NextConfig = {
   // The Sentry SDK must likewise be loaded from node_modules, never bundled:
   // its @sentry/server-runtime-injection dependency patches module loading,
   // which only works unpackaged.
-  serverExternalPackages: ['postgres', '@sentry/node'],
+  serverExternalPackages: ["postgres", "@sentry/node"],
   // Next dev asset requests from another local origin. This setting does not
   // authenticate the app; dev tools still require their own session cookie.
   ...(origins ? { allowedDevOrigins: origins } : {}),

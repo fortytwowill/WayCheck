@@ -20,17 +20,17 @@ Build a Next.js and Postgres project with a worker process, a fake message gatew
 
 Each step ends with a check. Do not start the next step until the check passes.
 
-| # | Step | Check |
-|---|---|---|
-| 1 | Scaffold: pnpm, Next.js, strict TypeScript, eslint, vitest, use the existing `docker-compose.yml` (`db`, `db-test`, profile-gated tools) and pin its image tags, `.env.example`, `config.ts`, `clock.ts`, `log.ts`, `GET /api/health` | `bun run typecheck`, `bun run lint`, `bun run test` run green on the empty project; `GET /api/health` returns 200 with the database up |
-| 2 | Schema and migrations from `DATABASE.md`; `bun run seed` | `bun run db:migrate` on a fresh database succeeds; running `bun run seed` twice leaves 1 Company, 1 Monitor, 1 Traveller |
-| 3 | Domain functions: `phone`, `parse-time`, `reply`, `schedule`, `declaration`, `messages` with unit tests written first | all domain unit tests green; coverage on `src/server/domain` at least 80% |
-| 4 | `transitions.ts` with the two edge tables | every allowed edge passes; every other edge throws `InvalidTransitionError` |
-| 5 | Gateway interface, `FakeGateway`, outbox (`message_log` insert plus `message.send` and `message.sweep` jobs) | outbox integration tests green, including gateway-fails-twice and job-runs-twice |
-| 6 | `handleInbound` and the declaration flow | declaration integration tests green |
-| 7 | pg-boss setup, `START`, Check-in, Arrival and expiry jobs, `src/worker.ts` | Check-in, Arrival and durability integration tests green |
-| 8 | `bun run sim` and the end-to-end test | the full-Journey test passes; a manual run with `bun run dev`, `bun run worker` and `bun run sim` prints every outbound text |
-| 9 | Development tools from `DEVTOOLS.md`: `assertDevTools()`, startup guard, `/dev` console, `dev:tools` and `db:studio` scripts, eslint isolation rule | the guard tests pass; with the flag on, `/dev` shows a simulated Journey's messages; with it off, `/dev` returns 404; Mailpit starts with `bun run dev:tools` and its inbox opens |
+| #   | Step                                                                                                                                                                                                                                  | Check                                                                                                                                                                             |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Scaffold: pnpm, Next.js, strict TypeScript, eslint, vitest, use the existing `docker-compose.yml` (`db`, `db-test`, profile-gated tools) and pin its image tags, `.env.example`, `config.ts`, `clock.ts`, `log.ts`, `GET /api/health` | `bun run typecheck`, `bun run lint`, `bun run test` run green on the empty project; `GET /api/health` returns 200 with the database up                                            |
+| 2   | Schema and migrations from `DATABASE.md`; `bun run seed`                                                                                                                                                                              | `bun run db:migrate` on a fresh database succeeds; running `bun run seed` twice leaves 1 Company, 1 Monitor, 1 Traveller                                                          |
+| 3   | Domain functions: `phone`, `parse-time`, `reply`, `schedule`, `declaration`, `messages` with unit tests written first                                                                                                                 | all domain unit tests green; coverage on `src/server/domain` at least 80%                                                                                                         |
+| 4   | `transitions.ts` with the two edge tables                                                                                                                                                                                             | every allowed edge passes; every other edge throws `InvalidTransitionError`                                                                                                       |
+| 5   | Gateway interface, `FakeGateway`, outbox (`message_log` insert plus `message.send` and `message.sweep` jobs)                                                                                                                          | outbox integration tests green, including gateway-fails-twice and job-runs-twice                                                                                                  |
+| 6   | `handleInbound` and the declaration flow                                                                                                                                                                                              | declaration integration tests green                                                                                                                                               |
+| 7   | pg-boss setup, `START`, Check-in, Arrival and expiry jobs, `src/worker.ts`                                                                                                                                                            | Check-in, Arrival and durability integration tests green                                                                                                                          |
+| 8   | `bun run sim` and the end-to-end test                                                                                                                                                                                                 | the full-Journey test passes; a manual run with `bun run dev`, `bun run worker` and `bun run sim` prints every outbound text                                                      |
+| 9   | Development tools from `DEVTOOLS.md`: `assertDevTools()`, startup guard, `/dev` console, `dev:tools` and `db:studio` scripts, eslint isolation rule                                                                                   | the guard tests pass; with the flag on, `/dev` shows a simulated Journey's messages; with it off, `/dev` returns 404; Mailpit starts with `bun run dev:tools` and its inbox opens |
 
 ## Acceptance criteria
 
@@ -58,11 +58,11 @@ Each step ends with a check. Do not start the next step until the check passes.
 
 ## Testing plan
 
-| Layer | What | Count |
-|---|---|---|
-| Unit | phone, parse-time, reply, schedule, declaration validation, transitions | about 40 |
+| Layer       | What                                                                                       | Count    |
+| ----------- | ------------------------------------------------------------------------------------------ | -------- |
+| Unit        | phone, parse-time, reply, schedule, declaration validation, transitions                    | about 40 |
 | Integration | handleInbound, declaration, START, Check-ins, Arrival, outbox, durability, dev tools guard | about 23 |
-| End to end | full Journey through the simulator | 1 |
+| End to end  | full Journey through the simulator                                                         | 1        |
 
 ## Rules for the implementing agent
 
@@ -79,34 +79,34 @@ Greenfield. Revert the pull request and drop the local databases. No shared data
 
 ## Effort estimate
 
-| Part | Estimate |
-|---|---|
-| Scaffold, Compose, config | 3 h |
-| Schema, migrations, seed | 3 h |
-| Domain functions and unit tests | 6 h |
-| Transitions | 3 h |
-| Gateway and outbox | 4 h |
-| Inbound and declaration | 5 h |
-| Jobs, START, Check-ins, Arrival, worker | 8 h |
-| Simulator and end-to-end test | 3 h |
-| Development tools and dev console | 5 h |
-| Total | about 40 h, in 4 to 6 working days |
+| Part                                    | Estimate                           |
+| --------------------------------------- | ---------------------------------- |
+| Scaffold, Compose, config               | 3 h                                |
+| Schema, migrations, seed                | 3 h                                |
+| Domain functions and unit tests         | 6 h                                |
+| Transitions                             | 3 h                                |
+| Gateway and outbox                      | 4 h                                |
+| Inbound and declaration                 | 5 h                                |
+| Jobs, START, Check-ins, Arrival, worker | 8 h                                |
+| Simulator and end-to-end test           | 3 h                                |
+| Development tools and dev console       | 5 h                                |
+| Total                                   | about 40 h, in 4 to 6 working days |
 
 This is above the 1 to 3 day guideline for one issue. If it must be split: steps 1 to 5 as "Foundation and outbox", steps 6 to 8 as "Journey loop", step 9 as "Development tools".
 
 ## Files reference
 
-| File | Change |
-|---|---|
-| `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.ts` | new |
-| `docker-compose.yml` | written: `db`, `db-test`, and profile-gated `mailpit` and `tunnel`. Pin image tags when scaffolding |
-| `src/dev/**`, `app/dev/**`, `app/api/dev/**`, `docs/DEVTOOLS.md` | dev console and guard, per `DEVTOOLS.md` |
-| `drizzle.config.ts`, `drizzle/` | new |
-| `src/server/**`, `src/worker.ts` | new, layout in `BACKEND.md` |
-| `scripts/seed.ts`, `scripts/sim.ts` | new |
-| `app/layout.tsx`, `app/providers.tsx`, `app/page.tsx`, `app/api/health/route.ts` | new, per `FRONTEND.md` |
-| `src/theme.ts`, `src/components/ui/surfaces.module.css` | copied from iCTRL |
-| `tests/**` | new |
+| File                                                                                       | Change                                                                                              |
+| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `eslint.config.mjs`, `vitest.config.ts` | new                                                                                                 |
+| `docker-compose.yml`                                                                       | written: `db`, `db-test`, and profile-gated `mailpit` and `tunnel`. Pin image tags when scaffolding |
+| `src/dev/**`, `app/dev/**`, `app/api/dev/**`, `docs/DEVTOOLS.md`                           | dev console and guard, per `DEVTOOLS.md`                                                            |
+| `drizzle.config.ts`, `drizzle/`                                                            | new                                                                                                 |
+| `src/server/**`, `src/worker.ts`                                                           | new, layout in `BACKEND.md`                                                                         |
+| `scripts/seed.ts`, `scripts/sim.ts`                                                        | new                                                                                                 |
+| `app/layout.tsx`, `app/providers.tsx`, `app/page.tsx`, `app/api/health/route.ts`           | new, per `FRONTEND.md`                                                                              |
+| `src/theme.ts`, `src/components/ui/surfaces.module.css`                                    | copied from iCTRL                                                                                   |
+| `tests/**`                                                                                 | new                                                                                                 |
 
 ## Out of scope
 

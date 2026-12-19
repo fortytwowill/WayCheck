@@ -1,7 +1,7 @@
-import * as Sentry from '@sentry/node';
+import * as Sentry from "@sentry/node";
 
-import { ConfigError, type Config } from './config';
-import type { LogFields } from './log';
+import { ConfigError, type Config } from "./config";
+import type { LogFields } from "./log";
 
 /**
  * Optional error reporting to Sentry, opt-in by environment.
@@ -20,27 +20,27 @@ import type { LogFields } from './log';
  * that everywhere else. See docs/adr/0013.
  */
 
-export type ReportingProcess = 'web' | 'worker' | 'watchdog';
+export type ReportingProcess = "web" | "worker" | "watchdog";
 
 /** An E.164-shaped run of digits that is not part of an id. */
 const PHONE_RUN = /(?<![\w-])\+?\d{10,15}(?![\w-])/g;
 
 /** Event parts that can carry free text. The rest is SDK bookkeeping. */
 const TEXT_PARTS: ReadonlySet<string> = new Set([
-  'message',
-  'logentry',
-  'exception',
-  'extra',
-  'tags',
-  'contexts',
-  'breadcrumbs',
+  "message",
+  "logentry",
+  "exception",
+  "extra",
+  "tags",
+  "contexts",
+  "breadcrumbs",
 ]);
 
 /** Event parts that describe a request or a person. Never sent. */
-const DROPPED_PARTS: ReadonlySet<string> = new Set(['request', 'user']);
+const DROPPED_PARTS: ReadonlySet<string> = new Set(["request", "user"]);
 
 function maskText(value: unknown): unknown {
-  if (typeof value === 'string') {
+  if (typeof value === "string") {
     // Same shape as maskPhone in log.ts, which cannot be imported here: the
     // logger imports this module.
     return value.replace(PHONE_RUN, (run) => `***${run.slice(-4)}`);
@@ -48,8 +48,10 @@ function maskText(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(maskText);
   }
-  if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, maskText(inner)]));
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, inner]) => [key, maskText(inner)]),
+    );
   }
   return value;
 }
@@ -62,7 +64,10 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
   return Object.fromEntries(
     Object.entries(event)
       .filter(([key]) => !DROPPED_PARTS.has(key))
-      .map(([key, value]) => [key, TEXT_PARTS.has(key) ? maskText(value) : value]),
+      .map(([key, value]) => [
+        key,
+        TEXT_PARTS.has(key) ? maskText(value) : value,
+      ]),
   ) as Sentry.ErrorEvent;
 }
 
@@ -71,7 +76,7 @@ export function scrubEvent(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
  * idempotent per process: Next.js re-runs `register` on hot reload.
  */
 export function startErrorReporting(
-  config: Pick<Config, 'sentryDsn' | 'nodeEnv'>,
+  config: Pick<Config, "sentryDsn" | "nodeEnv">,
   processName: ReportingProcess,
 ): void {
   const dsn = config.sentryDsn;
@@ -103,11 +108,11 @@ export function startErrorReporting(
       // Next.js owns the web process's exit. The worker and the Watchdog die
       // on an uncaught error today, and still do: these two report first,
       // then exit with code 1.
-      ...(processName === 'web'
+      ...(processName === "web"
         ? []
         : [
             Sentry.onUncaughtExceptionIntegration(),
-            Sentry.onUnhandledRejectionIntegration({ mode: 'strict' }),
+            Sentry.onUnhandledRejectionIntegration({ mode: "strict" }),
           ]),
     ],
     initialScope: { tags: { process: processName } },
@@ -116,7 +121,7 @@ export function startErrorReporting(
 
   // Invariant 1: the SDK ignores a DSN it cannot parse without saying so.
   if (!client?.getDsn()) {
-    throw new ConfigError('SENTRY_DSN was not accepted by the Sentry SDK.');
+    throw new ConfigError("SENTRY_DSN was not accepted by the Sentry SDK.");
   }
 }
 
@@ -132,7 +137,7 @@ export function reportError(error: unknown, context: LogFields): void {
     Sentry.captureException(error, { extra: context });
     return;
   }
-  Sentry.captureMessage(String(error), { level: 'error', extra: context });
+  Sentry.captureMessage(String(error), { level: "error", extra: context });
 }
 
 /** Test seam: sends what is queued, then switches reporting off. */

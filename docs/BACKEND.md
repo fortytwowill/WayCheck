@@ -101,8 +101,16 @@ app/                   Next.js
 ## Inbound handling
 
 ```ts
-type InboundText = { to: string; from: string; body: string; providerSid: string };
-type InboundResult = { handled: boolean; reason?: 'unknown_sender' | 'duplicate' };
+type InboundText = {
+  to: string;
+  from: string;
+  body: string;
+  providerSid: string;
+};
+type InboundResult = {
+  handled: boolean;
+  reason?: "unknown_sender" | "duplicate";
+};
 function handleInbound(deps: Deps, msg: InboundText): Promise<InboundResult>;
 ```
 
@@ -120,16 +128,16 @@ Monitor texts are logged and ignored in the slice. The Monitor acknowledges and 
 
 Normalise first: trim, uppercase, strip punctuation and emoji variation selectors.
 
-| Class | Matches |
-|---|---|
-| `JOURNEY` | `JOURNEY` |
-| `CANCEL` | `CANCEL` |
-| `START` | `START` |
-| `OK` | `OK`, `OKAY`, `K`, `👍` |
-| `YES` | `YES`, `Y` |
-| `NO` | `NO`, `N` |
-| `ARRIVED` | `ARRIVED` |
-| `TEXT` | anything else (used as a free answer during declaration) |
+| Class     | Matches                                                  |
+| --------- | -------------------------------------------------------- |
+| `JOURNEY` | `JOURNEY`                                                |
+| `CANCEL`  | `CANCEL`                                                 |
+| `START`   | `START`                                                  |
+| `OK`      | `OK`, `OKAY`, `K`, `👍`                                  |
+| `YES`     | `YES`, `Y`                                               |
+| `NO`      | `NO`, `N`                                                |
+| `ARRIVED` | `ARRIVED`                                                |
+| `TEXT`    | anything else (used as a free answer during declaration) |
 
 During declaration, the answer is read for the current step and class matching is skipped, except `CANCEL`.
 
@@ -137,23 +145,23 @@ During declaration, the answer is read for the current step and class matching i
 
 `transitions.ts` is the only code that writes `journey.state`. Edges not listed are rejected with an error.
 
-| From | To | Trigger | Side effects |
-|---|---|---|---|
-| none | `declaring` | Traveller texts `JOURNEY`, consent `granted`, no active Journey | create row at step `start_point`; ask question 1; schedule `declaration.expire` |
-| `declaring` | `declaring` | valid answer | advance step; reset `bad_input_count`; schedule `declaration.expire` |
-| `declaring` | `declaring` | invalid answer, count below `MAX_BAD_INPUT` | increment count; repeat question with hint |
-| `declaring` | `cancelled` | invalid answer reaches `MAX_BAD_INPUT` | `close_reason` `bad_input`; send cancel message |
-| `declaring` | `cancelled` | hands-free answer `NO` | `close_reason` `no_hands_free`; send block message |
-| `declaring` | `cancelled` | `CANCEL` | `close_reason` `traveller_cancelled` |
-| `declaring` | `expired` | `declaration.expire` finds idle past `DECLARATION_IDLE_MIN` | `close_reason` `idle_timeout` |
-| `declaring` | `cancelled` | `routes.offer` finds no Route that fits, or Google Maps gives none | `close_reason` `no_routes`; send `journey_cancelled` |
-| `declaring` | `ready` | hands-free answer `YES` | send summary; schedule `ready.expire` at departure + `READY_EXPIRY_MIN` |
-| `ready` | `cancelled` | `CANCEL` | `close_reason` `traveller_cancelled` |
-| `ready` | `cancelled` | a departure Approval is denied, by an Approver or by timeout | `close_reason` `approval_denied`; text the Traveller `departure_denied`. The Monitor is not texted |
-| `ready` | `expired` | `ready.expire` | `close_reason` `not_started` |
-| `ready` | `underway` | `START` | set `started_at`; create Check-ins; schedule `checkin.prompt` jobs and `arrival.prompt`; send start confirmation |
-| `underway` | `arrived` | `ARRIVED`, or `YES` after arrival prompt | set `arrived_at`, `close_reason` `arrived`; send thanks; text the Journey's Monitor `monitor_arrival_notice`; withdraw a pending Approval |
-| `underway` | `arrived` | Monitor closes from the Console (`POST /api/console/journeys/:id/close`, note required) | set `arrived_at`, `close_reason` `monitor_closed`, `closed_by_user_id`, `close_note`; send `journey_closed_by_monitor`; withdraw a pending Approval |
+| From        | To          | Trigger                                                                                 | Side effects                                                                                                                                        |
+| ----------- | ----------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| none        | `declaring` | Traveller texts `JOURNEY`, consent `granted`, no active Journey                         | create row at step `start_point`; ask question 1; schedule `declaration.expire`                                                                     |
+| `declaring` | `declaring` | valid answer                                                                            | advance step; reset `bad_input_count`; schedule `declaration.expire`                                                                                |
+| `declaring` | `declaring` | invalid answer, count below `MAX_BAD_INPUT`                                             | increment count; repeat question with hint                                                                                                          |
+| `declaring` | `cancelled` | invalid answer reaches `MAX_BAD_INPUT`                                                  | `close_reason` `bad_input`; send cancel message                                                                                                     |
+| `declaring` | `cancelled` | hands-free answer `NO`                                                                  | `close_reason` `no_hands_free`; send block message                                                                                                  |
+| `declaring` | `cancelled` | `CANCEL`                                                                                | `close_reason` `traveller_cancelled`                                                                                                                |
+| `declaring` | `expired`   | `declaration.expire` finds idle past `DECLARATION_IDLE_MIN`                             | `close_reason` `idle_timeout`                                                                                                                       |
+| `declaring` | `cancelled` | `routes.offer` finds no Route that fits, or Google Maps gives none                      | `close_reason` `no_routes`; send `journey_cancelled`                                                                                                |
+| `declaring` | `ready`     | hands-free answer `YES`                                                                 | send summary; schedule `ready.expire` at departure + `READY_EXPIRY_MIN`                                                                             |
+| `ready`     | `cancelled` | `CANCEL`                                                                                | `close_reason` `traveller_cancelled`                                                                                                                |
+| `ready`     | `cancelled` | a departure Approval is denied, by an Approver or by timeout                            | `close_reason` `approval_denied`; text the Traveller `departure_denied`. The Monitor is not texted                                                  |
+| `ready`     | `expired`   | `ready.expire`                                                                          | `close_reason` `not_started`                                                                                                                        |
+| `ready`     | `underway`  | `START`                                                                                 | set `started_at`; create Check-ins; schedule `checkin.prompt` jobs and `arrival.prompt`; send start confirmation                                    |
+| `underway`  | `arrived`   | `ARRIVED`, or `YES` after arrival prompt                                                | set `arrived_at`, `close_reason` `arrived`; send thanks; text the Journey's Monitor `monitor_arrival_notice`; withdraw a pending Approval           |
+| `underway`  | `arrived`   | Monitor closes from the Console (`POST /api/console/journeys/:id/close`, note required) | set `arrived_at`, `close_reason` `monitor_closed`, `closed_by_user_id`, `close_note`; send `journey_closed_by_monitor`; withdraw a pending Approval |
 
 An **Arrival Extension** (`POST /api/console/journeys/:id/extension`: new time `HH:MM` and a written reason) applies at once: it sets `arrival_extended_to`, bumps `extension_count`, re-scores the Journey with its new length, clears `arrival_prompt_sent_at` and `arrival_alert_sent_at`, adds the Check-ins the longer Journey needs (numbered after the existing ones, every `total` rewritten), texts the Traveller `arrival_extended` and arms a fresh `arrival.prompt`. Arrival-round keys use `arrivalRoundKey`: round 0 keeps the original key, later rounds add `:x<n>`. When the new score is above `RISK_SCORE_THRESHOLD_DEFAULT` and higher than before, an `approval` opens and the top Approver gets `approval_request` by text; YES or NO decides it, silence for `APPROVAL_TIMEOUT_MIN` asks the next, and nobody left denies it. The extension stands in every case; a denial alerts the Monitor (`monitor_alert_extension_denied`) to call. Only Admins, owners and Monitors may close or extend; Approvers read.
 
@@ -161,16 +169,16 @@ An **Arrival Extension** (`POST /api/console/journeys/:id/extension`: new time `
 
 ## Check-in state machine
 
-| From | To | Trigger |
-|---|---|---|
-| `scheduled` | `prompted` | `checkin.prompt` runs at `due_at` and the Journey is `underway` |
-| `prompted` | `confirmed` | Traveller replies `OK`, **or** presses 1 on the Voice Confirmation |
-| `prompted` | `flagged` | `checkin.voice.window` runs after `VOICE_REPLY_WINDOW_MIN` with neither a reply nor a keypress |
-| `flagged` | `acknowledged` | Monitor presses Acknowledge in the Console (`POST /api/console/journeys/:id/acknowledge`: every flagged Check-in on the Journey, in one transaction). `acknowledged_at` is set once; the Journey stays underway |
-| `flagged` | `confirmed` | Traveller replies `OK` late. `flag_alerted_at` stays set as the record |
-| `acknowledged` | `confirmed` | Traveller replies `OK` late. `acknowledged_at` stays set as the record |
-| `scheduled` | `skipped` | Monitor resumes an Incident (`resolveIncidentByMonitor`): a Check-in that came due during the Incident is not prompted |
-| `prompted` | `skipped` | Monitor resumes an Incident while the Check-in still waits for a reply |
+| From           | To             | Trigger                                                                                                                                                                                                         |
+| -------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scheduled`    | `prompted`     | `checkin.prompt` runs at `due_at` and the Journey is `underway`                                                                                                                                                 |
+| `prompted`     | `confirmed`    | Traveller replies `OK`, **or** presses 1 on the Voice Confirmation                                                                                                                                              |
+| `prompted`     | `flagged`      | `checkin.voice.window` runs after `VOICE_REPLY_WINDOW_MIN` with neither a reply nor a keypress                                                                                                                  |
+| `flagged`      | `acknowledged` | Monitor presses Acknowledge in the Console (`POST /api/console/journeys/:id/acknowledge`: every flagged Check-in on the Journey, in one transaction). `acknowledged_at` is set once; the Journey stays underway |
+| `flagged`      | `confirmed`    | Traveller replies `OK` late. `flag_alerted_at` stays set as the record                                                                                                                                          |
+| `acknowledged` | `confirmed`    | Traveller replies `OK` late. `acknowledged_at` stays set as the record                                                                                                                                          |
+| `scheduled`    | `skipped`      | Monitor resumes an Incident (`resolveIncidentByMonitor`): a Check-in that came due during the Incident is not prompted                                                                                          |
+| `prompted`     | `skipped`      | Monitor resumes an Incident while the Check-in still waits for a reply                                                                                                                                          |
 
 The ladder is `SPEC.md` "Escalation ladders": prompt, T1, call, T2, Monitor.
 A Check-in waiting for a keypress is **still `prompted`**; the call is recorded
@@ -189,17 +197,17 @@ table, and every conditional update in `db/repo/message-log.ts` takes its
 `where` from it (`messageStatusesInto`), so a write can only move a row along an
 edge listed here.
 
-| From | To | Trigger |
-|---|---|---|
-| none | `pending` | a state change queues a text in the same transaction (`insertOutbound`) |
-| none | `sending` | the Watchdog sends directly, claiming the row as it inserts it (`insertDirectSend`) |
-| none | `received` | an inbound text (`insertInbound`). Never moves again |
-| `pending` | `sending` | `message.send` claims the row and counts the attempt (`claimForSending`) |
-| `pending` | `sent` | a gateway call that outlived its claim still went out. Recording it stops the retry sending the text twice |
-| `sending` | `pending` | the attempt failed below `MAX_SEND_ATTEMPTS` (`releaseForRetry`), or `message.sweep` recovers a claim older than `SEND_CLAIM_TIMEOUT_MIN` |
-| `sending` | `sent` | the gateway accepted the message (`markSent`) |
-| `sending` | `failed` | the last attempt failed (`markFailed`). Terminal, with an error log (invariant 1) |
-| `sent` | `delivered`, `undelivered`, `failed` | a delivery receipt; `undelivered` also when `message.confirm` finds no receipt within `DELIVERY_WAIT_MIN` |
+| From      | To                                   | Trigger                                                                                                                                   |
+| --------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| none      | `pending`                            | a state change queues a text in the same transaction (`insertOutbound`)                                                                   |
+| none      | `sending`                            | the Watchdog sends directly, claiming the row as it inserts it (`insertDirectSend`)                                                       |
+| none      | `received`                           | an inbound text (`insertInbound`). Never moves again                                                                                      |
+| `pending` | `sending`                            | `message.send` claims the row and counts the attempt (`claimForSending`)                                                                  |
+| `pending` | `sent`                               | a gateway call that outlived its claim still went out. Recording it stops the retry sending the text twice                                |
+| `sending` | `pending`                            | the attempt failed below `MAX_SEND_ATTEMPTS` (`releaseForRetry`), or `message.sweep` recovers a claim older than `SEND_CLAIM_TIMEOUT_MIN` |
+| `sending` | `sent`                               | the gateway accepted the message (`markSent`)                                                                                             |
+| `sending` | `failed`                             | the last attempt failed (`markFailed`). Terminal, with an error log (invariant 1)                                                         |
+| `sent`    | `delivered`, `undelivered`, `failed` | a delivery receipt; `undelivered` also when `message.confirm` finds no receipt within `DELIVERY_WAIT_MIN`                                 |
 
 `delivered`, `undelivered`, `failed` and `received` have no edge out, which is
 what makes a late or replayed receipt harmless.
@@ -218,12 +226,12 @@ a receipt already settled.
 `person.consent`, whether Waycheck may watch this person. `CONSENT_EDGES` in
 `transitions.ts`.
 
-| From | To | Trigger |
-|---|---|---|
-| none | `granted` | an Admin approves an Enrolment and the person row is created |
-| `pending` | `granted` | an approved Enrolment reuses a row that never consented |
-| `granted` | `granted` | an approved Monitor or Approver Enrolment reuses an unlisted contact's row |
-| `revoked` | `granted` | a removed Traveller is re-enrolled. The row is reused because their past Journeys point at it |
+| From      | To        | Trigger                                                                                                |
+| --------- | --------- | ------------------------------------------------------------------------------------------------------ |
+| none      | `granted` | an Admin approves an Enrolment and the person row is created                                           |
+| `pending` | `granted` | an approved Enrolment reuses a row that never consented                                                |
+| `granted` | `granted` | an approved Monitor or Approver Enrolment reuses an unlisted contact's row                             |
+| `revoked` | `granted` | a removed Traveller is re-enrolled. The row is reused because their past Journeys point at it          |
 | `granted` | `revoked` | an Admin removes a Traveller with no Journey in progress. Conditional on consent still being `granted` |
 
 ## Check-in schedule
@@ -236,11 +244,11 @@ function checkInDueTimes(start: Date, arrival: Date): readonly Date[];
 
 Duration is `expected_arrival - planned_departure` as declared. A late `START` keeps the same duration, so the effective arrival is `started_at + duration`.
 
-| Duration | Due times |
-|---|---|
-| under 2 hours | one, at the midpoint |
-| 2 hours up to and including 6 hours | every 60 minutes after start while strictly before arrival |
-| over 6 hours | same as above in the slice. The rest-stop Check-in every 4 hours is a later issue |
+| Duration                            | Due times                                                                         |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| under 2 hours                       | one, at the midpoint                                                              |
+| 2 hours up to and including 6 hours | every 60 minutes after start while strictly before arrival                        |
+| over 6 hours                        | same as above in the slice. The rest-stop Check-in every 4 hours is a later issue |
 
 Worked examples: 90 min gives [+45]. 3 h gives [+60, +120]. 2 h gives [+60]. 7 h gives [+60 ... +360].
 
@@ -248,20 +256,20 @@ Worked examples: 90 min gives [+45]. 3 h gives [+60, +120]. 2 h gives [+60]. 7 h
 
 Triggered by `JOURNEY`. Idle text from a person with no Journey: "Text JOURNEY to declare a Journey." Questions, in order:
 
-| Step | Question | Validation |
-|---|---|---|
-| `start_point` | Where are you starting from? | 2 to 100 characters |
-| `destination` | Where are you going? | 2 to 100 characters |
-| `departure` | What time are you leaving today? For example 14:30 or 3pm. | `HH:MM`, `HHMM`, `3pm`, `3 pm`, `3:00 pm`, case ignored; Company time zone, today, not more than `DEPARTURE_PAST_TOLERANCE_MIN` in the past. A bare hour such as `3` is refused as ambiguous |
-| `route` | no typed question: the numbered Routes come from `routes.offer` and are texted as one list. Reply with the number of the Route you will take | a number that is one of the listed Routes. The expected arrival is the departure plus that Route's Estimated Duration: its driving time plus 10 minutes of Break Allowance per driving hour |
-| `hours_slept` | How many hours did you sleep last night? Reply with a number, for example 7. | a number 0 to 24, optionally followed by `h`, `hr`, `hrs`, `hour` or `hours`; a comma or a point for the decimal |
-| `physical_condition` | How do you feel physically? Reply with a number. 1 well rested, 2 tired, 3 unwell. | one integer 1 to 3 |
-| `mental_condition` | How do you feel mentally? Reply with a number. 1 calm and focused, 2 a little stressed, 3 very stressed. | one integer 1 to 3 |
-| `weather` | How is the weather along your route, at its worst? Check the forecast if you can. Reply with a number: 1 clear, 2 rain, 3 snow, 4 fog or smoke, 5 ice or freezing rain, 6 strong wind, 7 other (reply 7 and a few words). | one integer 1 to 7; after 7, at least 2 characters of words, kept to 120 |
-| `road_conditions` | How are the roads along your route, at their worst? Check 511 or DriveBC if you can. Reply with a number: 1 dry, 2 wet, 3 snow or slush, 4 icy, 5 closure or construction, 6 other (reply 6 and a few words). | one integer 1 to 6; after 6, at least 2 characters of words, kept to 120 |
-| `night_travel` | Will any part of your Journey be in the dark, before sunrise or after sunset? Check today's sunrise and sunset if you are not sure. Reply YES, NO or UNSURE. | `YES`, `NO` or `UNSURE` |
-| `phone_coverage` | Will you have phone coverage for the whole Journey? Reply YES, NO or UNSURE. | `YES`, `NO` or `UNSURE` (also `not sure`, `maybe`, `don't know`, `idk`) |
-| `hands_free` | Will you use a hands-free (Bluetooth) device while driving? Reply YES or NO. | `YES` or `NO` |
+| Step                 | Question                                                                                                                                                                                                                  | Validation                                                                                                                                                                                   |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start_point`        | Where are you starting from?                                                                                                                                                                                              | 2 to 100 characters                                                                                                                                                                          |
+| `destination`        | Where are you going?                                                                                                                                                                                                      | 2 to 100 characters                                                                                                                                                                          |
+| `departure`          | What time are you leaving today? For example 14:30 or 3pm.                                                                                                                                                                | `HH:MM`, `HHMM`, `3pm`, `3 pm`, `3:00 pm`, case ignored; Company time zone, today, not more than `DEPARTURE_PAST_TOLERANCE_MIN` in the past. A bare hour such as `3` is refused as ambiguous |
+| `route`              | no typed question: the numbered Routes come from `routes.offer` and are texted as one list. Reply with the number of the Route you will take                                                                              | a number that is one of the listed Routes. The expected arrival is the departure plus that Route's Estimated Duration: its driving time plus 10 minutes of Break Allowance per driving hour  |
+| `hours_slept`        | How many hours did you sleep last night? Reply with a number, for example 7.                                                                                                                                              | a number 0 to 24, optionally followed by `h`, `hr`, `hrs`, `hour` or `hours`; a comma or a point for the decimal                                                                             |
+| `physical_condition` | How do you feel physically? Reply with a number. 1 well rested, 2 tired, 3 unwell.                                                                                                                                        | one integer 1 to 3                                                                                                                                                                           |
+| `mental_condition`   | How do you feel mentally? Reply with a number. 1 calm and focused, 2 a little stressed, 3 very stressed.                                                                                                                  | one integer 1 to 3                                                                                                                                                                           |
+| `weather`            | How is the weather along your route, at its worst? Check the forecast if you can. Reply with a number: 1 clear, 2 rain, 3 snow, 4 fog or smoke, 5 ice or freezing rain, 6 strong wind, 7 other (reply 7 and a few words). | one integer 1 to 7; after 7, at least 2 characters of words, kept to 120                                                                                                                     |
+| `road_conditions`    | How are the roads along your route, at their worst? Check 511 or DriveBC if you can. Reply with a number: 1 dry, 2 wet, 3 snow or slush, 4 icy, 5 closure or construction, 6 other (reply 6 and a few words).             | one integer 1 to 6; after 6, at least 2 characters of words, kept to 120                                                                                                                     |
+| `night_travel`       | Will any part of your Journey be in the dark, before sunrise or after sunset? Check today's sunrise and sunset if you are not sure. Reply YES, NO or UNSURE.                                                              | `YES`, `NO` or `UNSURE`                                                                                                                                                                      |
+| `phone_coverage`     | Will you have phone coverage for the whole Journey? Reply YES, NO or UNSURE.                                                                                                                                              | `YES`, `NO` or `UNSURE` (also `not sure`, `maybe`, `don't know`, `idk`)                                                                                                                      |
+| `hands_free`         | Will you use a hands-free (Bluetooth) device while driving? Reply YES or NO.                                                                                                                                              | `YES` or `NO`                                                                                                                                                                                |
 
 Invalid answer: repeat the question with the hint in the Validation column, up to `MAX_BAD_INPUT` times in a row.
 
@@ -271,15 +279,15 @@ Seven answers feed the Risk Score, between `arrival` and `hands_free`: hours sle
 
 Each answer has its own weight, summed by `riskScore` in `src/server/domain/risk-score.ts`:
 
-| Answer | Points |
-|---|---|
-| Sleep: 6 h or more / 4 h to under 6 h / under 4 h | 0 / 1 / 2 |
-| Physical, mental: 1 / 2 / 3 | 0 / 1 / 2 |
-| Weather: clear / rain, wind or other / snow, fog or smoke / ice | 0 / 1 / 2 / 3 |
+| Answer                                                                 | Points        |
+| ---------------------------------------------------------------------- | ------------- |
+| Sleep: 6 h or more / 4 h to under 6 h / under 4 h                      | 0 / 1 / 2     |
+| Physical, mental: 1 / 2 / 3                                            | 0 / 1 / 2     |
+| Weather: clear / rain, wind or other / snow, fog or smoke / ice        | 0 / 1 / 2 / 3 |
 | Roads: dry / wet or other / snow, slush, closure or construction / icy | 0 / 1 / 2 / 3 |
-| Driving in the dark: no / yes or unsure | 0 / 1 |
-| Phone coverage: yes / unsure / no | 0 / 1 / 2 |
-| Declared Journey over `RISK_LONG_JOURNEY_HOURS` (4) | 1 |
+| Driving in the dark: no / yes or unsure                                | 0 / 1         |
+| Phone coverage: yes / unsure / no                                      | 0 / 1 / 2     |
+| Declared Journey over `RISK_LONG_JOURNEY_HOURS` (4)                    | 1             |
 
 The highest score is `RISK_SCORE_MAX` (16) and the default threshold `RISK_SCORE_THRESHOLD_DEFAULT` is 5: green 0 to 3, yellow 4 to 5, red above. `acceptAnswer` always asks the first step still unanswered (`firstUnansweredStep`), which is simply the next question in a normal run. A declaration begun before the road and night questions existed reaches its last answer without them, so it is asked those two, and nothing it already answered, instead of being scored with a hole in it.
 
@@ -289,22 +297,22 @@ A number is required rather than a word: a misspelling such as "claudy" would bu
 
 Library: `pg-boss`. Verify its current API with `bunx ctx7@latest docs` when installing. Payloads hold ids only, validated with zod in `queues.ts`.
 
-| Queue | Scheduled when | Handler does |
-|---|---|---|
-| `message.send` | outbound row inserted | send `pending` row through the gateway; set `sent` and `provider_sid`; on error increment `attempts`, rethrow so pg-boss retries; after `MAX_SEND_ATTEMPTS` set `failed` and log an error |
-| `message.sweep` | every minute (cron) | enqueue `message.send` for `pending` rows older than one minute |
-| `message.confirm` | a tracked purpose's send succeeds, plus `DELIVERY_WAIT_MIN`. A `checkin_prompt` escalates by enqueuing `checkin.window` at once, bringing the Voice Confirmation forward rather than climbing the alert ladder (`SPEC.md` Reliability 2); it is never retried by SMS and never raises an Undelivered Alert, because the Check-in ladder already ends in a Monitor alert | `SPEC.md` Reliability 1 and 2. `delivered`: nothing. Still `pending` or `sending`: nothing, because the send path still owns it and the next successful send arms its own timer. Still `sent`: mark `undelivered` with the reason, then escalate. Already `undelivered` or `failed`: escalate. Escalating climbs the ladder in `SPEC.md` Reliability 2, read from the dedupe key by `nextEscalation`: for each person, one SMS retry (`:retry`), then a voice call (`:retry:voice`, a row with `channel` `voice`); then the next Fallback (`:f1`, `:f2`, …), who gets the same three channels; then the Undelivered Alert once every person and channel has failed. Each rung is a new row, so the attempt that failed stays as the record of it |
-| `declaration.expire` | each declaring inbound | if Journey is `declaring` and idle past `DECLARATION_IDLE_MIN`, expire it |
-| `ready.expire` | Journey becomes `ready` | if still `ready` past departure + `READY_EXPIRY_MIN`, expire it |
-| `checkin.prompt` | at `due_at` | if Journey `underway` and Check-in `scheduled`: mark `prompted`, queue prompt, schedule `checkin.window` |
-| `checkin.window` | prompt time + `CHECKIN_REPLY_WINDOW_MIN` (T1) | if Check-in still `prompted`: claim `voice_called_at`, queue the Voice Confirmation as a `voice` row, schedule `checkin.voice.window`. The Monitor is **not** alerted here |
-| `checkin.voice.window` | the call + `VOICE_REPLY_WINDOW_MIN` (T2) | if Check-in still `prompted`: mark `flagged`, queue Monitor alert. The last rung of the Check-in ladder |
-| `arrival.prompt` | effective arrival time (`dueArrival`: the latest Arrival Extension, else `started_at` plus the declared duration) | if `underway`, `arrival_prompt_sent_at` null and now is not before the due time: set it, queue prompt, schedule `arrival.alert`. The claim also requires `extension_count` unchanged, so an extension committed meanwhile makes it fail |
-| `arrival.alert` | prompt time + `ARRIVAL_ALERT_WAIT_MIN` | if `underway`, `arrival_alert_sent_at` null and the prompt has waited its full time: set it, queue Monitor alert. Same `extension_count` condition |
-| `approval.timeout` | `askApprover` time + `APPROVAL_TIMEOUT_MIN` | if the Approval is still `pending` and still asking that position: ask the next Approver on the list, or deny it with cause `timeout` when nobody is left. A Journey no longer `underway` withdraws an extension Approval; a departure Approval is withdrawn once the Journey is no longer `ready` |
-| `sources.check` | Journey becomes `ready` | asks Google (geocoding and current weather at both ends), sunrise-sunset.org and each configured Road Conditions feed, along the Route the Traveller chose, then stores what they said in `source_check` for audit. Never changes the Risk Score. A source that fails is recorded as failed, so the job completes; it throws only when the Journey does not exist, has no declaration or has no chosen Route. A saved key that cannot be opened is recorded with "The saved key could not be opened on this server." |
-| `routes.offer` | the declaration reaches step `route` (queued after the departure answer) | asks Google Maps for up to three driving Routes (`MAPS_PROVIDER`), keeps those that fit (at most `MAX_JOURNEY_HOURS`, arriving on the departure's day in the Company's zone), stores them as `route_offer` and texts the numbered list. If none fits, or the lookup fails, cancels the Journey with `close_reason` `no_routes` and texts why. It does not retry |
-| `messaging.check` | hourly (`MESSAGING_CHECK_CRON`), and once for a Company when its Settings are saved | probes the Company's Twilio account and sending number, stores the verdict in `messaging_health`, and emails the Company's Admins when messaging goes down or comes back. A failing verdict refuses START |
+| Queue                  | Scheduled when                                                                                                                                                                                                                                                                                                                                                          | Handler does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `message.send`         | outbound row inserted                                                                                                                                                                                                                                                                                                                                                   | send `pending` row through the gateway; set `sent` and `provider_sid`; on error increment `attempts`, rethrow so pg-boss retries; after `MAX_SEND_ATTEMPTS` set `failed` and log an error                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `message.sweep`        | every minute (cron)                                                                                                                                                                                                                                                                                                                                                     | enqueue `message.send` for `pending` rows older than one minute                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `message.confirm`      | a tracked purpose's send succeeds, plus `DELIVERY_WAIT_MIN`. A `checkin_prompt` escalates by enqueuing `checkin.window` at once, bringing the Voice Confirmation forward rather than climbing the alert ladder (`SPEC.md` Reliability 2); it is never retried by SMS and never raises an Undelivered Alert, because the Check-in ladder already ends in a Monitor alert | `SPEC.md` Reliability 1 and 2. `delivered`: nothing. Still `pending` or `sending`: nothing, because the send path still owns it and the next successful send arms its own timer. Still `sent`: mark `undelivered` with the reason, then escalate. Already `undelivered` or `failed`: escalate. Escalating climbs the ladder in `SPEC.md` Reliability 2, read from the dedupe key by `nextEscalation`: for each person, one SMS retry (`:retry`), then a voice call (`:retry:voice`, a row with `channel` `voice`); then the next Fallback (`:f1`, `:f2`, …), who gets the same three channels; then the Undelivered Alert once every person and channel has failed. Each rung is a new row, so the attempt that failed stays as the record of it |
+| `declaration.expire`   | each declaring inbound                                                                                                                                                                                                                                                                                                                                                  | if Journey is `declaring` and idle past `DECLARATION_IDLE_MIN`, expire it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `ready.expire`         | Journey becomes `ready`                                                                                                                                                                                                                                                                                                                                                 | if still `ready` past departure + `READY_EXPIRY_MIN`, expire it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `checkin.prompt`       | at `due_at`                                                                                                                                                                                                                                                                                                                                                             | if Journey `underway` and Check-in `scheduled`: mark `prompted`, queue prompt, schedule `checkin.window`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `checkin.window`       | prompt time + `CHECKIN_REPLY_WINDOW_MIN` (T1)                                                                                                                                                                                                                                                                                                                           | if Check-in still `prompted`: claim `voice_called_at`, queue the Voice Confirmation as a `voice` row, schedule `checkin.voice.window`. The Monitor is **not** alerted here                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `checkin.voice.window` | the call + `VOICE_REPLY_WINDOW_MIN` (T2)                                                                                                                                                                                                                                                                                                                                | if Check-in still `prompted`: mark `flagged`, queue Monitor alert. The last rung of the Check-in ladder                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `arrival.prompt`       | effective arrival time (`dueArrival`: the latest Arrival Extension, else `started_at` plus the declared duration)                                                                                                                                                                                                                                                       | if `underway`, `arrival_prompt_sent_at` null and now is not before the due time: set it, queue prompt, schedule `arrival.alert`. The claim also requires `extension_count` unchanged, so an extension committed meanwhile makes it fail                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `arrival.alert`        | prompt time + `ARRIVAL_ALERT_WAIT_MIN`                                                                                                                                                                                                                                                                                                                                  | if `underway`, `arrival_alert_sent_at` null and the prompt has waited its full time: set it, queue Monitor alert. Same `extension_count` condition                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `approval.timeout`     | `askApprover` time + `APPROVAL_TIMEOUT_MIN`                                                                                                                                                                                                                                                                                                                             | if the Approval is still `pending` and still asking that position: ask the next Approver on the list, or deny it with cause `timeout` when nobody is left. A Journey no longer `underway` withdraws an extension Approval; a departure Approval is withdrawn once the Journey is no longer `ready`                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `sources.check`        | Journey becomes `ready`                                                                                                                                                                                                                                                                                                                                                 | asks Google (geocoding and current weather at both ends), sunrise-sunset.org and each configured Road Conditions feed, along the Route the Traveller chose, then stores what they said in `source_check` for audit. Never changes the Risk Score. A source that fails is recorded as failed, so the job completes; it throws only when the Journey does not exist, has no declaration or has no chosen Route. A saved key that cannot be opened is recorded with "The saved key could not be opened on this server."                                                                                                                                                                                                                             |
+| `routes.offer`         | the declaration reaches step `route` (queued after the departure answer)                                                                                                                                                                                                                                                                                                | asks Google Maps for up to three driving Routes (`MAPS_PROVIDER`), keeps those that fit (at most `MAX_JOURNEY_HOURS`, arriving on the departure's day in the Company's zone), stores them as `route_offer` and texts the numbered list. If none fits, or the lookup fails, cancels the Journey with `close_reason` `no_routes` and texts why. It does not retry                                                                                                                                                                                                                                                                                                                                                                                  |
+| `messaging.check`      | hourly (`MESSAGING_CHECK_CRON`), and once for a Company when its Settings are saved                                                                                                                                                                                                                                                                                     | probes the Company's Twilio account and sending number, stores the verdict in `messaging_health`, and emails the Company's Admins when messaging goes down or comes back. A failing verdict refuses START                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 Rules for every handler:
 
@@ -318,7 +326,11 @@ Rules for every handler:
 
 ```ts
 interface MessageGateway {
-  sendSms(input: { from: string; to: string; body: string }): Promise<{ providerSid: string }>;
+  sendSms(input: {
+    from: string;
+    to: string;
+    body: string;
+  }): Promise<{ providerSid: string }>;
 }
 ```
 
@@ -339,12 +351,12 @@ Twilio signs the URL it was configured with, which behind a tunnel or a proxy
 is not the URL the process sees, so the check rebuilds it on `PUBLIC_BASE_URL`
 while keeping the request's original query string.
 
-| Route | What it does |
-|---|---|
-| `POST /api/sms` | the only way a real text enters Waycheck. Verifies the signature, validates the fields with zod, then hands off to `handleInbound`, which owns the unknown sender, the duplicate SID, the transaction and the jobs. Answers 204 with no body: Waycheck replies through the outbox, never with TwiML |
-| `POST /api/voice/checkin` | the keypress on a Voice Confirmation. Pressing `1` confirms through `confirmAwaitingCheckIn`, the same function the inbound `OK` path uses, so the two ways of answering a Check-in cannot drift apart. The Journey comes from the `message_log` row the call was placed for, so the digits are the only thing the caller supplies. Any other key, or none, confirms nothing and leaves T2 to decide |
-| `GET` or `POST /api/voice/script` | what the provider speaks when a call connects. A `checkin_voice_prompt` row gets the `<Gather>` script; anything else gets the alert spoken twice. The words come from the `message_log` row the `messageId` names, never from the query string, so the URL cannot be edited into making Waycheck say something else. `escapeXml` guards the document, because an alert carries a Traveller's own words |
-| `POST /api/sms/status` | delivery receipts for **both** channels. Twilio posts a message receipt (`MessageSid`, `MessageStatus`) and a call receipt (`CallSid`, `CallStatus`) to the same URL, so the route accepts either shape and maps each with its own table: a call's `completed` is `delivered`, `busy` and `no-answer` are `undelivered`. The two tables are kept apart because `completed` and `queued` mean different things in each. `src/server/domain/delivery.ts` maps Twilio's status onto `message_status`; an unrecognised status is logged and ignored rather than guessed at. A terminal row never moves, because receipts can arrive out of order and a late `sent` must not erase a `delivered` |
+| Route                             | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/sms`                   | the only way a real text enters Waycheck. Verifies the signature, validates the fields with zod, then hands off to `handleInbound`, which owns the unknown sender, the duplicate SID, the transaction and the jobs. Answers 204 with no body: Waycheck replies through the outbox, never with TwiML                                                                                                                                                                                                                                                                                                                                                                                         |
+| `POST /api/voice/checkin`         | the keypress on a Voice Confirmation. Pressing `1` confirms through `confirmAwaitingCheckIn`, the same function the inbound `OK` path uses, so the two ways of answering a Check-in cannot drift apart. The Journey comes from the `message_log` row the call was placed for, so the digits are the only thing the caller supplies. Any other key, or none, confirms nothing and leaves T2 to decide                                                                                                                                                                                                                                                                                        |
+| `GET` or `POST /api/voice/script` | what the provider speaks when a call connects. A `checkin_voice_prompt` row gets the `<Gather>` script; anything else gets the alert spoken twice. The words come from the `message_log` row the `messageId` names, never from the query string, so the URL cannot be edited into making Waycheck say something else. `escapeXml` guards the document, because an alert carries a Traveller's own words                                                                                                                                                                                                                                                                                     |
+| `POST /api/sms/status`            | delivery receipts for **both** channels. Twilio posts a message receipt (`MessageSid`, `MessageStatus`) and a call receipt (`CallSid`, `CallStatus`) to the same URL, so the route accepts either shape and maps each with its own table: a call's `completed` is `delivered`, `busy` and `no-answer` are `undelivered`. The two tables are kept apart because `completed` and `queued` mean different things in each. `src/server/domain/delivery.ts` maps Twilio's status onto `message_status`; an unrecognised status is logged and ignored rather than guessed at. A terminal row never moves, because receipts can arrive out of order and a late `sent` must not erase a `delivered` |
 
 The web process never sends. `webDeps()` hands `handleInbound` a `FakeGateway`
 on purpose: an inbound text commits a `message_log` row and the `message.send`
@@ -415,36 +427,36 @@ stays `ready`, so START works as soon as monitoring is back.
 
 `config.ts` parses the environment with zod, fails at startup on a bad value, and exports:
 
-| Constant | Default | Env override |
-|---|---|---|
-| `CHECKIN_REPLY_WINDOW_MIN` | 15 | yes |
-| `ARRIVAL_ALERT_WAIT_MIN` | 45 | yes |
-| `APPROVAL_TIMEOUT_MIN` | 15 | yes |
-| `DECLARATION_IDLE_MIN` | 30 | yes |
-| `READY_EXPIRY_MIN` | 60 | yes |
-| `MAX_BAD_INPUT` | 3 | no |
-| `MAX_SEND_ATTEMPTS` | 5 | no |
-| `SEND_CLAIM_TIMEOUT_MIN` | 5 | yes |
-| `MAX_JOURNEY_HOURS` | 14 | no |
-| `DEPARTURE_PAST_TOLERANCE_MIN` | 15 | no |
-| `DEV_TOOLS_ENABLED` | false | yes. Startup throws if true when `NODE_ENV=production` |
-| `WORKER_HEARTBEAT_SEC` | 30 | yes |
-| `HEARTBEAT_STALE_SEC` | 90 | yes. Three missed beats, not one |
-| `JOB_OVERDUE_GRACE_MIN` | 5 | yes |
-| `VOICE_REPLY_WINDOW_MIN` | 10 | yes. T2, the keypress window on the Voice Confirmation |
-| `DEADMAN_URL` | unset | yes. The Watchdog warns at startup when it is unset |
-| `SMS_PROVIDER` | `fake` | yes. `twilio` also requires `WAYCHECK_CREDENTIALS_KEY`, `PUBLIC_BASE_URL` and `MAPS_PROVIDER=google` |
-| `WAYCHECK_CREDENTIALS_KEY` | unset | yes. Seals each Company's Twilio token. Credentials are saved per Company in Settings, not in the environment |
-| `PUBLIC_BASE_URL` | unset | yes. Required for `twilio`: Twilio signs the URL it calls |
-| `TWILIO_STATUS_CALLBACK_URL` | unset | yes. Without it a send never reaches `delivered` |
-| `MAPS_PROVIDER` | `fake` | yes. `google` asks Google Maps for Routes with the Company's saved key. `twilio` requires `google` |
-| `DELIVERY_WAIT_MIN` | 5 | yes. The delivery wait D in `SPEC.md` Reliability 1 |
-| `SMTP_HOST` | unset | yes. Unset means `LogMailer`: email is written at `warn`, not sent |
-| `SMTP_PORT` | 1025 | yes. The same value publishes the Mailpit container's SMTP port in `docker-compose.yml`; `MAILPIT_UI_PORT` (default 8025) publishes its inbox. Set both when another project already owns 1025 and 8025 |
-| `SMTP_SECURE` | false | yes |
-| `SMTP_USER`, `SMTP_PASSWORD` | unset | yes. Omitted together for Mailpit, which needs no login |
-| `MAIL_FROM` | `waycheck@localhost` | yes |
-| `OPERATOR_EMAIL` | unset | yes. Where an Undelivered Alert goes, and the address the platform operator signs in with. Needs a domain (`ops@example.com`, not `ops@localhost`): the sign-in form refuses the second, so a config that names it fails at startup. Unset is logged as an error, never silent |
+| Constant                       | Default              | Env override                                                                                                                                                                                                                                                                   |
+| ------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `CHECKIN_REPLY_WINDOW_MIN`     | 15                   | yes                                                                                                                                                                                                                                                                            |
+| `ARRIVAL_ALERT_WAIT_MIN`       | 45                   | yes                                                                                                                                                                                                                                                                            |
+| `APPROVAL_TIMEOUT_MIN`         | 15                   | yes                                                                                                                                                                                                                                                                            |
+| `DECLARATION_IDLE_MIN`         | 30                   | yes                                                                                                                                                                                                                                                                            |
+| `READY_EXPIRY_MIN`             | 60                   | yes                                                                                                                                                                                                                                                                            |
+| `MAX_BAD_INPUT`                | 3                    | no                                                                                                                                                                                                                                                                             |
+| `MAX_SEND_ATTEMPTS`            | 5                    | no                                                                                                                                                                                                                                                                             |
+| `SEND_CLAIM_TIMEOUT_MIN`       | 5                    | yes                                                                                                                                                                                                                                                                            |
+| `MAX_JOURNEY_HOURS`            | 14                   | no                                                                                                                                                                                                                                                                             |
+| `DEPARTURE_PAST_TOLERANCE_MIN` | 15                   | no                                                                                                                                                                                                                                                                             |
+| `DEV_TOOLS_ENABLED`            | false                | yes. Startup throws if true when `NODE_ENV=production`                                                                                                                                                                                                                         |
+| `WORKER_HEARTBEAT_SEC`         | 30                   | yes                                                                                                                                                                                                                                                                            |
+| `HEARTBEAT_STALE_SEC`          | 90                   | yes. Three missed beats, not one                                                                                                                                                                                                                                               |
+| `JOB_OVERDUE_GRACE_MIN`        | 5                    | yes                                                                                                                                                                                                                                                                            |
+| `VOICE_REPLY_WINDOW_MIN`       | 10                   | yes. T2, the keypress window on the Voice Confirmation                                                                                                                                                                                                                         |
+| `DEADMAN_URL`                  | unset                | yes. The Watchdog warns at startup when it is unset                                                                                                                                                                                                                            |
+| `SMS_PROVIDER`                 | `fake`               | yes. `twilio` also requires `WAYCHECK_CREDENTIALS_KEY`, `PUBLIC_BASE_URL` and `MAPS_PROVIDER=google`                                                                                                                                                                           |
+| `WAYCHECK_CREDENTIALS_KEY`     | unset                | yes. Seals each Company's Twilio token. Credentials are saved per Company in Settings, not in the environment                                                                                                                                                                  |
+| `PUBLIC_BASE_URL`              | unset                | yes. Required for `twilio`: Twilio signs the URL it calls                                                                                                                                                                                                                      |
+| `TWILIO_STATUS_CALLBACK_URL`   | unset                | yes. Without it a send never reaches `delivered`                                                                                                                                                                                                                               |
+| `MAPS_PROVIDER`                | `fake`               | yes. `google` asks Google Maps for Routes with the Company's saved key. `twilio` requires `google`                                                                                                                                                                             |
+| `DELIVERY_WAIT_MIN`            | 5                    | yes. The delivery wait D in `SPEC.md` Reliability 1                                                                                                                                                                                                                            |
+| `SMTP_HOST`                    | unset                | yes. Unset means `LogMailer`: email is written at `warn`, not sent                                                                                                                                                                                                             |
+| `SMTP_PORT`                    | 1025                 | yes. The same value publishes the Mailpit container's SMTP port in `docker-compose.yml`; `MAILPIT_UI_PORT` (default 8025) publishes its inbox. Set both when another project already owns 1025 and 8025                                                                        |
+| `SMTP_SECURE`                  | false                | yes                                                                                                                                                                                                                                                                            |
+| `SMTP_USER`, `SMTP_PASSWORD`   | unset                | yes. Omitted together for Mailpit, which needs no login                                                                                                                                                                                                                        |
+| `MAIL_FROM`                    | `waycheck@localhost` | yes                                                                                                                                                                                                                                                                            |
+| `OPERATOR_EMAIL`               | unset                | yes. Where an Undelivered Alert goes, and the address the platform operator signs in with. Needs a domain (`ops@example.com`, not `ops@localhost`): the sign-in form refuses the second, so a config that names it fails at startup. Unset is logged as an error, never silent |
 
 ## Errors and logging
 

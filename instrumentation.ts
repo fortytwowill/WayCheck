@@ -1,4 +1,4 @@
-import type { Instrumentation } from 'next';
+import type { Instrumentation } from "next";
 
 /**
  * Next.js runs `register` once, before the first request: the `web` process's
@@ -12,44 +12,52 @@ import type { Instrumentation } from 'next';
 export async function register(): Promise<void> {
   // The edge runtime has no server environment to validate, and importing the
   // config there would pull the database client into a bundle that cannot use it.
-  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
-  const { startTracing } = await import('./src/server/tracing');
+  const { startTracing } = await import("./src/server/tracing");
   // No-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set (docs/.env.example).
-  startTracing('web');
+  startTracing("web");
 
   // A DATABASE_URL left over from a test run would point the web process at the
   // test database, because Bun's --env-file cannot override an exported variable.
-  const { assertLocalDatabaseTarget } = await import('./src/server/db/target');
-  assertLocalDatabaseTarget('web');
+  const { assertLocalDatabaseTarget } = await import("./src/server/db/target");
+  assertLocalDatabaseTarget("web");
 
-  const { getConfig } = await import('./src/server/config');
+  const { getConfig } = await import("./src/server/config");
   const config = getConfig();
 
   // The web process converts a declared wall-clock time to an instant, and the
   // worker fires the timers for it. If the two runtimes disagree about a zone,
   // a Check-in is due an hour from where the Traveller was told, so neither
   // starts. See src/server/tz-guard.ts.
-  const [{ getDb }, { createLogger }, { systemClock }, { assertTimeZoneAgreement }] =
-    await Promise.all([
-      import('./src/server/db/client'),
-      import('./src/server/log'),
-      import('./src/server/clock'),
-      import('./src/server/tz-guard'),
-    ]);
+  const [
+    { getDb },
+    { createLogger },
+    { systemClock },
+    { assertTimeZoneAgreement },
+  ] = await Promise.all([
+    import("./src/server/db/client"),
+    import("./src/server/log"),
+    import("./src/server/clock"),
+    import("./src/server/tz-guard"),
+  ]);
 
   const log = createLogger(
     { level: config.logLevel, now: () => systemClock.now() },
-    { process: 'web' },
+    { process: "web" },
   );
 
-  const { startErrorReporting } = await import('./src/server/error-reporting');
-  startErrorReporting(config, 'web');
+  const { startErrorReporting } = await import("./src/server/error-reporting");
+  startErrorReporting(config, "web");
 
   // Kiri's port forwarding can take a few seconds to stabilise after a VM
   // restart. Retry briefly rather than crashing the whole dev server on a
   // transient ECONNREFUSED; the guard itself still fails closed on mismatch.
-  const tzGuardArgs = { db: getDb(config.databaseUrl).db, log, process: 'web' as const };
+  const tzGuardArgs = {
+    db: getDb(config.databaseUrl).db,
+    log,
+    process: "web" as const,
+  };
   for (let attempt = 0; ; attempt++) {
     try {
       await assertTimeZoneAgreement(tzGuardArgs);
@@ -59,13 +67,19 @@ export async function register(): Promise<void> {
         // In development, Kiri's port forwarding can stay down longer than
         // the retry budget. Log and continue rather than crashing the dev
         // server; production still fails closed via the throw below.
-        if (config.nodeEnv !== 'production') {
-          log.error('tz-guard startup query failed after all retries, skipping in dev', { error: String(err) });
+        if (config.nodeEnv !== "production") {
+          log.error(
+            "tz-guard startup query failed after all retries, skipping in dev",
+            { error: String(err) },
+          );
           return;
         }
         throw err;
       }
-      log.warn('tz-guard startup query failed, retrying', { attempt, error: String(err) });
+      log.warn("tz-guard startup query failed, retrying", {
+        attempt,
+        error: String(err),
+      });
       const { promise, resolve } = Promise.withResolvers<void>();
       setTimeout(resolve, 2000);
       await promise;
@@ -78,18 +92,22 @@ export async function register(): Promise<void> {
  * Only the route pattern is passed on: the real path, its query string and
  * the headers can carry sign-in and enrolment tokens.
  */
-export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
-  if (process.env.NEXT_RUNTIME !== 'nodejs') return;
+export const onRequestError: Instrumentation.onRequestError = async (
+  error,
+  request,
+  context,
+) => {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
   // Dynamic import, like register: the file is compiled for the edge runtime
   // too, which must not pull server modules into its bundle.
-  const { reportError } = await import('./src/server/error-reporting');
+  const { reportError } = await import("./src/server/error-reporting");
   reportError(error, {
-    msg: 'web: a request failed',
+    msg: "web: a request failed",
     method: request.method,
     routePath: context.routePath,
     routeType: context.routeType,
-    ...(typeof error === 'object' && error !== null && 'digest' in error
+    ...(typeof error === "object" && error !== null && "digest" in error
       ? { digest: String(error.digest) }
       : {}),
   });

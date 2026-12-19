@@ -1,9 +1,9 @@
-import { claimVoiceCall } from '../../db/repo/check-in';
-import { insertOutbound } from '../../db/repo/message-log';
-import type { Deps } from '../../deps';
-import { QUEUE_PAYLOADS } from '../queues';
-import { loadCheckInForJob } from '../job-guards';
-import { addMinutes } from '../../clock';
+import { claimVoiceCall } from "../../db/repo/check-in";
+import { insertOutbound } from "../../db/repo/message-log";
+import type { Deps } from "../../deps";
+import { QUEUE_PAYLOADS } from "../queues";
+import { loadCheckInForJob } from "../job-guards";
+import { addMinutes } from "../../clock";
 
 /**
  * Closes a Check-in's SMS reply window, T1 in `SPEC.md` "Escalation ladders".
@@ -19,12 +19,21 @@ import { addMinutes } from '../../clock';
  * together.
  */
 
-export async function runCheckInWindow(deps: Deps, payload: unknown): Promise<void> {
-  const { checkInId } = QUEUE_PAYLOADS['checkin.window'].parse(payload);
+export async function runCheckInWindow(
+  deps: Deps,
+  payload: unknown,
+): Promise<void> {
+  const { checkInId } = QUEUE_PAYLOADS["checkin.window"].parse(payload);
   const log = deps.log.child({ checkInId });
   const now = deps.clock.now();
 
-  const loaded = await loadCheckInForJob(deps, 'checkin.window', log, checkInId, 'prompted');
+  const loaded = await loadCheckInForJob(
+    deps,
+    "checkin.window",
+    log,
+    checkInId,
+    "prompted",
+  );
   if (!loaded) return;
   const {
     current,
@@ -46,23 +55,23 @@ export async function runCheckInWindow(deps: Deps, payload: unknown): Promise<vo
         companyId: journey.companyId,
         personId: journey.travellerId,
         journeyId: journey.id,
-        purpose: 'checkin_voice_prompt',
+        purpose: "checkin_voice_prompt",
         body: `Voice Confirmation for check-in ${String(current.seq)}.`,
         dedupeKey: `checkin_voice_prompt:${current.id}`,
-        channel: 'voice',
+        channel: "voice",
       },
       now,
     );
   });
 
   if (!queued) {
-    log.debug('checkin.window: the Voice Confirmation was already placed');
+    log.debug("checkin.window: the Voice Confirmation was already placed");
     return;
   }
 
-  await deps.enqueue('message.send', { messageId: queued.id });
+  await deps.enqueue("message.send", { messageId: queued.id });
   await deps.enqueue(
-    'checkin.voice.window',
+    "checkin.voice.window",
     { checkInId: current.id },
     {
       startAfter: addMinutes(now, deps.config.voiceReplyWindowMin),
@@ -70,7 +79,7 @@ export async function runCheckInWindow(deps: Deps, payload: unknown): Promise<vo
     },
   );
 
-  log.warn('check-in not answered by text; placing the Voice Confirmation', {
+  log.warn("check-in not answered by text; placing the Voice Confirmation", {
     journeyId: journey.id,
     seq: current.seq,
     messageId: queued.id,

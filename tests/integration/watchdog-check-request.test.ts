@@ -1,17 +1,21 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { requestCheckAndWait } from '@/server/console/watchdog-check';
-import { WATCHDOG_CHECK_MIN_GAP_SEC } from '@/server/config';
+import { requestCheckAndWait } from "@/server/console/watchdog-check";
+import { WATCHDOG_CHECK_MIN_GAP_SEC } from "@/server/config";
 import {
   claimWatchdogCheckRequest,
   readWatchdogIntervalSec,
   requestWatchdogCheck,
   saveWatchdogIntervalSec,
-} from '@/server/db/repo/platform-setting';
-import { readBeat, recordBeat, WATCHDOG_PROCESS } from '@/server/db/repo/watchdog';
-import { platformSetting } from '@/server/db/schema';
+} from "@/server/db/repo/platform-setting";
+import {
+  readBeat,
+  recordBeat,
+  WATCHDOG_PROCESS,
+} from "@/server/db/repo/watchdog";
+import { platformSetting } from "@/server/db/schema";
 
-import { createHarness, truncateAll, type Harness } from './support/harness';
+import { createHarness, truncateAll, type Harness } from "./support/harness";
 
 /**
  * card:
@@ -26,9 +30,13 @@ import { createHarness, truncateAll, type Harness } from './support/harness';
  *     covers it); the Watchdog here is a stand-in that polls and beats
  */
 
-const now = new Date('2026-07-15T16:00:00.000Z');
+const now = new Date("2026-07-15T16:00:00.000Z");
 /** Three polls and no real waiting: the "sleep" between polls is whatever the test wants to happen meanwhile. */
-const polls = (sleep: () => Promise<void>) => ({ waitMs: 60, pollMs: 20, sleep });
+const polls = (sleep: () => Promise<void>) => ({
+  waitMs: 60,
+  pollMs: 20,
+  sleep,
+});
 
 let harness: Harness;
 
@@ -42,23 +50,23 @@ async function requestedAt(): Promise<Date | null | undefined> {
   return row?.watchdogCheckRequestedAt;
 }
 
-describe('check requests on platform_setting', () => {
-  it('creates the row with the default interval when none exists', async () => {
+describe("check requests on platform_setting", () => {
+  it("creates the row with the default interval when none exists", async () => {
     await requestWatchdogCheck(harness.db, now);
 
     expect(await readWatchdogIntervalSec(harness.db)).toBe(60);
     expect(await requestedAt()).toEqual(now);
   });
 
-  it('leaves a saved interval alone', async () => {
-    await saveWatchdogIntervalSec(harness.db, 30, 'ops@example.com', now);
+  it("leaves a saved interval alone", async () => {
+    await saveWatchdogIntervalSec(harness.db, 30, "ops@example.com", now);
     await requestWatchdogCheck(harness.db, now);
 
     expect(await readWatchdogIntervalSec(harness.db)).toBe(30);
     expect(await requestedAt()).toEqual(now);
   });
 
-  it('is claimed once, then not again', async () => {
+  it("is claimed once, then not again", async () => {
     await requestWatchdogCheck(harness.db, now);
 
     expect(await claimWatchdogCheckRequest(harness.db)).toBe(true);
@@ -66,13 +74,13 @@ describe('check requests on platform_setting', () => {
     expect(await requestedAt()).toBeNull();
   });
 
-  it('is not claimable when the table is empty', async () => {
+  it("is not claimable when the table is empty", async () => {
     expect(await claimWatchdogCheckRequest(harness.db)).toBe(false);
   });
 });
 
-describe('requestCheckAndWait', () => {
-  it('reports an answer when the Watchdog claims the request and writes a new beat', async () => {
+describe("requestCheckAndWait", () => {
+  it("reports an answer when the Watchdog claims the request and writes a new beat", async () => {
     const old = new Date(now.getTime() - 40_000);
     await recordBeat(harness.db, WATCHDOG_PROCESS, old);
 
@@ -93,21 +101,31 @@ describe('requestCheckAndWait', () => {
     expect(await readBeat(harness.db, WATCHDOG_PROCESS)).toEqual(now);
   });
 
-  it('reports no answer when nobody answers, and leaves the request pending', async () => {
+  it("reports no answer when nobody answers, and leaves the request pending", async () => {
     const old = new Date(now.getTime() - 40_000);
     await recordBeat(harness.db, WATCHDOG_PROCESS, old);
 
-    const answered = await requestCheckAndWait(harness.db, now, polls(() => Promise.resolve()));
+    const answered = await requestCheckAndWait(
+      harness.db,
+      now,
+      polls(() => Promise.resolve()),
+    );
 
     expect(answered).toBe(false);
     expect(await requestedAt()).toEqual(now);
   });
 
-  it('answers at once and writes nothing when the Watchdog checked a moment ago', async () => {
-    const justNow = new Date(now.getTime() - (WATCHDOG_CHECK_MIN_GAP_SEC * 1000 - 1));
+  it("answers at once and writes nothing when the Watchdog checked a moment ago", async () => {
+    const justNow = new Date(
+      now.getTime() - (WATCHDOG_CHECK_MIN_GAP_SEC * 1000 - 1),
+    );
     await recordBeat(harness.db, WATCHDOG_PROCESS, justNow);
 
-    const answered = await requestCheckAndWait(harness.db, now, polls(() => Promise.resolve()));
+    const answered = await requestCheckAndWait(
+      harness.db,
+      now,
+      polls(() => Promise.resolve()),
+    );
 
     expect(answered).toBe(true);
     expect(await harness.db.select().from(platformSetting)).toEqual([]);

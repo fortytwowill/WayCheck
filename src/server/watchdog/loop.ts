@@ -3,9 +3,9 @@ import {
   WATCHDOG_INTERVAL_MAX_SEC,
   WATCHDOG_INTERVAL_MIN_SEC,
   WATCHDOG_WAKE_POLL_SEC,
-} from '../config';
-import type { Logger } from '../log';
-import { MS_PER_SECOND } from '../clock';
+} from "../config";
+import type { Logger } from "../log";
+import { MS_PER_SECOND } from "../clock";
 
 /**
  * The Watchdog's schedule. Each pass runs one cycle, re-reads the interval the
@@ -37,8 +37,11 @@ export interface WatchdogLoopDeps {
   readonly nowMs: () => number;
 }
 
-export function startWatchdogLoop(deps: WatchdogLoopDeps): { stop: () => void } {
-  const { runCycle, readIntervalSec, claimCheckRequest, log, schedule, nowMs } = deps;
+export function startWatchdogLoop(deps: WatchdogLoopDeps): {
+  stop: () => void;
+} {
+  const { runCycle, readIntervalSec, claimCheckRequest, log, schedule, nowMs } =
+    deps;
   let intervalSec = WATCHDOG_INTERVAL_DEFAULT_SEC;
   let dueAtMs = 0;
   let claimFailing = false;
@@ -50,7 +53,7 @@ export function startWatchdogLoop(deps: WatchdogLoopDeps): { stop: () => void } 
     try {
       stored = await readIntervalSec();
     } catch (error: unknown) {
-      log.error('watchdog: could not read the interval, keeping the last one', {
+      log.error("watchdog: could not read the interval, keeping the last one", {
         error,
         intervalSec,
       });
@@ -59,18 +62,24 @@ export function startWatchdogLoop(deps: WatchdogLoopDeps): { stop: () => void } 
 
     let next = WATCHDOG_INTERVAL_DEFAULT_SEC;
     if (stored !== undefined) {
-      if (stored >= WATCHDOG_INTERVAL_MIN_SEC && stored <= WATCHDOG_INTERVAL_MAX_SEC) {
+      if (
+        stored >= WATCHDOG_INTERVAL_MIN_SEC &&
+        stored <= WATCHDOG_INTERVAL_MAX_SEC
+      ) {
         next = stored;
       } else {
-        log.warn('watchdog: the stored interval is out of bounds, using the default', {
-          stored,
-          intervalSec: next,
-        });
+        log.warn(
+          "watchdog: the stored interval is out of bounds, using the default",
+          {
+            stored,
+            intervalSec: next,
+          },
+        );
       }
     }
     if (next !== intervalSec) {
       intervalSec = next;
-      log.info('watchdog interval changed', { intervalSec });
+      log.info("watchdog interval changed", { intervalSec });
     }
   };
 
@@ -79,13 +88,16 @@ export function startWatchdogLoop(deps: WatchdogLoopDeps): { stop: () => void } 
       const requested = await claimCheckRequest();
       if (claimFailing) {
         claimFailing = false;
-        log.info('watchdog: check requests are readable again');
+        log.info("watchdog: check requests are readable again");
       }
       return requested;
     } catch (error: unknown) {
       if (!claimFailing) {
         claimFailing = true;
-        log.warn('watchdog: could not read check requests; the schedule keeps running', { error });
+        log.warn(
+          "watchdog: could not read check requests; the schedule keeps running",
+          { error },
+        );
       }
       return false;
     }
@@ -113,7 +125,7 @@ export function startWatchdogLoop(deps: WatchdogLoopDeps): { stop: () => void } 
       await runCycle();
     } catch (error: unknown) {
       // A Watchdog that quits on one bad cycle leaves nobody watching.
-      log.error('watchdog: the cycle failed', { error });
+      log.error("watchdog: the cycle failed", { error });
     }
     if (stopped) return;
     await resolveInterval();

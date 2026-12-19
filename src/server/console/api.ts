@@ -1,15 +1,15 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-import { getConfig } from '../config';
-import { setCompanyContext, type Executor } from '../db/client';
-import { noStoreJson } from '../web-response';
+import { getConfig } from "../config";
+import { setCompanyContext, type Executor } from "../db/client";
+import { noStoreJson } from "../web-response";
 import {
   isAdmin,
   needsSignIn,
   resolveBoardAccess,
   sessionTokenFromCookieHeader,
   type BoardAccess,
-} from './access';
+} from "./access";
 
 /**
  * What every Console API handler shares: the role gate and JSON body parsing.
@@ -30,7 +30,10 @@ export interface GateOptions {
 }
 
 /** The gate for every Settings handler. */
-export const ADMIN_ONLY: GateOptions = { refusal: 'Only Admins can do this', adminOnly: true };
+export const ADMIN_ONLY: GateOptions = {
+  refusal: "Only Admins can do this",
+  adminOnly: true,
+};
 
 /**
  * The caller's access, or the response that refuses them. A real session the
@@ -44,20 +47,29 @@ export async function consoleGate(
   { refusal, adminOnly = false }: GateOptions,
 ): Promise<ConsoleAllowed | Response> {
   if (!originAllowed(request, getConfig().publicBaseUrl)) {
-    return noStoreJson({ error: 'This request did not come from the Console', reason: 'cross_origin' }, 403);
+    return noStoreJson(
+      {
+        error: "This request did not come from the Console",
+        reason: "cross_origin",
+      },
+      403,
+    );
   }
-  const token = sessionTokenFromCookieHeader(request.headers.get('cookie'));
+  const token = sessionTokenFromCookieHeader(request.headers.get("cookie"));
   const access = await resolveBoardAccess(exec, token, now);
   const refused: BoardAccess =
     access.allowed && adminOnly && !isAdmin(access.role)
-      ? { allowed: false, reason: 'forbidden' }
+      ? { allowed: false, reason: "forbidden" }
       : access;
 
   if (refused.allowed) {
     setCompanyContext(refused.companyId);
     return refused;
   }
-  return noStoreJson({ error: refusal, reason: refused.reason }, needsSignIn(refused) ? 401 : 403);
+  return noStoreJson(
+    { error: refusal, reason: refused.reason },
+    needsSignIn(refused) ? 401 : 403,
+  );
 }
 
 /**
@@ -65,25 +77,42 @@ export async function consoleGate(
  * `application/json`: a page on another origin can send `text/plain` without a
  * preflight, but cannot send JSON without one.
  */
-export async function readJson<T>(request: Request, schema: z.ZodType<T>): Promise<T | Response> {
-  const mediaType = request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
-  if (mediaType !== 'application/json') {
-    return noStoreJson({ error: 'the request body must be application/json' }, 415);
+export async function readJson<T>(
+  request: Request,
+  schema: z.ZodType<T>,
+): Promise<T | Response> {
+  const mediaType = request.headers
+    .get("content-type")
+    ?.split(";")[0]
+    ?.trim()
+    .toLowerCase();
+  if (mediaType !== "application/json") {
+    return noStoreJson(
+      { error: "the request body must be application/json" },
+      415,
+    );
   }
   let raw: unknown;
   try {
     raw = await request.json();
   } catch {
-    return noStoreJson({ error: 'the request body is not JSON' }, 400);
+    return noStoreJson({ error: "the request body is not JSON" }, 400);
   }
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
-    return noStoreJson({ error: parsed.error.issues[0]?.message ?? 'invalid request' }, 400);
+    return noStoreJson(
+      { error: parsed.error.issues[0]?.message ?? "invalid request" },
+      400,
+    );
   }
   return parsed.data;
 }
 
-const SAFE_METHODS: Readonly<Record<string, true>> = { GET: true, HEAD: true, OPTIONS: true };
+const SAFE_METHODS: Readonly<Record<string, true>> = {
+  GET: true,
+  HEAD: true,
+  OPTIONS: true,
+};
 
 /**
  * The origin a header claims. An `Origin` header is already an origin, so it
@@ -108,11 +137,17 @@ function originOf(value: string | null, isOriginHeader = false): string | null {
  * `null` origin is refused. Behind a proxy `request.url` is the internal
  * address, so `PUBLIC_BASE_URL` counts as this app's origin too.
  */
-export function originAllowed(request: Request, publicBaseUrl: string | undefined): boolean {
+export function originAllowed(
+  request: Request,
+  publicBaseUrl: string | undefined,
+): boolean {
   if (SAFE_METHODS[request.method] === true) return true;
-  const claimed = request.headers.has('origin')
-    ? originOf(request.headers.get('origin'), true)
-    : originOf(request.headers.get('referer'));
+  const claimed = request.headers.has("origin")
+    ? originOf(request.headers.get("origin"), true)
+    : originOf(request.headers.get("referer"));
   if (claimed === null) return false;
-  return claimed === new URL(request.url).origin || claimed === originOf(publicBaseUrl ?? null);
+  return (
+    claimed === new URL(request.url).origin ||
+    claimed === originOf(publicBaseUrl ?? null)
+  );
 }

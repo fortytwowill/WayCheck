@@ -1,14 +1,27 @@
-import { Alert, Anchor, Container, Group, Stack, Text, Title } from '@mantine/core';
-import { headers } from 'next/headers';
-import { notFound } from 'next/navigation';
-import { z } from 'zod';
+import {
+  Alert,
+  Anchor,
+  Container,
+  Group,
+  Stack,
+  Text,
+  Title,
+} from "@mantine/core";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { z } from "zod";
 
-import { assertDevTools, devLogger } from '@/dev/guard';
-import { collectConsoleState, enrolledPeople } from '@/dev/queries';
-import { getConfig } from '@/server/config';
-import { getDb } from '@/server/db/client';
+import { assertDevTools, devLogger } from "@/dev/guard";
+import { collectConsoleState, enrolledPeople } from "@/dev/queries";
+import { getConfig } from "@/server/config";
+import { getDb } from "@/server/db/client";
 
-import { JobsTable, JourneysTable, MessagesTable, SimulateForm } from './panels';
+import {
+  JobsTable,
+  JourneysTable,
+  MessagesTable,
+  SimulateForm,
+} from "./panels";
 
 /**
  * The dev console (docs/DEVTOOLS.md). Four tabs: Simulate sends a text as a
@@ -24,21 +37,21 @@ import { JobsTable, JourneysTable, MessagesTable, SimulateForm } from './panels'
 
 // Live rows on every request. Static optimisation would freeze the page at
 // build time, when no database exists.
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-const TABS = ['simulate', 'messages', 'journeys', 'jobs'] as const;
+const TABS = ["simulate", "messages", "journeys", "jobs"] as const;
 
 type Tab = (typeof TABS)[number];
 
 const TAB_LABELS: Readonly<Record<Tab, string>> = {
-  simulate: 'Simulate',
-  messages: 'Messages',
-  journeys: 'Journeys',
-  jobs: 'Jobs',
+  simulate: "Simulate",
+  messages: "Messages",
+  journeys: "Journeys",
+  jobs: "Jobs",
 };
 
 /** The query string is external input, so it is parsed, not trusted. */
-const tabSchema = z.enum(TABS).catch('simulate');
+const tabSchema = z.enum(TABS).catch("simulate");
 const resultSchema = z.string().max(40).optional().catch(undefined);
 
 interface DevConsolePageProps {
@@ -49,7 +62,11 @@ function TabLinks({ current }: { current: Tab }) {
   return (
     <Group gap="lg">
       {TABS.map((tab) => (
-        <Anchor key={tab} href={`/dev?tab=${tab}`} fw={tab === current ? 700 : 400}>
+        <Anchor
+          key={tab}
+          href={`/dev?tab=${tab}`}
+          fw={tab === current ? 700 : 400}
+        >
           {TAB_LABELS[tab]}
         </Anchor>
       ))}
@@ -57,13 +74,15 @@ function TabLinks({ current }: { current: Tab }) {
   );
 }
 
-export default async function DevConsolePage({ searchParams }: DevConsolePageProps) {
-  const cookieHeader = (await headers()).get('cookie');
+export default async function DevConsolePage({
+  searchParams,
+}: DevConsolePageProps) {
+  const cookieHeader = (await headers()).get("cookie");
   try {
     assertDevTools(cookieHeader);
   } catch (error: unknown) {
     // Invariant 1: a developer who meets a 404 here finds the reason in the log.
-    devLogger().warn('dev console refused', {
+    devLogger().warn("dev console refused", {
       reason: error instanceof Error ? error.message : String(error),
     });
     notFound();
@@ -73,8 +92,11 @@ export default async function DevConsolePage({ searchParams }: DevConsolePagePro
   const tab = tabSchema.parse(params.tab);
   const result = resultSchema.parse(params.result);
 
-  const { db } = getDb(getConfig().databaseUrl, { role: 'owner' });
-  const [state, people] = await Promise.all([collectConsoleState(db), enrolledPeople(db)]);
+  const { db } = getDb(getConfig().databaseUrl, { role: "owner" });
+  const [state, people] = await Promise.all([
+    collectConsoleState(db),
+    enrolledPeople(db),
+  ]);
 
   return (
     <Container size="xl" py="lg">
@@ -82,23 +104,30 @@ export default async function DevConsolePage({ searchParams }: DevConsolePagePro
         <Stack gap={4}>
           <Title order={1}>Waycheck development console</Title>
           <Text c="dimmed" fz="sm">
-            Development tool. Test numbers only: this slice has no Watchdog and no Voice
-            Confirmation, so it is not safe for a real traveller.
+            Development tool. Test numbers only: this slice has no Watchdog and
+            no Voice Confirmation, so it is not safe for a real traveller.
           </Text>
         </Stack>
 
         <TabLinks current={tab} />
 
         {result ? (
-          <Alert color={result === 'handled' ? 'green' : 'yellow'} title="Last simulated text">
-            {result === 'handled' ? 'Handled.' : `Ignored: ${result}.`}
+          <Alert
+            color={result === "handled" ? "green" : "yellow"}
+            title="Last simulated text"
+          >
+            {result === "handled" ? "Handled." : `Ignored: ${result}.`}
           </Alert>
         ) : null}
 
-        {tab === 'simulate' ? <SimulateForm people={people} /> : null}
-        {tab === 'messages' ? <MessagesTable messages={state.messages} /> : null}
-        {tab === 'journeys' ? <JourneysTable journeys={state.journeys} /> : null}
-        {tab === 'jobs' ? <JobsTable jobs={state.jobs} /> : null}
+        {tab === "simulate" ? <SimulateForm people={people} /> : null}
+        {tab === "messages" ? (
+          <MessagesTable messages={state.messages} />
+        ) : null}
+        {tab === "journeys" ? (
+          <JourneysTable journeys={state.journeys} />
+        ) : null}
+        {tab === "jobs" ? <JobsTable jobs={state.jobs} /> : null}
       </Stack>
     </Container>
   );

@@ -1,8 +1,12 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-import { BREAK_ALLOWANCE_MIN_PER_DRIVING_HOUR, MAX_JOURNEY_HOURS, MAX_ROUTE_OPTIONS } from '../config';
-import { formatLocalDate } from './parse-time';
-import { distanceToSegmentKm, type LatLng } from './source-check';
+import {
+  BREAK_ALLOWANCE_MIN_PER_DRIVING_HOUR,
+  MAX_JOURNEY_HOURS,
+  MAX_ROUTE_OPTIONS,
+} from "../config";
+import { formatLocalDate } from "./parse-time";
+import { distanceToSegmentKm, type LatLng } from "./source-check";
 
 /**
  * The Routes Google offers for a Journey, and the rules that turn one into the
@@ -20,7 +24,11 @@ const POLYLINE_CHAR_OFFSET = 63;
 const POLYLINE_CHUNK_BITS = 0x1f;
 const POLYLINE_CONTINUATION = 0x20;
 
-const Point = z.object({ address: z.string().optional(), lat: z.number(), lng: z.number() });
+const Point = z.object({
+  address: z.string().optional(),
+  lat: z.number(),
+  lng: z.number(),
+});
 
 export const RouteOptionSchema = z.object({
   description: z.string(),
@@ -39,21 +47,32 @@ export type RouteOffer = z.infer<typeof RouteOfferSchema>;
 
 /** Driving time plus a break for every driving hour, in proportion, to the minute. */
 export function estimatedDurationSec(drivingSec: number): number {
-  const breakMinutes = Math.round((drivingSec / SECONDS_PER_HOUR) * BREAK_ALLOWANCE_MIN_PER_DRIVING_HOUR);
+  const breakMinutes = Math.round(
+    (drivingSec / SECONDS_PER_HOUR) * BREAK_ALLOWANCE_MIN_PER_DRIVING_HOUR,
+  );
   return drivingSec + breakMinutes * SECONDS_PER_BREAK_MINUTE;
 }
 
-export type RouteFit = 'ok' | 'too_long' | 'next_day';
+export type RouteFit = "ok" | "too_long" | "next_day";
 
 /**
  * Whether a Route can be declared at all: a Journey lasts at most
  * MAX_JOURNEY_HOURS, and is same-day (ADR 0002), so the arrival must fall on the
  * day the Traveller leaves.
  */
-export function routeFit(departure: Date, option: RouteOption, zone: string): RouteFit {
-  if (option.estimatedDurationSec > MAX_JOURNEY_HOURS * SECONDS_PER_HOUR) return 'too_long';
-  const arrival = new Date(departure.getTime() + option.estimatedDurationSec * 1000);
-  return formatLocalDate(arrival, zone) === formatLocalDate(departure, zone) ? 'ok' : 'next_day';
+export function routeFit(
+  departure: Date,
+  option: RouteOption,
+  zone: string,
+): RouteFit {
+  if (option.estimatedDurationSec > MAX_JOURNEY_HOURS * SECONDS_PER_HOUR)
+    return "too_long";
+  const arrival = new Date(
+    departure.getTime() + option.estimatedDurationSec * 1000,
+  );
+  return formatLocalDate(arrival, zone) === formatLocalDate(departure, zone)
+    ? "ok"
+    : "next_day";
 }
 
 /** Google's encoded polyline format, decoded to points. No dependency. */
@@ -80,7 +99,10 @@ export function decodePolyline(encoded: string): LatLng[] {
   while (index < encoded.length) {
     lat += next();
     lng += next();
-    points.push({ lat: lat / POLYLINE_PRECISION, lng: lng / POLYLINE_PRECISION });
+    points.push({
+      lat: lat / POLYLINE_PRECISION,
+      lng: lng / POLYLINE_PRECISION,
+    });
   }
   return points;
 }
@@ -94,7 +116,8 @@ export function distanceToPathKm(p: LatLng, path: readonly LatLng[]): number {
   for (let i = 1; i < path.length; i += 1) {
     const from = path[i - 1];
     const to = path[i];
-    if (from && to) nearest = Math.min(nearest, distanceToSegmentKm(p, from, to));
+    if (from && to)
+      nearest = Math.min(nearest, distanceToSegmentKm(p, from, to));
   }
   return nearest;
 }

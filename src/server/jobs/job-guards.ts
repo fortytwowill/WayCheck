@@ -1,10 +1,10 @@
-import { findById as findCheckInById } from '../db/repo/check-in';
-import { findOpenIncident } from '../db/repo/incident';
-import { findJourneyParties, type JourneyParties } from '../db/repo/journey';
-import type { CheckIn, CheckInState } from '../db/schema';
-import type { Deps } from '../deps';
-import type { Logger } from '../log';
-import type { QueueName } from './queues';
+import { findById as findCheckInById } from "../db/repo/check-in";
+import { findOpenIncident } from "../db/repo/incident";
+import { findJourneyParties, type JourneyParties } from "../db/repo/journey";
+import type { CheckIn, CheckInState } from "../db/schema";
+import type { Deps } from "../deps";
+import type { Logger } from "../log";
+import type { QueueName } from "./queues";
 
 /**
  * What every timer job asks before it acts, written once.
@@ -32,14 +32,18 @@ export async function loadCheckInForJob(
   log: Logger,
   checkInId: string,
   awaiting: CheckInState,
-): Promise<{ readonly current: CheckIn; readonly parties: JourneyParties } | undefined> {
+): Promise<
+  { readonly current: CheckIn; readonly parties: JourneyParties } | undefined
+> {
   const current = await findCheckInById(deps.db, checkInId);
   if (!current) {
     throw new Error(`${job}: check_in ${checkInId} does not exist`);
   }
 
   if (current.state !== awaiting) {
-    log.debug(`${job}: the Check-in is no longer ${awaiting}`, { state: current.state });
+    log.debug(`${job}: the Check-in is no longer ${awaiting}`, {
+      state: current.state,
+    });
     return undefined;
   }
 
@@ -50,8 +54,10 @@ export async function loadCheckInForJob(
     );
   }
 
-  if (parties.journey.state !== 'underway') {
-    log.debug(`${job}: the Journey is no longer underway`, { state: parties.journey.state });
+  if (parties.journey.state !== "underway") {
+    log.debug(`${job}: the Journey is no longer underway`, {
+      state: parties.journey.state,
+    });
     return undefined;
   }
 
@@ -72,11 +78,15 @@ export async function loadUnderwayJourney(
 ): Promise<JourneyParties | undefined> {
   const parties = await findJourneyParties(deps.db, journeyId);
   if (!parties) {
-    throw new Error(`${job}: journey ${journeyId} does not exist, or is missing its people`);
+    throw new Error(
+      `${job}: journey ${journeyId} does not exist, or is missing its people`,
+    );
   }
 
-  if (parties.journey.state !== 'underway') {
-    log.debug(`${job}: the Journey is no longer underway`, { state: parties.journey.state });
+  if (parties.journey.state !== "underway") {
+    log.debug(`${job}: the Journey is no longer underway`, {
+      state: parties.journey.state,
+    });
     return undefined;
   }
 

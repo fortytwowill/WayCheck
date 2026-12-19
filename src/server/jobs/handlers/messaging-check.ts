@@ -1,14 +1,18 @@
-import { runWithCompanyContext } from '../../db/client';
-import { listCompanyIds } from '../../db/repo/company-scope';
-import { saveMessagingHealth } from '../../db/repo/messaging-health';
-import { listAdminEmails } from '../../db/repo/console-member';
-import { findCompanyById } from '../../db/repo/person';
-import type { Company } from '../../db/schema';
-import type { Deps } from '../../deps';
-import { messagingDownEmail, messagingRestoredEmail, type EmailBody } from '../../domain/messages';
-import { assessMessaging } from '../../domain/messaging-health';
-import { sendToAll } from '../../mail/send-to-all';
-import { QUEUE_PAYLOADS } from '../queues';
+import { runWithCompanyContext } from "../../db/client";
+import { listCompanyIds } from "../../db/repo/company-scope";
+import { saveMessagingHealth } from "../../db/repo/messaging-health";
+import { listAdminEmails } from "../../db/repo/console-member";
+import { findCompanyById } from "../../db/repo/person";
+import type { Company } from "../../db/schema";
+import type { Deps } from "../../deps";
+import {
+  messagingDownEmail,
+  messagingRestoredEmail,
+  type EmailBody,
+} from "../../domain/messages";
+import { assessMessaging } from "../../domain/messaging-health";
+import { sendToAll } from "../../mail/send-to-all";
+import { QUEUE_PAYLOADS } from "../queues";
 
 /**
  * The messaging health check: asks the provider whether each Company can still
@@ -17,9 +21,13 @@ import { QUEUE_PAYLOADS } from '../queues';
  * Journey is never started for a Company that could not be alerted.
  */
 
-export async function runMessagingCheck(deps: Deps, payload: unknown): Promise<void> {
-  const { companyId } = QUEUE_PAYLOADS['messaging.check'].parse(payload);
-  const ids = companyId === undefined ? await listCompanyIds(deps.db) : [companyId];
+export async function runMessagingCheck(
+  deps: Deps,
+  payload: unknown,
+): Promise<void> {
+  const { companyId } = QUEUE_PAYLOADS["messaging.check"].parse(payload);
+  const ids =
+    companyId === undefined ? await listCompanyIds(deps.db) : [companyId];
   for (const id of ids) {
     await runWithCompanyContext(id, async () => {
       const company = await findCompanyById(deps.db, id);
@@ -31,7 +39,10 @@ export async function runMessagingCheck(deps: Deps, payload: unknown): Promise<v
 }
 
 async function checkCompany(deps: Deps, company: Company): Promise<void> {
-  const probe = await deps.gateway.probe({ companyId: company.id, from: company.smsNumber });
+  const probe = await deps.gateway.probe({
+    companyId: company.id,
+    from: company.smsNumber,
+  });
   const { previous, current } = await saveMessagingHealth(
     deps.db,
     company.id,
@@ -40,10 +51,13 @@ async function checkCompany(deps: Deps, company: Company): Promise<void> {
   );
 
   if (!current.ok && (!previous || previous.ok)) {
-    deps.log.error('messaging health check failed: Journeys cannot start for this Company', {
-      companyId: company.id,
-      detail: current.detail,
-    });
+    deps.log.error(
+      "messaging health check failed: Journeys cannot start for this Company",
+      {
+        companyId: company.id,
+        detail: current.detail,
+      },
+    );
     await mailAdmins(
       deps,
       company.id,
@@ -61,11 +75,17 @@ async function checkCompany(deps: Deps, company: Company): Promise<void> {
   }
 }
 
-async function mailAdmins(deps: Deps, companyId: string, email: EmailBody): Promise<void> {
+async function mailAdmins(
+  deps: Deps,
+  companyId: string,
+  email: EmailBody,
+): Promise<void> {
   const recipients = await listAdminEmails(deps.db, companyId);
   if (recipients.length === 0) {
-    deps.log.error('messaging health alert has no Admin to email', { companyId });
+    deps.log.error("messaging health alert has no Admin to email", {
+      companyId,
+    });
     return;
   }
-  await sendToAll(deps, recipients, email, 'messaging health', { companyId });
+  await sendToAll(deps, recipients, email, "messaging health", { companyId });
 }

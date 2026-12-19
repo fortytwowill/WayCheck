@@ -1,10 +1,10 @@
-import { SOURCE_PROBE_TIMEOUT_MS, SOURCE_RESPONSE_MAX_BYTES } from '../config';
+import { SOURCE_PROBE_TIMEOUT_MS, SOURCE_RESPONSE_MAX_BYTES } from "../config";
 import {
   validSunWindow,
   type LatLng,
   type SourceCheckResult,
-} from '../domain/source-check';
-import { BodyTooLargeError, readBoundedText } from '../http-body';
+} from "../domain/source-check";
+import { BodyTooLargeError, readBoundedText } from "../http-body";
 
 /**
  * What `check.ts` (a declared Journey) and `probes.ts` (a Settings key test)
@@ -29,11 +29,11 @@ export async function fetchText(
   try {
     response = await fetchImpl(url, {
       ...init,
-      redirect: 'error',
+      redirect: "error",
       signal,
     });
   } catch (error: unknown) {
-    const timedOut = error instanceof Error && error.name === 'TimeoutError';
+    const timedOut = error instanceof Error && error.name === "TimeoutError";
     throw new SourceUnreachableError(
       timedOut
         ? `No answer from ${host} within ${String(SOURCE_PROBE_TIMEOUT_MS / 1000)} s.`
@@ -42,7 +42,7 @@ export async function fetchText(
   }
 
   try {
-    const advertised = response.headers.get('content-length');
+    const advertised = response.headers.get("content-length");
     if (
       advertised !== null &&
       /^\d+$/.test(advertised) &&
@@ -53,18 +53,25 @@ export async function fetchText(
       } catch {
         // A failed cancel must not hide the size refusal.
       }
-      throw new SourceUnreachableError(`Response from ${host} exceeded the size limit.`);
+      throw new SourceUnreachableError(
+        `Response from ${host} exceeded the size limit.`,
+      );
     }
-    const body = await readBoundedText(response.body, SOURCE_RESPONSE_MAX_BYTES);
+    const body = await readBoundedText(
+      response.body,
+      SOURCE_RESPONSE_MAX_BYTES,
+    );
     return { status: response.status, body };
   } catch (error: unknown) {
     if (error instanceof SourceUnreachableError) {
       throw error;
     }
     if (error instanceof BodyTooLargeError) {
-      throw new SourceUnreachableError(`Response from ${host} exceeded the size limit.`);
+      throw new SourceUnreachableError(
+        `Response from ${host} exceeded the size limit.`,
+      );
     }
-    const timedOut = error instanceof Error && error.name === 'TimeoutError';
+    const timedOut = error instanceof Error && error.name === "TimeoutError";
     throw new SourceUnreachableError(
       timedOut
         ? `No answer from ${host} within ${String(SOURCE_PROBE_TIMEOUT_MS / 1000)} s.`
@@ -84,16 +91,16 @@ export function parseJson(body: string): unknown {
 export type Json = Record<string, unknown>;
 
 export function asObject(value: unknown): Json {
-  return typeof value === 'object' && value !== null ? (value as Json) : {};
+  return typeof value === "object" && value !== null ? (value as Json) : {};
 }
 
 export function text(value: unknown): string | undefined {
-  return typeof value === 'string' ? value : undefined;
+  return typeof value === "string" ? value : undefined;
 }
 
 /** The calendar date on a wall clock in `zone`, as `YYYY-MM-DD` (the `en-CA` format). */
 export function localDateIso(instant: Date, zone: string): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(instant);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(instant);
 }
 
 export function sunriseSunsetUrl(at: LatLng, date: string): string {
@@ -110,26 +117,33 @@ export function parseSun(
   json: unknown,
   date: string,
   zone: string,
-): SourceCheckResult['daylight']['start'] {
+): SourceCheckResult["daylight"]["start"] {
   const body = asObject(json);
   const status = text(body.status);
-  if (status === 'OK') {
+  if (status === "OK") {
     const results = asObject(body.results);
     const sunrise = text(results.sunrise);
     const sunset = text(results.sunset);
     if (sunrise && sunset) {
-      const check = { ok: true, detail: '', sunrise, sunset };
+      const check = { ok: true, detail: "", sunrise, sunset };
       const window = validSunWindow(check);
       if (
         window &&
-        (localDateIso(window.sunrise, zone) === date || localDateIso(window.sunset, zone) === date)
+        (localDateIso(window.sunrise, zone) === date ||
+          localDateIso(window.sunset, zone) === date)
       ) {
         return check;
       }
     }
-    return { ok: false, detail: 'sunrise-sunset.org returned invalid daylight times.' };
+    return {
+      ok: false,
+      detail: "sunrise-sunset.org returned invalid daylight times.",
+    };
   }
-  return { ok: false, detail: `sunrise-sunset.org answered ${status ?? 'nothing readable'}.` };
+  return {
+    ok: false,
+    detail: `sunrise-sunset.org answered ${status ?? "nothing readable"}.`,
+  };
 }
 
 export function googleWeatherUrl(key: string, at: LatLng): string {

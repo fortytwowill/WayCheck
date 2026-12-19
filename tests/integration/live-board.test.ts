@@ -1,11 +1,16 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { saveWatchdogIntervalSec } from '@/server/db/repo/platform-setting';
-import { recordBeat, WATCHDOG_PROCESS, WORKER_PROCESS, openOutage } from '@/server/db/repo/watchdog';
-import { readLiveBoard } from '@/server/db/repo/live-board';
-import { insertOutbound } from '@/server/db/repo/message-log';
-import { insertPendingApproval } from '@/server/db/repo/approval';
-import { insertArrivalExtension } from '@/server/db/repo/arrival-extension';
+import { saveWatchdogIntervalSec } from "@/server/db/repo/platform-setting";
+import {
+  recordBeat,
+  WATCHDOG_PROCESS,
+  WORKER_PROCESS,
+  openOutage,
+} from "@/server/db/repo/watchdog";
+import { readLiveBoard } from "@/server/db/repo/live-board";
+import { insertOutbound } from "@/server/db/repo/message-log";
+import { insertPendingApproval } from "@/server/db/repo/approval";
+import { insertArrivalExtension } from "@/server/db/repo/arrival-extension";
 import {
   authUser,
   checkIn,
@@ -15,8 +20,8 @@ import {
   monitorAlert,
   person,
   type Journey,
-} from '@/server/db/schema';
-import { eq } from 'drizzle-orm';
+} from "@/server/db/schema";
+import { eq } from "drizzle-orm";
 
 import {
   createHarness,
@@ -24,7 +29,7 @@ import {
   truncateAll,
   type Fixture,
   type Harness,
-} from './support/harness';
+} from "./support/harness";
 
 /**
  * card:
@@ -42,7 +47,7 @@ import {
  *     served before Better Auth exists
  */
 
-const NOW = new Date('2026-07-15T16:00:00.000Z');
+const NOW = new Date("2026-07-15T16:00:00.000Z");
 const MS_PER_MINUTE = 60_000;
 
 let harness: Harness;
@@ -54,16 +59,18 @@ beforeEach(async () => {
   fixture = await seedFixture(harness.db);
 });
 
-async function underwayJourney(overrides: Partial<typeof journey.$inferInsert> = {}): Promise<Journey> {
+async function underwayJourney(
+  overrides: Partial<typeof journey.$inferInsert> = {},
+): Promise<Journey> {
   const [row] = await harness.db
     .insert(journey)
     .values({
       companyId: fixture.company.id,
       travellerId: fixture.traveller.id,
       monitorId: fixture.monitor.id,
-      state: 'underway',
-      startPoint: 'Calgary',
-      destination: 'Red Deer',
+      state: "underway",
+      startPoint: "Calgary",
+      destination: "Red Deer",
       plannedDeparture: new Date(NOW.getTime() - 30 * MS_PER_MINUTE),
       expectedArrival: new Date(NOW.getTime() + 120 * MS_PER_MINUTE),
       handsFree: true,
@@ -71,12 +78,12 @@ async function underwayJourney(overrides: Partial<typeof journey.$inferInsert> =
       ...overrides,
     })
     .returning();
-  if (!row) throw new Error('fixture: the Journey insert returned no row');
+  if (!row) throw new Error("fixture: the Journey insert returned no row");
   return row;
 }
 
-describe('the rows', () => {
-  it('lists a Journey underway with its people and its times', async () => {
+describe("the rows", () => {
+  it("lists a Journey underway with its people and its times", async () => {
     const active = await underwayJourney();
 
     const board = await readLiveBoard(harness.db, NOW, fixture.company.id);
@@ -87,8 +94,8 @@ describe('the rows', () => {
       travellerName: fixture.traveller.name,
       travellerPhone: fixture.traveller.phone,
       monitorName: fixture.monitor.name,
-      startPoint: 'Calgary',
-      destination: 'Red Deer',
+      startPoint: "Calgary",
+      destination: "Red Deer",
       lastCheckInAt: null,
       nextCheckInDueAt: null,
       flaggedCount: 0,
@@ -100,18 +107,19 @@ describe('the rows', () => {
   // protects: the Journey a Monitor has to act on is the first row, so a flag or an open Incident never sits below a quiet Journey on a phone
   // fails_when: the rows keep only the SQL's start order, and the flagged Journey is second
   // no_claim: does not prove the page renders a bell for it
-  it('lists the Journey that needs a person before the quiet one', async () => {
+  it("lists the Journey that needs a person before the quiet one", async () => {
     const [other] = await harness.db
       .insert(person)
       .values({
         companyId: fixture.company.id,
-        name: 'Sam Second',
-        phone: '+14035550105',
-        role: 'traveller',
-        consent: 'granted',
+        name: "Sam Second",
+        phone: "+14035550105",
+        role: "traveller",
+        consent: "granted",
       })
       .returning();
-    if (!other) throw new Error('fixture: the second Traveller insert returned no row');
+    if (!other)
+      throw new Error("fixture: the second Traveller insert returned no row");
 
     // The quiet Journey started first, so only the rank can move it down.
     const quiet = await underwayJourney();
@@ -124,26 +132,31 @@ describe('the rows', () => {
       seq: 1,
       total: 1,
       dueAt: new Date(NOW.getTime() - 25 * MS_PER_MINUTE),
-      state: 'flagged',
+      state: "flagged",
       flagAlertedAt: NOW,
     });
 
     const board = await readLiveBoard(harness.db, NOW, fixture.company.id);
 
-    expect(board.rows.map((row) => row.journeyId)).toEqual([urgent.id, quiet.id]);
+    expect(board.rows.map((row) => row.journeyId)).toEqual([
+      urgent.id,
+      quiet.id,
+    ]);
   });
 
-  it('lists no Journey that is not underway', async () => {
+  it("lists no Journey that is not underway", async () => {
     const active = await underwayJourney();
     await harness.db
       .update(journey)
-      .set({ state: 'arrived', arrivedAt: NOW, closeReason: 'arrived' })
+      .set({ state: "arrived", arrivedAt: NOW, closeReason: "arrived" })
       .where(eq(journey.id, active.id));
 
-    expect((await readLiveBoard(harness.db, NOW, fixture.company.id)).rows).toEqual([]);
+    expect(
+      (await readLiveBoard(harness.db, NOW, fixture.company.id)).rows,
+    ).toEqual([]);
   });
 
-  it('separates the last answered Check-in from the next one due', async () => {
+  it("separates the last answered Check-in from the next one due", async () => {
     const active = await underwayJourney();
     const answeredAt = new Date(NOW.getTime() - 20 * MS_PER_MINUTE);
     const nextDue = new Date(NOW.getTime() + 40 * MS_PER_MINUTE);
@@ -154,27 +167,34 @@ describe('the rows', () => {
         seq: 1,
         total: 3,
         dueAt: new Date(NOW.getTime() - 25 * MS_PER_MINUTE),
-        state: 'confirmed',
+        state: "confirmed",
         repliedAt: answeredAt,
       },
-      { journeyId: active.id, seq: 2, total: 3, dueAt: nextDue, state: 'scheduled' },
+      {
+        journeyId: active.id,
+        seq: 2,
+        total: 3,
+        dueAt: nextDue,
+        state: "scheduled",
+      },
       {
         journeyId: active.id,
         seq: 3,
         total: 3,
         dueAt: new Date(NOW.getTime() + 80 * MS_PER_MINUTE),
-        state: 'scheduled',
+        state: "scheduled",
       },
     ]);
 
-    const [row] = (await readLiveBoard(harness.db, NOW, fixture.company.id)).rows;
+    const [row] = (await readLiveBoard(harness.db, NOW, fixture.company.id))
+      .rows;
     expect(row?.lastCheckInAt).toEqual(answeredAt);
     // The earliest still scheduled, not the earliest of all.
     expect(row?.nextCheckInDueAt).toEqual(nextDue);
     expect(row?.flaggedCount).toBe(0);
   });
 
-  it('counts the Check-ins nobody answered', async () => {
+  it("counts the Check-ins nobody answered", async () => {
     const active = await underwayJourney();
     await harness.db.insert(checkIn).values([
       {
@@ -182,47 +202,49 @@ describe('the rows', () => {
         seq: 1,
         total: 2,
         dueAt: new Date(NOW.getTime() - 25 * MS_PER_MINUTE),
-        state: 'flagged',
+        state: "flagged",
         flagAlertedAt: NOW,
       },
-      { journeyId: active.id, seq: 2, total: 2, dueAt: NOW, state: 'prompted' },
+      { journeyId: active.id, seq: 2, total: 2, dueAt: NOW, state: "prompted" },
     ]);
 
-    const [row] = (await readLiveBoard(harness.db, NOW, fixture.company.id)).rows;
+    const [row] = (await readLiveBoard(harness.db, NOW, fixture.company.id))
+      .rows;
     expect(row?.flaggedCount).toBe(1);
     // A Check-in waiting for a keypress is prompted, not flagged, and must not
     // be shown in red before T2 decides.
     expect(row?.nextCheckInDueAt).toBeNull();
   });
 
-  it('counts acknowledged Check-ins apart from flagged ones', async () => {
+  it("counts acknowledged Check-ins apart from flagged ones", async () => {
     const active = await underwayJourney();
     await harness.db.insert(checkIn).values({
       journeyId: active.id,
       seq: 1,
       total: 1,
       dueAt: new Date(NOW.getTime() - 25 * MS_PER_MINUTE),
-      state: 'acknowledged',
+      state: "acknowledged",
       flagAlertedAt: NOW,
       acknowledgedAt: NOW,
     });
 
-    const [row] = (await readLiveBoard(harness.db, NOW, fixture.company.id)).rows;
+    const [row] = (await readLiveBoard(harness.db, NOW, fixture.company.id))
+      .rows;
     expect(row?.acknowledgedCount).toBe(1);
     expect(row?.flaggedCount).toBe(0);
   });
 
-  it('counts an alert that reached nobody, and not the Watchdog texts', async () => {
+  it("counts an alert that reached nobody, and not the Watchdog texts", async () => {
     const active = await underwayJourney();
 
     for (const [purpose, status] of [
-      ['monitor_alert_missed_checkin', 'undelivered'],
-      ['monitor_alert_not_arrived', 'failed'],
+      ["monitor_alert_missed_checkin", "undelivered"],
+      ["monitor_alert_not_arrived", "failed"],
       // Degraded Mode is not an alert about this Journey, and a failed one must
       // not make the board claim a Monitor alert went unheard.
-      ['degraded_mode_traveller', 'failed'],
+      ["degraded_mode_traveller", "failed"],
       // Delivered alerts are not red.
-      ['monitor_will_call', 'delivered'],
+      ["monitor_will_call", "delivered"],
     ] as const) {
       const row = await insertOutbound(
         harness.db,
@@ -231,45 +253,58 @@ describe('the rows', () => {
           personId: fixture.monitor.id,
           journeyId: active.id,
           purpose,
-          body: 'a test message',
+          body: "a test message",
           dedupeKey: `${purpose}:${active.id}`,
         },
         NOW,
       );
-      if (!row) throw new Error('fixture: the insert returned no row');
-      await harness.db.update(messageLog).set({ status }).where(eq(messageLog.id, row.id));
+      if (!row) throw new Error("fixture: the insert returned no row");
+      await harness.db
+        .update(messageLog)
+        .set({ status })
+        .where(eq(messageLog.id, row.id));
     }
 
-    const [row] = (await readLiveBoard(harness.db, NOW, fixture.company.id)).rows;
+    const [row] = (await readLiveBoard(harness.db, NOW, fixture.company.id))
+      .rows;
     expect(row?.undeliveredAlertCount).toBe(2);
   });
 });
 
-describe('the Expected time', () => {
+describe("the Expected time", () => {
   // protects: a late START shows the moment Waycheck will ask "Have you arrived?", not the declared arrival
   // fails_when: Expected still reads the declared 12:00 after a 30-minute-late START
   // no_claim: does not cover how the browser formats the time
-  it('is the real start plus the declared duration', async () => {
+  it("is the real start plus the declared duration", async () => {
     // Declared departure NOW-60 min, declared arrival NOW+120 min: 180 minutes. Started at NOW-30 min.
     const startedAt = new Date(NOW.getTime() - 30 * MS_PER_MINUTE);
     await underwayJourney();
-    await harness.db
-      .update(journey)
-      .set({ plannedDeparture: new Date(NOW.getTime() - 60 * MS_PER_MINUTE), startedAt });
+    await harness.db.update(journey).set({
+      plannedDeparture: new Date(NOW.getTime() - 60 * MS_PER_MINUTE),
+      startedAt,
+    });
 
-    const [row] = (await readLiveBoard(harness.db, NOW, fixture.company.id)).rows;
+    const [row] = (await readLiveBoard(harness.db, NOW, fixture.company.id))
+      .rows;
 
-    expect(row?.expectedArrival.getTime()).toBe(startedAt.getTime() + 180 * MS_PER_MINUTE);
+    expect(row?.expectedArrival.getTime()).toBe(
+      startedAt.getTime() + 180 * MS_PER_MINUTE,
+    );
   });
 
   // protects: an extended Journey shows the extended time, how many extensions, and its newest Approval
   // fails_when: the board keeps the old time, loses the count, or reads an older Approval
   // no_claim: does not cover denied or withdrawn Approvals (their badge logic is the page's)
-  it('is the Arrival Extension, with its count and pending Approval', async () => {
+  it("is the Arrival Extension, with its count and pending Approval", async () => {
     const active = await underwayJourney();
     const extended = new Date(NOW.getTime() + 300 * MS_PER_MINUTE);
     await harness.db.insert(authUser).values({
-      id: 'auth-monitor', name: 'Morgan', email: 'm@example.com', emailVerified: true, createdAt: NOW, updatedAt: NOW,
+      id: "auth-monitor",
+      name: "Morgan",
+      email: "m@example.com",
+      emailVerified: true,
+      createdAt: NOW,
+      updatedAt: NOW,
     });
     await harness.db
       .update(journey)
@@ -278,28 +313,42 @@ describe('the Expected time', () => {
     const extension = await insertArrivalExtension(
       harness.db,
       {
-        journeyId: active.id, seq: 1, requestedByUserId: 'auth-monitor',
-        previousArrival: new Date(NOW.getTime() + 120 * MS_PER_MINUTE), newArrival: extended,
-        reason: 'Traffic', riskScoreBefore: 5, riskScoreAfter: 6,
+        journeyId: active.id,
+        seq: 1,
+        requestedByUserId: "auth-monitor",
+        previousArrival: new Date(NOW.getTime() + 120 * MS_PER_MINUTE),
+        newArrival: extended,
+        reason: "Traffic",
+        riskScoreBefore: 5,
+        riskScoreAfter: 6,
       },
       NOW,
     );
     await insertPendingApproval(
       harness.db,
-      { companyId: fixture.company.id, journeyId: active.id, arrivalExtensionId: extension.id },
+      {
+        companyId: fixture.company.id,
+        journeyId: active.id,
+        arrivalExtensionId: extension.id,
+      },
       NOW,
     );
 
-    const [row] = (await readLiveBoard(harness.db, NOW, fixture.company.id)).rows;
+    const [row] = (await readLiveBoard(harness.db, NOW, fixture.company.id))
+      .rows;
 
-    expect(row).toMatchObject({ extensionCount: 1, approvalState: 'pending' });
+    expect(row).toMatchObject({ extensionCount: 1, approvalState: "pending" });
     expect(row?.expectedArrival.getTime()).toBe(extended.getTime());
   });
 });
 
-describe('the health banner', () => {
-  it('reports the heartbeat age in seconds', async () => {
-    await recordBeat(harness.db, WORKER_PROCESS, new Date(NOW.getTime() - 12_000));
+describe("the health banner", () => {
+  it("reports the heartbeat age in seconds", async () => {
+    await recordBeat(
+      harness.db,
+      WORKER_PROCESS,
+      new Date(NOW.getTime() - 12_000),
+    );
 
     const board = await readLiveBoard(harness.db, NOW, fixture.company.id);
 
@@ -308,15 +357,15 @@ describe('the health banner', () => {
     expect(board.health.outageSince).toBeNull();
   });
 
-  it('reports a missing heartbeat as null rather than as fresh', async () => {
+  it("reports a missing heartbeat as null rather than as fresh", async () => {
     const board = await readLiveBoard(harness.db, NOW, fixture.company.id);
 
     expect(board.health.heartbeatAgeSec).toBeNull();
   });
 
-  it('reports an open outage and when it began', async () => {
+  it("reports an open outage and when it began", async () => {
     const since = new Date(NOW.getTime() - 5 * MS_PER_MINUTE);
-    await openOutage(harness.db, 'worker_heartbeat_stale', since);
+    await openOutage(harness.db, "worker_heartbeat_stale", since);
 
     const board = await readLiveBoard(harness.db, NOW, fixture.company.id);
 
@@ -324,9 +373,13 @@ describe('the health banner', () => {
     expect(board.health.outageSince).toEqual(since);
   });
 
-  it('says when the Watchdog next checks, from its last check and the Settings interval', async () => {
-    await recordBeat(harness.db, WATCHDOG_PROCESS, new Date(NOW.getTime() - 20_000));
-    await saveWatchdogIntervalSec(harness.db, 90, 'test', NOW);
+  it("says when the Watchdog next checks, from its last check and the Settings interval", async () => {
+    await recordBeat(
+      harness.db,
+      WATCHDOG_PROCESS,
+      new Date(NOW.getTime() - 20_000),
+    );
+    await saveWatchdogIntervalSec(harness.db, 90, "test", NOW);
 
     const { health } = await readLiveBoard(harness.db, NOW, fixture.company.id);
 
@@ -334,12 +387,16 @@ describe('the health banner', () => {
     expect(health.watchdogIntervalSec).toBe(90);
   });
 
-  it('goes negative when the Watchdog is overdue, and null when it never ran, on the default interval', async () => {
+  it("goes negative when the Watchdog is overdue, and null when it never ran, on the default interval", async () => {
     const never = await readLiveBoard(harness.db, NOW, fixture.company.id);
     expect(never.health.watchdogNextCheckInSec).toBeNull();
     expect(never.health.watchdogIntervalSec).toBe(60);
 
-    await recordBeat(harness.db, WATCHDOG_PROCESS, new Date(NOW.getTime() - 100_000));
+    await recordBeat(
+      harness.db,
+      WATCHDOG_PROCESS,
+      new Date(NOW.getTime() - 100_000),
+    );
     const overdue = await readLiveBoard(harness.db, NOW, fixture.company.id);
     expect(overdue.health.watchdogNextCheckInSec).toBe(-40);
   });
@@ -351,14 +408,17 @@ describe('the health banner', () => {
    *   fails_when: a Company with a failing check reads as messaging up, or a Company
    *     with no check reads as messaging down
    */
-  it('shows messaging down with its detail while the check fails', async () => {
+  it("shows messaging down with its detail while the check fails", async () => {
     const before = await readLiveBoard(harness.db, NOW, fixture.company.id);
-    expect(before.health).toMatchObject({ messagingDown: false, messagingDetail: null });
+    expect(before.health).toMatchObject({
+      messagingDown: false,
+      messagingDetail: null,
+    });
 
     await harness.db.insert(messagingHealth).values({
       companyId: fixture.company.id,
       ok: false,
-      detail: 'The Twilio account is suspended.',
+      detail: "The Twilio account is suspended.",
       checkedAt: NOW,
       failingSince: NOW,
     });
@@ -366,7 +426,7 @@ describe('the health banner', () => {
     const failing = await readLiveBoard(harness.db, NOW, fixture.company.id);
     expect(failing.health).toMatchObject({
       messagingDown: true,
-      messagingDetail: 'The Twilio account is suspended.',
+      messagingDetail: "The Twilio account is suspended.",
       messagingSince: NOW,
     });
   });
@@ -375,13 +435,13 @@ describe('the health banner', () => {
 // protects: the board lists only source-active, unacknowledged Monitor alerts (exhausted ones included) with their red counts
 // fails_when: an acknowledged or source-resolved alert is offered, an alert is missing or out of order, a linked failed attempt inflates the per-message count, or an open exhaustion is not counted
 // no_claim: reads the repository query; the Console menu and red cell rendering are not rendered here
-describe('Monitor alerts on the board', () => {
-  it('lists only open source-active alerts in id order, including exhausted ones', async () => {
+describe("Monitor alerts on the board", () => {
+  it("lists only open source-active alerts in id order, including exhausted ones", async () => {
     const active = await underwayJourney();
     await harness.db.insert(authUser).values({
-      id: 'user-admin',
-      name: 'Admin',
-      email: 'admin@example.com',
+      id: "user-admin",
+      name: "Admin",
+      email: "admin@example.com",
       createdAt: NOW,
       updatedAt: NOW,
     });
@@ -390,8 +450,8 @@ describe('Monitor alerts on the board', () => {
       .values({
         companyId: fixture.company.id,
         journeyId: active.id,
-        purpose: 'monitor_alert_extension_denied',
-        originKey: 'monitor_alert_extension_denied:board-1',
+        purpose: "monitor_alert_extension_denied",
+        originKey: "monitor_alert_extension_denied:board-1",
         subjectId: active.id,
         arrivalRound: null,
       })
@@ -401,12 +461,12 @@ describe('Monitor alerts on the board', () => {
       .values({
         companyId: fixture.company.id,
         journeyId: active.id,
-        purpose: 'monitor_alert_extension_denied',
-        originKey: 'monitor_alert_extension_denied:board-2',
+        purpose: "monitor_alert_extension_denied",
+        originKey: "monitor_alert_extension_denied:board-2",
         subjectId: active.id,
         arrivalRound: null,
         acknowledgedAt: NOW,
-        acknowledgedByUserId: 'user-admin',
+        acknowledgedByUserId: "user-admin",
       })
       .returning();
     const [resolved] = await harness.db
@@ -414,8 +474,8 @@ describe('Monitor alerts on the board', () => {
       .values({
         companyId: fixture.company.id,
         journeyId: active.id,
-        purpose: 'monitor_alert_incident',
-        originKey: 'monitor_alert_incident:board-3',
+        purpose: "monitor_alert_incident",
+        originKey: "monitor_alert_incident:board-3",
         subjectId: active.id,
         arrivalRound: null,
       })
@@ -425,44 +485,47 @@ describe('Monitor alerts on the board', () => {
       .values({
         companyId: fixture.company.id,
         journeyId: active.id,
-        purpose: 'monitor_alert_extension_denied',
-        originKey: 'monitor_alert_extension_denied:board-4',
+        purpose: "monitor_alert_extension_denied",
+        originKey: "monitor_alert_extension_denied:board-4",
         subjectId: active.id,
         arrivalRound: null,
         exhaustedAt: NOW,
-        exhaustionReason: 'unacknowledged',
+        exhaustionReason: "unacknowledged",
       })
       .returning();
 
     const board = await readLiveBoard(harness.db, NOW, fixture.company.id);
     const row = board.rows[0];
-    expect(row?.monitorAlerts.map((alert) => alert.id)).toEqual([first?.id, exhausted?.id]);
+    expect(row?.monitorAlerts.map((alert) => alert.id)).toEqual([
+      first?.id,
+      exhausted?.id,
+    ]);
     expect(row?.monitorAlerts[1]).toEqual({
       id: exhausted?.id,
-      purpose: 'monitor_alert_extension_denied',
-      exhaustionReason: 'unacknowledged',
+      purpose: "monitor_alert_extension_denied",
+      exhaustionReason: "unacknowledged",
     });
     expect(row?.unacknowledgedAlertCount).toBe(1);
     expect(acknowledged?.acknowledgedAt).toEqual(NOW);
-    expect(resolved?.purpose).toBe('monitor_alert_incident');
+    expect(resolved?.purpose).toBe("monitor_alert_incident");
   });
 
   // protects: linked failed attempts are not counted per message, an open undelivered exhaustion counts once, and a resolved source hides the alert
   // fails_when: a linked failed attempt inflates the legacy count, an exhaustion is counted twice or not at all, or a closed Journey's alert still shows
   // no_claim: the repository query only
-  it('counts one open undelivered exhaustion, excludes linked attempts, and hides a resolved source', async () => {
+  it("counts one open undelivered exhaustion, excludes linked attempts, and hides a resolved source", async () => {
     const active = await underwayJourney();
     const [alert] = await harness.db
       .insert(monitorAlert)
       .values({
         companyId: fixture.company.id,
         journeyId: active.id,
-        purpose: 'monitor_alert_extension_denied',
-        originKey: 'monitor_alert_extension_denied:counts',
+        purpose: "monitor_alert_extension_denied",
+        originKey: "monitor_alert_extension_denied:counts",
         subjectId: active.id,
         arrivalRound: null,
         exhaustedAt: NOW,
-        exhaustionReason: 'undelivered',
+        exhaustionReason: "undelivered",
       })
       .returning();
 
@@ -473,17 +536,17 @@ describe('Monitor alerts on the board', () => {
         companyId: fixture.company.id,
         personId: fixture.monitor.id,
         journeyId: active.id,
-        purpose: 'monitor_alert_extension_denied',
-        body: 'Waycheck ALERT: linked.',
-        dedupeKey: 'monitor_alert_extension_denied:linked',
+        purpose: "monitor_alert_extension_denied",
+        body: "Waycheck ALERT: linked.",
+        dedupeKey: "monitor_alert_extension_denied:linked",
         monitorAlert: { id: alert!.id, step: 1 },
       },
       NOW,
     );
     await harness.db
       .update(messageLog)
-      .set({ status: 'failed' })
-      .where(eq(messageLog.dedupeKey, 'monitor_alert_extension_denied:linked'));
+      .set({ status: "failed" })
+      .where(eq(messageLog.dedupeKey, "monitor_alert_extension_denied:linked"));
 
     // An unlinked legacy failed message still counts per message.
     await insertOutbound(
@@ -492,16 +555,16 @@ describe('Monitor alerts on the board', () => {
         companyId: fixture.company.id,
         personId: fixture.monitor.id,
         journeyId: active.id,
-        purpose: 'monitor_alert_not_arrived',
-        body: 'Waycheck ALERT: legacy.',
-        dedupeKey: 'monitor_alert_not_arrived:legacy',
+        purpose: "monitor_alert_not_arrived",
+        body: "Waycheck ALERT: legacy.",
+        dedupeKey: "monitor_alert_not_arrived:legacy",
       },
       NOW,
     );
     await harness.db
       .update(messageLog)
-      .set({ status: 'failed' })
-      .where(eq(messageLog.dedupeKey, 'monitor_alert_not_arrived:legacy'));
+      .set({ status: "failed" })
+      .where(eq(messageLog.dedupeKey, "monitor_alert_not_arrived:legacy"));
 
     const board = await readLiveBoard(harness.db, NOW, fixture.company.id);
     expect(board.rows[0]?.undeliveredAlertCount).toBe(2);
@@ -510,8 +573,10 @@ describe('Monitor alerts on the board', () => {
 
     await harness.db
       .update(journey)
-      .set({ state: 'arrived', arrivedAt: NOW, closeReason: 'arrived' })
+      .set({ state: "arrived", arrivedAt: NOW, closeReason: "arrived" })
       .where(eq(journey.id, active.id));
-    expect((await readLiveBoard(harness.db, NOW, fixture.company.id)).rows).toEqual([]);
+    expect(
+      (await readLiveBoard(harness.db, NOW, fixture.company.id)).rows,
+    ).toEqual([]);
   });
 });

@@ -1,27 +1,27 @@
-import { findAwaitingReply } from '../../db/repo/check-in';
-import { findById as findJourneyById } from '../../db/repo/journey';
-import { findFallbacksAfter } from '../../db/repo/person';
+import { findAwaitingReply } from "../../db/repo/check-in";
+import { findById as findJourneyById } from "../../db/repo/journey";
+import { findFallbacksAfter } from "../../db/repo/person";
 import {
   findById,
   findSendTarget,
   insertOutbound,
   markUnconfirmed,
-} from '../../db/repo/message-log';
-import type { MessageChannel, MessageLog } from '../../db/schema';
-import type { Deps } from '../../deps';
+} from "../../db/repo/message-log";
+import type { MessageChannel, MessageLog } from "../../db/schema";
+import type { Deps } from "../../deps";
 import {
   CHECKIN_PROMPT_PURPOSE,
   fallbackKey,
   nextEscalation,
   RETRY_SUFFIX,
   VOICE_SUFFIX,
-} from '../../domain/delivery';
-import { undeliveredAlertEmail } from '../../domain/messages';
-import { confirmMonitorAlertAttempt } from '../../monitor-alerts';
-import { QUEUE_PAYLOADS } from '../queues';
-import { addMinutes } from '../../clock';
-import { listAdminEmails } from '../../db/repo/console-member';
-import { sendToAll } from '../../mail/send-to-all';
+} from "../../domain/delivery";
+import { undeliveredAlertEmail } from "../../domain/messages";
+import { confirmMonitorAlertAttempt } from "../../monitor-alerts";
+import { QUEUE_PAYLOADS } from "../queues";
+import { addMinutes } from "../../clock";
+import { listAdminEmails } from "../../db/repo/console-member";
+import { sendToAll } from "../../mail/send-to-all";
 
 /**
  * Was the alert actually received? `SPEC.md` Reliability 1 and 2.
@@ -37,13 +37,16 @@ import { sendToAll } from '../../mail/send-to-all';
  */
 
 /** Sends the Undelivered Alert. The end of the escalation Waycheck can perform. */
-async function raiseUndeliveredAlert(deps: Deps, row: MessageLog): Promise<void> {
+async function raiseUndeliveredAlert(
+  deps: Deps,
+  row: MessageLog,
+): Promise<void> {
   const target = await findSendTarget(deps.db, row.id);
   const email = undeliveredAlertEmail({
     purpose: row.purpose,
     // The operator has to be able to ring this number, so it is not masked
     // here. The logger still masks it in the log line below.
-    toPhone: target?.toPhone ?? 'unknown',
+    toPhone: target?.toPhone ?? "unknown",
     journeyId: row.journeyId,
     attempts: row.attempts,
     body: row.body,
@@ -52,7 +55,7 @@ async function raiseUndeliveredAlert(deps: Deps, row: MessageLog): Promise<void>
   // Invariant 1, the loudest case in the product: this is the point at which
   // Waycheck knows a safety alert reached nobody. It is logged whether or not
   // the email succeeds, and before it is attempted.
-  deps.log.error('UNDELIVERED ALERT: a safety alert reached nobody', {
+  deps.log.error("UNDELIVERED ALERT: a safety alert reached nobody", {
     messageId: row.id,
     purpose: row.purpose,
     journeyId: row.journeyId,
@@ -66,13 +69,18 @@ async function raiseUndeliveredAlert(deps: Deps, row: MessageLog): Promise<void>
   const operator = deps.config.operatorEmail?.toLowerCase();
   const recipients = [...new Set(operator ? [...admins, operator] : admins)];
   if (recipients.length === 0) {
-    deps.log.error('the Undelivered Alert was not emailed: no Admin and no OPERATOR_EMAIL to send it to', {
-      messageId: row.id,
-    });
+    deps.log.error(
+      "the Undelivered Alert was not emailed: no Admin and no OPERATOR_EMAIL to send it to",
+      {
+        messageId: row.id,
+      },
+    );
     return;
   }
 
-  await sendToAll(deps, recipients, email, 'the Undelivered Alert', { messageId: row.id });
+  await sendToAll(deps, recipients, email, "the Undelivered Alert", {
+    messageId: row.id,
+  });
 }
 
 /**
@@ -107,13 +115,15 @@ async function queueNextAttempt(
 
   if (!next) {
     // The key is taken, so the attempt already exists with its own confirm job.
-    deps.log.debug('message.confirm: the next attempt was already queued', { messageId: row.id });
+    deps.log.debug("message.confirm: the next attempt was already queued", {
+      messageId: row.id,
+    });
     return;
   }
 
-  await deps.enqueue('message.send', { messageId: next.id });
+  await deps.enqueue("message.send", { messageId: next.id });
   await deps.enqueue(
-    'message.confirm',
+    "message.confirm",
     { messageId: next.id },
     {
       startAfter: addMinutes(now, deps.config.deliveryWaitMin),
@@ -121,7 +131,7 @@ async function queueNextAttempt(
     },
   );
 
-  deps.log.warn('an alert was not confirmed delivered; trying the next rung', {
+  deps.log.warn("an alert was not confirmed delivered; trying the next rung", {
     messageId: row.id,
     nextId: next.id,
     channel: attempt.channel,
@@ -139,9 +149,14 @@ async function queueNextAttempt(
  * `voice_called_at` conditionally, so the T1 job still waiting in the queue
  * finds the work done and exits: one call either way (invariant 3).
  */
-async function bringVoiceConfirmationForward(deps: Deps, row: MessageLog): Promise<void> {
+async function bringVoiceConfirmationForward(
+  deps: Deps,
+  row: MessageLog,
+): Promise<void> {
   if (!row.journeyId) {
-    throw new Error(`message_log ${row.id} is a Check-in prompt with no Journey`);
+    throw new Error(
+      `message_log ${row.id} is a Check-in prompt with no Journey`,
+    );
   }
 
   const awaiting = await findAwaitingReply(deps.db, row.journeyId);
@@ -149,28 +164,37 @@ async function bringVoiceConfirmationForward(deps: Deps, row: MessageLog): Promi
   if (!awaiting) {
     // The Traveller answered despite the receipt, or the Check-in was already
     // flagged. Either way nothing is owed.
-    deps.log.debug('message.confirm: no Check-in is awaiting the undelivered prompt', {
-      messageId: row.id,
-      journeyId: row.journeyId,
-    });
+    deps.log.debug(
+      "message.confirm: no Check-in is awaiting the undelivered prompt",
+      {
+        messageId: row.id,
+        journeyId: row.journeyId,
+      },
+    );
     return;
   }
 
   await deps.enqueue(
-    'checkin.window',
+    "checkin.window",
     { checkInId: awaiting.id },
     { singletonKey: `checkin.window:${awaiting.id}:early` },
   );
 
-  deps.log.warn('a Check-in prompt was not delivered; bringing the Voice Confirmation forward', {
-    messageId: row.id,
-    journeyId: row.journeyId,
-    checkInId: awaiting.id,
-  });
+  deps.log.warn(
+    "a Check-in prompt was not delivered; bringing the Voice Confirmation forward",
+    {
+      messageId: row.id,
+      journeyId: row.journeyId,
+      checkInId: awaiting.id,
+    },
+  );
 }
 
-export async function runMessageConfirm(deps: Deps, payload: unknown): Promise<void> {
-  const { messageId } = QUEUE_PAYLOADS['message.confirm'].parse(payload);
+export async function runMessageConfirm(
+  deps: Deps,
+  payload: unknown,
+): Promise<void> {
+  const { messageId } = QUEUE_PAYLOADS["message.confirm"].parse(payload);
   const log = deps.log.child({ messageId });
   const now = deps.clock.now();
 
@@ -188,19 +212,21 @@ export async function runMessageConfirm(deps: Deps, payload: unknown): Promise<v
     return;
   }
 
-  if (row.status === 'delivered') {
-    log.debug('message.confirm: the alert was confirmed delivered');
+  if (row.status === "delivered") {
+    log.debug("message.confirm: the alert was confirmed delivered");
     return;
   }
 
-  if (row.status === 'pending' || row.status === 'sending') {
+  if (row.status === "pending" || row.status === "sending") {
     // The send path still has it. Whichever send succeeds enqueues its own
     // confirm job, so this one has nothing to judge yet.
-    log.debug('message.confirm: the send is still in flight', { status: row.status });
+    log.debug("message.confirm: the send is still in flight", {
+      status: row.status,
+    });
     return;
   }
 
-  if (row.status === 'sent') {
+  if (row.status === "sent") {
     const marked = await markUnconfirmed(
       deps.db,
       messageId,
@@ -210,7 +236,7 @@ export async function runMessageConfirm(deps: Deps, payload: unknown): Promise<v
 
     if (!marked) {
       // A receipt landed between the read and the update, and it won.
-      log.debug('message.confirm: a receipt arrived while this job ran');
+      log.debug("message.confirm: a receipt arrived while this job ran");
       return;
     }
   }
@@ -227,46 +253,50 @@ export async function runMessageConfirm(deps: Deps, payload: unknown): Promise<v
   // `sent` with no receipt, or a receipt that said undelivered or failed. Either
   // way nobody has been confirmed to have received it, so climb the ladder.
   if (!row.personId || !row.dedupeKey) {
-    throw new Error(`message_log ${row.id} cannot be escalated: no recipient or dedupe key`);
+    throw new Error(
+      `message_log ${row.id} cannot be escalated: no recipient or dedupe key`,
+    );
   }
 
-  const journey = row.journeyId ? await findJourneyById(deps.db, row.journeyId) : undefined;
+  const journey = row.journeyId
+    ? await findJourneyById(deps.db, row.journeyId)
+    : undefined;
   const fallbacks = await findFallbacksAfter(
     deps.db,
     row.companyId,
-    'monitor',
+    "monitor",
     journey?.monitorId ?? null,
   );
   const step = nextEscalation(row.dedupeKey, fallbacks.length);
 
   switch (step.kind) {
-    case 'sms_retry':
+    case "sms_retry":
       await queueNextAttempt(
         deps,
         row,
         {
           dedupeKey: `${row.dedupeKey}${RETRY_SUFFIX}`,
-          channel: 'sms',
+          channel: "sms",
           personId: row.personId,
         },
         now,
       );
       return;
 
-    case 'voice_call':
+    case "voice_call":
       await queueNextAttempt(
         deps,
         row,
         {
           dedupeKey: `${row.dedupeKey}${VOICE_SUFFIX}`,
-          channel: 'voice',
+          channel: "voice",
           personId: row.personId,
         },
         now,
       );
       return;
 
-    case 'fallback': {
+    case "fallback": {
       // The k-th person after the Journey's own Monitor, read from the list as
       // it is now.
       const person = fallbacks[step.position - 1];
@@ -274,10 +304,13 @@ export async function runMessageConfirm(deps: Deps, payload: unknown): Promise<v
       if (!person) {
         // Unreachable while nextEscalation counts this same list; kept so a
         // future change cannot skip the operator silently.
-        deps.log.error('the Fallback at this position has gone; ending the ladder', {
-          messageId: row.id,
-          position: step.position,
-        });
+        deps.log.error(
+          "the Fallback at this position has gone; ending the ladder",
+          {
+            messageId: row.id,
+            position: step.position,
+          },
+        );
         await raiseUndeliveredAlert(deps, row);
         return;
       }
@@ -287,7 +320,7 @@ export async function runMessageConfirm(deps: Deps, payload: unknown): Promise<v
         row,
         {
           dedupeKey: fallbackKey(row.dedupeKey, step.position),
-          channel: 'sms',
+          channel: "sms",
           personId: person.personId,
         },
         now,
@@ -295,7 +328,7 @@ export async function runMessageConfirm(deps: Deps, payload: unknown): Promise<v
       return;
     }
 
-    case 'undelivered_alert':
+    case "undelivered_alert":
       await raiseUndeliveredAlert(deps, row);
       return;
   }

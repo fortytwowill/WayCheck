@@ -1,10 +1,18 @@
-'use client';
+"use client";
 
-import { Button, Card, Group, Stack, Text, TextInput, Title } from '@mantine/core';
-import { saveSetting } from '@/components/send-json';
-import { useCallback, useState } from 'react';
+import {
+  Button,
+  Card,
+  Group,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from "@mantine/core";
+import { saveSetting } from "@/components/send-json";
+import { useCallback, useState } from "react";
 
-import type { CredentialsJson } from './types';
+import type { CredentialsJson } from "./types";
 
 interface Props {
   readonly credentials: CredentialsJson;
@@ -13,9 +21,9 @@ interface Props {
 
 /** Per-Company Twilio credentials: sealed at rest, never shown after saving. */
 export function MessagingCard({ credentials, onSaved }: Props) {
-  const [accountSid, setAccountSid] = useState('');
-  const [authToken, setAuthToken] = useState('');
-  const [fromNumber, setFromNumber] = useState('');
+  const [accountSid, setAccountSid] = useState("");
+  const [authToken, setAuthToken] = useState("");
+  const [fromNumber, setFromNumber] = useState("");
   const [saving, setSaving] = useState(false);
 
   const save = useCallback(
@@ -24,16 +32,16 @@ export function MessagingCard({ credentials, onSaved }: Props) {
       setSaving(true);
       try {
         const saved = await saveSetting(
-          '/api/console/settings',
+          "/api/console/settings",
           {
             twilioAccountSid: accountSid.trim(),
             twilioAuthToken: authToken.trim(),
             twilioFromNumber: fromNumber.trim(),
           },
-          'Credentials saved and sealed.',
+          "Credentials saved and sealed.",
         );
         if (saved) {
-          setAuthToken('');
+          setAuthToken("");
           await onSaved();
         }
       } finally {
@@ -46,14 +54,17 @@ export function MessagingCard({ credentials, onSaved }: Props) {
   return (
     <Card withBorder p="lg">
       <Stack gap="sm">
-        <Title order={2} size="h4">Messaging credentials (Twilio)</Title>
+        <Title order={2} size="h4">
+          Messaging credentials (Twilio)
+        </Title>
         <Text size="sm" c="dimmed">
-          Stored encrypted at rest and never shown after saving. Outbound texts and calls for this
-          Company go through this account.
+          Stored encrypted at rest and never shown after saving. Outbound texts
+          and calls for this Company go through this account.
         </Text>
         {credentials.configured && (
           <Text size="sm">
-            Saved: {credentials.twilioAccountSid} · sending from {credentials.twilioFromNumber}
+            Saved: {credentials.twilioAccountSid} · sending from{" "}
+            {credentials.twilioFromNumber}
           </Text>
         )}
         <form onSubmit={save}>

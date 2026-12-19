@@ -8,7 +8,7 @@ The thin slice in `docs/BUILD-PLAN.md` is built: steps 1 to 9, plus the Watchdog
 and Degraded Mode. Gates green on the working tree of `feat/close-readiness-gaps`.
 
 **Still not safe for real travellers.** The Watchdog catches a dead worker, and
-the Twilio gateway and both webhooks exist, so a text *can* now reach a real
+the Twilio gateway and both webhooks exist, so a text _can_ now reach a real
 phone. An unconfirmed Monitor alert is retried once by SMS, then placed as a
 voice call, then raises the Undelivered Alert to the operator by email.
 
@@ -119,6 +119,7 @@ Built since the slice closed: the Watchdog and Degraded Mode, the Twilio gateway
 When the user's request matches an available skill, invoke it via the Skill tool. Route only to skills in the session's available-skills list; answer directly for quick questions or small scoped edits.
 
 Key routing rules:
+
 - Product ideas/brainstorming → invoke /office-hours
 - Strategy/scope → invoke /plan-ceo-review
 - Architecture → invoke /plan-eng-review

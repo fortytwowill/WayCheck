@@ -1,13 +1,27 @@
-import { eq } from 'drizzle-orm';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { transitionJourney } from '@/server/db/repo/journey';
-import { journey, messageLog, type Journey, type MessageLog } from '@/server/db/schema';
-import { arrivalPrompt, monitorAlertNotArrived } from '@/server/domain/messages';
-import { runArrivalAlert } from '@/server/jobs/handlers/arrival-alert';
-import { runArrivalPrompt } from '@/server/jobs/handlers/arrival-prompt';
+import { transitionJourney } from "@/server/db/repo/journey";
+import {
+  journey,
+  messageLog,
+  type Journey,
+  type MessageLog,
+} from "@/server/db/schema";
+import {
+  arrivalPrompt,
+  monitorAlertNotArrived,
+} from "@/server/domain/messages";
+import { runArrivalAlert } from "@/server/jobs/handlers/arrival-alert";
+import { runArrivalPrompt } from "@/server/jobs/handlers/arrival-prompt";
 
-import { createHarness, seedFixture, truncateAll, type Fixture, type Harness } from './support/harness';
+import {
+  createHarness,
+  seedFixture,
+  truncateAll,
+  type Fixture,
+  type Harness,
+} from "./support/harness";
 
 /**
  * card:
@@ -26,7 +40,7 @@ import { createHarness, seedFixture, truncateAll, type Fixture, type Harness } f
  */
 
 /** 10:00 in America/Edmonton, the Company time zone in the fixture. */
-const START = new Date('2026-07-15T16:00:00.000Z');
+const START = new Date("2026-07-15T16:00:00.000Z");
 const MS_PER_MINUTE = 60_000;
 const DURATION_MIN = 180;
 /** Minutes between the declared departure and the actual START. */
@@ -63,9 +77,9 @@ async function startJourney(lateByMin = 0): Promise<Journey> {
       companyId: fixture.company.id,
       travellerId: fixture.traveller.id,
       monitorId: fixture.monitor.id,
-      state: 'underway',
-      startPoint: 'Calgary',
-      destination: 'Edmonton',
+      state: "underway",
+      startPoint: "Calgary",
+      destination: "Edmonton",
       plannedDeparture: START,
       expectedArrival: minutesAfter(START, DURATION_MIN),
       handsFree: true,
@@ -75,23 +89,30 @@ async function startJourney(lateByMin = 0): Promise<Journey> {
       updatedAt: START,
     })
     .returning();
-  if (!row) throw new Error('fixture: the journey insert returned no row');
+  if (!row) throw new Error("fixture: the journey insert returned no row");
   return row;
 }
 
 async function reread(journeyId: string): Promise<Journey> {
-  const [row] = await harness.db.select().from(journey).where(eq(journey.id, journeyId));
+  const [row] = await harness.db
+    .select()
+    .from(journey)
+    .where(eq(journey.id, journeyId));
   if (!row) throw new Error(`journey row ${journeyId} vanished`);
   return row;
 }
 
 async function outbound(purpose: string): Promise<readonly MessageLog[]> {
-  return harness.db.select().from(messageLog).where(eq(messageLog.purpose, purpose));
+  return harness.db
+    .select()
+    .from(messageLog)
+    .where(eq(messageLog.purpose, purpose));
 }
 
 /** The instant the effective arrival falls due: started_at plus the duration. */
 function effectiveArrival(underway: Journey): Date {
-  if (!underway.startedAt) throw new Error('fixture: the Journey never started');
+  if (!underway.startedAt)
+    throw new Error("fixture: the Journey never started");
   return minutesAfter(underway.startedAt, DURATION_MIN);
 }
 
@@ -101,33 +122,42 @@ async function promptArrival(underway: Journey): Promise<Journey> {
   return reread(underway.id);
 }
 
-describe('arrival.prompt', () => {
-  it('asks once at the effective arrival time and schedules the alert', async () => {
+describe("arrival.prompt", () => {
+  it("asks once at the effective arrival time and schedules the alert", async () => {
     const underway = await startJourney();
 
     const after = await promptArrival(underway);
 
-    expect(after.arrivalPromptSentAt?.toISOString()).toBe(effectiveArrival(underway).toISOString());
-    expect(after.state).toBe('underway');
+    expect(after.arrivalPromptSentAt?.toISOString()).toBe(
+      effectiveArrival(underway).toISOString(),
+    );
+    expect(after.state).toBe("underway");
 
-    const prompts = await outbound('arrival_prompt');
+    const prompts = await outbound("arrival_prompt");
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toMatchObject({
       personId: fixture.traveller.id,
       journeyId: underway.id,
-      status: 'pending',
-      direction: 'outbound',
-      body: arrivalPrompt({ destination: 'Edmonton' }),
+      status: "pending",
+      direction: "outbound",
+      body: arrivalPrompt({ destination: "Edmonton" }),
       dedupeKey: `arrival_prompt:${underway.id}`,
     });
 
     expect(harness.enqueued).toEqual([
-      { queue: 'message.send', payload: { messageId: prompts[0]?.id }, options: undefined },
       {
-        queue: 'arrival.alert',
+        queue: "message.send",
+        payload: { messageId: prompts[0]?.id },
+        options: undefined,
+      },
+      {
+        queue: "arrival.alert",
         payload: { journeyId: underway.id },
         options: {
-          startAfter: minutesAfter(effectiveArrival(underway), harness.config.arrivalAlertWaitMin),
+          startAfter: minutesAfter(
+            effectiveArrival(underway),
+            harness.config.arrivalAlertWaitMin,
+          ),
           singletonKey: `arrival.alert:${underway.id}`,
         },
       },
@@ -135,7 +165,7 @@ describe('arrival.prompt', () => {
     expect(harness.gateway.sent).toHaveLength(0);
   });
 
-  it('queues one prompt when the job runs twice', async () => {
+  it("queues one prompt when the job runs twice", async () => {
     const underway = await startJourney();
 
     const first = await promptArrival(underway);
@@ -144,20 +174,22 @@ describe('arrival.prompt', () => {
     harness.clock.advanceMinutes(1);
     await runArrivalPrompt(harness.deps, { journeyId: underway.id });
 
-    expect(await outbound('arrival_prompt')).toHaveLength(1);
-    expect(harness.enqueued.filter((job) => job.queue === 'arrival.alert')).toHaveLength(1);
+    expect(await outbound("arrival_prompt")).toHaveLength(1);
+    expect(
+      harness.enqueued.filter((job) => job.queue === "arrival.alert"),
+    ).toHaveLength(1);
     expect((await reread(underway.id)).arrivalPromptSentAt?.toISOString()).toBe(
       first.arrivalPromptSentAt?.toISOString(),
     );
   });
 
-  it('does nothing once the Journey has arrived', async () => {
+  it("does nothing once the Journey has arrived", async () => {
     const underway = await startJourney();
     await transitionJourney(
       harness.db,
       underway,
-      'arrived',
-      { arrivedAt: START, closeReason: 'arrived' },
+      "arrived",
+      { arrivedAt: START, closeReason: "arrived" },
       START,
     );
 
@@ -165,17 +197,19 @@ describe('arrival.prompt', () => {
     await runArrivalPrompt(harness.deps, { journeyId: underway.id });
 
     expect((await reread(underway.id)).arrivalPromptSentAt).toBeNull();
-    expect(await outbound('arrival_prompt')).toHaveLength(0);
+    expect(await outbound("arrival_prompt")).toHaveLength(0);
     expect(harness.enqueued).toHaveLength(0);
   });
 
-  it('rejects a payload that is not a Journey id', async () => {
-    await expect(runArrivalPrompt(harness.deps, { journeyId: 'not-a-uuid' })).rejects.toThrow();
+  it("rejects a payload that is not a Journey id", async () => {
+    await expect(
+      runArrivalPrompt(harness.deps, { journeyId: "not-a-uuid" }),
+    ).rejects.toThrow();
   });
 });
 
-describe('arrival.alert', () => {
-  it('alerts the Monitor exactly once when the Traveller stays silent', async () => {
+describe("arrival.alert", () => {
+  it("alerts the Monitor exactly once when the Traveller stays silent", async () => {
     const underway = await startJourney();
     await promptArrival(underway);
 
@@ -188,22 +222,24 @@ describe('arrival.alert', () => {
     await runArrivalAlert(harness.deps, { journeyId: underway.id });
 
     const after = await reread(underway.id);
-    expect(after.arrivalAlertSentAt?.toISOString()).toBe(alertedAt.toISOString());
-    expect(after.state).toBe('underway');
+    expect(after.arrivalAlertSentAt?.toISOString()).toBe(
+      alertedAt.toISOString(),
+    );
+    expect(after.state).toBe("underway");
 
-    const alerts = await outbound('monitor_alert_not_arrived');
+    const alerts = await outbound("monitor_alert_not_arrived");
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({
       personId: fixture.monitor.id,
       journeyId: underway.id,
-      status: 'pending',
+      status: "pending",
       dedupeKey: `monitor_alert_not_arrived:${underway.id}`,
     });
     expect(alerts[0]?.body).toBe(
       `${monitorAlertNotArrived({
         travellerName: fixture.traveller.name,
         travellerPhone: fixture.traveller.phone,
-        destination: 'Edmonton',
+        destination: "Edmonton",
         expectedAt: effectiveArrival(underway),
         zone: fixture.company.timeZone,
       })} Text ACK ${String(alerts[0]?.monitorAlertId)} to this Waycheck number when you take responsibility.`,
@@ -212,39 +248,39 @@ describe('arrival.alert', () => {
     const alertId = alerts[0]?.id;
     const sends = harness.enqueued.filter(
       (job) =>
-        job.queue === 'message.send' &&
+        job.queue === "message.send" &&
         (job.payload as { messageId: string }).messageId === alertId,
     );
     expect(sends).toHaveLength(1);
   });
 
-  it('quotes the effective arrival after a late START, not the declared one', async () => {
+  it("quotes the effective arrival after a late START, not the declared one", async () => {
     const underway = await startJourney(LATE_START_MIN);
     await promptArrival(underway);
 
     harness.clock.advanceMinutes(harness.config.arrivalAlertWaitMin);
     await runArrivalAlert(harness.deps, { journeyId: underway.id });
 
-    const [alert] = await outbound('monitor_alert_not_arrived');
+    const [alert] = await outbound("monitor_alert_not_arrived");
     expect(alert?.body).toBe(
       `${monitorAlertNotArrived({
         travellerName: fixture.traveller.name,
         travellerPhone: fixture.traveller.phone,
-        destination: 'Edmonton',
+        destination: "Edmonton",
         expectedAt: minutesAfter(START, LATE_START_MIN + DURATION_MIN),
         zone: fixture.company.timeZone,
       })} Text ACK ${String(alert?.monitorAlertId)} to this Waycheck number when you take responsibility.`,
     );
   });
 
-  it('alerts nobody once the Journey has arrived', async () => {
+  it("alerts nobody once the Journey has arrived", async () => {
     const underway = await startJourney();
     const prompted = await promptArrival(underway);
     await transitionJourney(
       harness.db,
       prompted,
-      'arrived',
-      { arrivedAt: harness.clock.now(), closeReason: 'arrived' },
+      "arrived",
+      { arrivedAt: harness.clock.now(), closeReason: "arrived" },
       harness.clock.now(),
     );
 
@@ -253,21 +289,26 @@ describe('arrival.alert', () => {
 
     const after = await reread(underway.id);
     expect(after.arrivalAlertSentAt).toBeNull();
-    expect(await outbound('monitor_alert_not_arrived')).toHaveLength(0);
+    expect(await outbound("monitor_alert_not_arrived")).toHaveLength(0);
   });
 
-  it('throws when the Journey does not exist, so the failure is visible', async () => {
+  it("throws when the Journey does not exist, so the failure is visible", async () => {
     await expect(
-      runArrivalAlert(harness.deps, { journeyId: '00000000-0000-4000-8000-000000000000' }),
+      runArrivalAlert(harness.deps, {
+        journeyId: "00000000-0000-4000-8000-000000000000",
+      }),
     ).rejects.toThrow();
   });
 });
 
-describe('an Arrival Extension moves the arrival round', () => {
+describe("an Arrival Extension moves the arrival round", () => {
   const EXTRA_MIN = 90;
 
   /** An underway Journey whose due time was moved EXTRA_MIN later by one extension. */
-  async function extendedJourney(): Promise<{ underway: Journey; newDue: Date }> {
+  async function extendedJourney(): Promise<{
+    underway: Journey;
+    newDue: Date;
+  }> {
     const underway = await startJourney();
     const newDue = minutesAfter(effectiveArrival(underway), EXTRA_MIN);
     await harness.db
@@ -280,48 +321,51 @@ describe('an Arrival Extension moves the arrival round', () => {
   // protects: a prompt job left over from before the extension asks nobody early
   // fails_when: the old prompt job fires at the old due time, so a Traveller is asked "Have you arrived?" while the Monitor agreed more time
   // no_claim: does not cover job scheduling in pg-boss
-  it('sends nothing at the old due time, and one prompt under the round key at the new one', async () => {
+  it("sends nothing at the old due time, and one prompt under the round key at the new one", async () => {
     const { underway, newDue } = await extendedJourney();
 
     harness.clock.set(effectiveArrival(underway));
     await runArrivalPrompt(harness.deps, { journeyId: underway.id });
-    expect(await outbound('arrival_prompt')).toHaveLength(0);
+    expect(await outbound("arrival_prompt")).toHaveLength(0);
 
     harness.clock.set(newDue);
     await runArrivalPrompt(harness.deps, { journeyId: underway.id });
-    const [prompt, ...extra] = await outbound('arrival_prompt');
+    const [prompt, ...extra] = await outbound("arrival_prompt");
     expect(extra).toHaveLength(0);
     expect(prompt?.dedupeKey).toBe(`arrival_prompt:${underway.id}:x1`);
-    expect(harness.enqueued.find((job) => job.queue === 'arrival.alert')?.options?.singletonKey).toBe(
-      `arrival.alert:${underway.id}:x1`,
-    );
+    expect(
+      harness.enqueued.find((job) => job.queue === "arrival.alert")?.options
+        ?.singletonKey,
+    ).toBe(`arrival.alert:${underway.id}:x1`);
   });
 
   // protects: an alert job left from the earlier round cannot alert before the new prompt has had its wait
   // fails_when: the alert fires with no prompt this round, or before the wait, or quotes the old time
   // no_claim: does not cover the NO reply path
-  it('alerts only after the new prompt has waited, quoting the extended time', async () => {
+  it("alerts only after the new prompt has waited, quoting the extended time", async () => {
     const { underway, newDue } = await extendedJourney();
 
     harness.clock.set(newDue);
     await runArrivalAlert(harness.deps, { journeyId: underway.id });
-    expect(await outbound('monitor_alert_not_arrived')).toHaveLength(0);
+    expect(await outbound("monitor_alert_not_arrived")).toHaveLength(0);
 
     await runArrivalPrompt(harness.deps, { journeyId: underway.id });
     harness.clock.advanceMinutes(harness.config.arrivalAlertWaitMin - 1);
     await runArrivalAlert(harness.deps, { journeyId: underway.id });
-    expect(await outbound('monitor_alert_not_arrived')).toHaveLength(0);
+    expect(await outbound("monitor_alert_not_arrived")).toHaveLength(0);
 
     harness.clock.advanceMinutes(1);
     await runArrivalAlert(harness.deps, { journeyId: underway.id });
-    const [alert, ...extra] = await outbound('monitor_alert_not_arrived');
+    const [alert, ...extra] = await outbound("monitor_alert_not_arrived");
     expect(extra).toHaveLength(0);
-    expect(alert?.dedupeKey).toBe(`monitor_alert_not_arrived:${underway.id}:x1`);
+    expect(alert?.dedupeKey).toBe(
+      `monitor_alert_not_arrived:${underway.id}:x1`,
+    );
     expect(alert?.body).toBe(
       `${monitorAlertNotArrived({
         travellerName: fixture.traveller.name,
         travellerPhone: fixture.traveller.phone,
-        destination: 'Edmonton',
+        destination: "Edmonton",
         expectedAt: newDue,
         zone: fixture.company.timeZone,
       })} Text ACK ${String(alert?.monitorAlertId)} to this Waycheck number when you take responsibility.`,

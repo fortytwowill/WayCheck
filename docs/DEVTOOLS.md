@@ -4,14 +4,14 @@ Tools that help while building and are switched off or deleted when the applicat
 
 ## Inventory
 
-| Tool | Purpose | Start | Where | Off switch |
-|---|---|---|---|---|
-| Mailpit | Catches all outgoing email: the Undelivered Alert to the operator, magic-link sign-in and bug reports | `bun run dev:tools` | inbox `http://127.0.0.1:8025`, SMTP `127.0.0.1:1025` (ports follow `MAILPIT_UI_PORT` and `SMTP_PORT`) | stop the `dev-tools` profile; set real SMTP settings |
-| Dev console | In-app page: send texts as the Traveller or Monitor, read every text Waycheck "sent", see Journeys and jobs | `bun run dev` with `DEV_TOOLS_ENABLED=true` and `DEV_TOOLS_TOKEN` | `http://localhost:3000/dev/unlock`, then `/dev` | `DEV_TOOLS_ENABLED=false`, or delete `src/dev/` and `app/dev/` |
-| Simulator | Same as the console's send form, from the terminal | `bun run sim --from +14035550101 --body START` | terminal | delete `scripts/sim.ts` |
-| Drizzle Studio | Browse and edit tables | `bun run db:studio` | `https://local.drizzle.studio` | do not run it |
-| Test database | Throwaway Postgres on port 5433 for vitest | `kiri compose up -d db-test` | `127.0.0.1:5433` | needed by tests, keep |
-| Tunnel | Public HTTPS URL to the local web server for Twilio webhooks | `kiri compose --profile tunnel up -d tunnel` | URL in `kiri compose logs tunnel` | stop it. Needed now that `POST /api/sms` and `POST /api/sms/status` exist, whenever a real Twilio number is pointed at this machine |
+| Tool           | Purpose                                                                                                     | Start                                                             | Where                                                                                                 | Off switch                                                                                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Mailpit        | Catches all outgoing email: the Undelivered Alert to the operator, magic-link sign-in and bug reports       | `bun run dev:tools`                                               | inbox `http://127.0.0.1:8025`, SMTP `127.0.0.1:1025` (ports follow `MAILPIT_UI_PORT` and `SMTP_PORT`) | stop the `dev-tools` profile; set real SMTP settings                                                                                |
+| Dev console    | In-app page: send texts as the Traveller or Monitor, read every text Waycheck "sent", see Journeys and jobs | `bun run dev` with `DEV_TOOLS_ENABLED=true` and `DEV_TOOLS_TOKEN` | `http://localhost:3000/dev/unlock`, then `/dev`                                                       | `DEV_TOOLS_ENABLED=false`, or delete `src/dev/` and `app/dev/`                                                                      |
+| Simulator      | Same as the console's send form, from the terminal                                                          | `bun run sim --from +14035550101 --body START`                    | terminal                                                                                              | delete `scripts/sim.ts`                                                                                                             |
+| Drizzle Studio | Browse and edit tables                                                                                      | `bun run db:studio`                                               | `https://local.drizzle.studio`                                                                        | do not run it                                                                                                                       |
+| Test database  | Throwaway Postgres on port 5433 for vitest                                                                  | `kiri compose up -d db-test`                                      | `127.0.0.1:5433`                                                                                      | needed by tests, keep                                                                                                               |
+| Tunnel         | Public HTTPS URL to the local web server for Twilio webhooks                                                | `kiri compose --profile tunnel up -d tunnel`                      | URL in `kiri compose logs tunnel`                                                                     | stop it. Needed now that `POST /api/sms` and `POST /api/sms/status` exist, whenever a real Twilio number is pointed at this machine |
 
 New scripts: `bun run dev:tools` runs `kiri compose --profile dev-tools up -d`. `bun run db:studio` runs `drizzle-kit studio`.
 
@@ -27,12 +27,12 @@ Route `/dev` returns 404 unless `assertDevTools()` passes: `DEV_TOOLS_ENABLED=tr
 
 When the dev server is reached from another local origin, set `WAYCHECK_DEV_ORIGINS` to comma-separated bare hostnames or IP literals (bracket IPv6; no scheme, port, path, credentials or wildcard) before `bun run dev`. It is read only in development, ignored in production, and omitted when unset or empty. It enables Next dev asset requests only, not app or dev tools authentication.
 
-| Tab | Shows |
-|---|---|
+| Tab      | Shows                                                                                                                                           |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | Simulate | pick a person (Traveller or Monitor), type a message, send. Calls `handleInbound` with a synthetic provider SID, the same path as `bun run sim` |
-| Messages | newest `message_log` rows, both directions, status, attempts, error |
-| Journeys | each Journey with state, step, Check-ins and their states |
-| Jobs | pg-boss queue contents: queue, state, start time, retry count |
+| Messages | newest `message_log` rows, both directions, status, attempts, error                                                                             |
+| Journeys | each Journey with state, step, Check-ins and their states                                                                                       |
+| Jobs     | pg-boss queue contents: queue, state, start time, retry count                                                                                   |
 
 The console is read-only apart from Simulate. It never edits state by hand, so it cannot hide a bug in the transition rules.
 
@@ -51,7 +51,12 @@ Application code sends through a small `Mailer` interface, never directly throug
 
 ```ts
 interface Mailer {
-  send(input: { to: string; subject: string; text: string; html?: string }): Promise<void>;
+  send(input: {
+    to: string;
+    subject: string;
+    text: string;
+    html?: string;
+  }): Promise<void>;
 }
 ```
 

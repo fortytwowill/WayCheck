@@ -1,13 +1,13 @@
-import { setCompanyContext } from '../db/client';
-import { companyIdBySmsNumber } from '../db/repo/company-scope';
-import { insertInbound } from '../db/repo/message-log';
-import { findCompanyById, findPersonByPhone } from '../db/repo/person';
-import type { Deps } from '../deps';
-import type { PendingJob } from '../jobs/queues';
-import { enqueueAll } from '../outbox';
-import { routeApproverText } from './approver-flow';
-import { routeTravellerText } from './declaration-flow';
-import { handleMonitorAck, parseMonitorAck } from './monitor-ack-flow';
+import { setCompanyContext } from "../db/client";
+import { companyIdBySmsNumber } from "../db/repo/company-scope";
+import { insertInbound } from "../db/repo/message-log";
+import { findCompanyById, findPersonByPhone } from "../db/repo/person";
+import type { Deps } from "../deps";
+import type { PendingJob } from "../jobs/queues";
+import { enqueueAll } from "../outbox";
+import { routeApproverText } from "./approver-flow";
+import { routeTravellerText } from "./declaration-flow";
+import { handleMonitorAck, parseMonitorAck } from "./monitor-ack-flow";
 
 /**
  * The only entry for an inbound text, whether it comes from `bun run sim` or, in a
@@ -28,35 +28,41 @@ export interface InboundText {
 }
 
 export type InboundIgnoredReason =
-  | 'unknown_sender'
-  | 'duplicate'
-  | 'not_a_traveller'
-  | 'no_consent'
-  | 'no_pending_approval'
-  | 'no_pending_monitor_alert';
+  | "unknown_sender"
+  | "duplicate"
+  | "not_a_traveller"
+  | "no_consent"
+  | "no_pending_approval"
+  | "no_pending_monitor_alert";
 
 export interface InboundResult {
   readonly handled: boolean;
   readonly reason?: InboundIgnoredReason;
 }
 
-const IGNORED = (reason: InboundIgnoredReason): InboundResult => ({ handled: false, reason });
+const IGNORED = (reason: InboundIgnoredReason): InboundResult => ({
+  handled: false,
+  reason,
+});
 
-export async function handleInbound(deps: Deps, msg: InboundText): Promise<InboundResult> {
+export async function handleInbound(
+  deps: Deps,
+  msg: InboundText,
+): Promise<InboundResult> {
   const now = deps.clock.now();
 
   const companyId = await companyIdBySmsNumber(deps.db, msg.to);
   if (!companyId) {
     // Invariant 8: no reply to a number Waycheck does not serve. Invariant 1:
     // it is still visible, because a misrouted number is an operator problem.
-    deps.log.info('inbound text to a number no Company owns', { to: msg.to });
-    return IGNORED('unknown_sender');
+    deps.log.info("inbound text to a number no Company owns", { to: msg.to });
+    return IGNORED("unknown_sender");
   }
   setCompanyContext(companyId);
   const company = await findCompanyById(deps.db, companyId);
   if (!company) {
-    deps.log.error('inbound text: Company lookup disappeared', { companyId });
-    return IGNORED('unknown_sender');
+    deps.log.error("inbound text: Company lookup disappeared", { companyId });
+    return IGNORED("unknown_sender");
   }
 
   const log = deps.log.child({ companyId: company.id });
@@ -77,18 +83,20 @@ export async function handleInbound(deps: Deps, msg: InboundText): Promise<Inbou
 
     if (!inbound) {
       // The provider SID is already on file, so this text has been acted on.
-      log.info('inbound text already processed; ignoring the redelivery', {
+      log.info("inbound text already processed; ignoring the redelivery", {
         providerSid: msg.providerSid,
       });
-      return IGNORED('duplicate');
+      return IGNORED("duplicate");
     }
 
     if (!sender) {
-      log.info('inbound text from a number that is not an enrolled person', { from: msg.from });
-      return IGNORED('unknown_sender');
+      log.info("inbound text from a number that is not an enrolled person", {
+        from: msg.from,
+      });
+      return IGNORED("unknown_sender");
     }
 
-    if (sender.role === 'approver') {
+    if (sender.role === "approver") {
       const handled = await routeApproverText({
         deps,
         exec: tx,
@@ -100,21 +108,27 @@ export async function handleInbound(deps: Deps, msg: InboundText): Promise<Inbou
         jobs,
       });
       if (handled) return { handled: true } satisfies InboundResult;
-      log.info('inbound text from an Approver with no Approval waiting, logged and ignored', {
-        personId: sender.id,
-      });
-      return IGNORED('no_pending_approval');
+      log.info(
+        "inbound text from an Approver with no Approval waiting, logged and ignored",
+        {
+          personId: sender.id,
+        },
+      );
+      return IGNORED("no_pending_approval");
     }
 
-    if (sender.role === 'monitor') {
+    if (sender.role === "monitor") {
       // Issue C2a: only an exact `ACK <id>` reference acknowledges an alert.
       // Every other Monitor text keeps the old ignored result.
       const alertId = parseMonitorAck(msg.body);
       if (alertId === undefined) {
-        log.info('inbound text from a Monitor that is not an alert acknowledgement', {
-          personId: sender.id,
-        });
-        return IGNORED('not_a_traveller');
+        log.info(
+          "inbound text from a Monitor that is not an alert acknowledgement",
+          {
+            personId: sender.id,
+          },
+        );
+        return IGNORED("not_a_traveller");
       }
       return handleMonitorAck({
         deps,
@@ -128,21 +142,24 @@ export async function handleInbound(deps: Deps, msg: InboundText): Promise<Inbou
       });
     }
 
-    if (sender.role !== 'traveller') {
-      log.info('inbound text from a role with no text flow, logged and ignored', {
-        personId: sender.id,
-      });
-      return IGNORED('not_a_traveller');
+    if (sender.role !== "traveller") {
+      log.info(
+        "inbound text from a role with no text flow, logged and ignored",
+        {
+          personId: sender.id,
+        },
+      );
+      return IGNORED("not_a_traveller");
     }
 
-    if (sender.consent !== 'granted') {
+    if (sender.consent !== "granted") {
       // Watching someone who has not consented is the one thing worse than not
       // watching them, so this is a warning rather than an ordinary event.
-      log.warn('inbound text from a Traveller who has not granted consent', {
+      log.warn("inbound text from a Traveller who has not granted consent", {
         personId: sender.id,
         consent: sender.consent,
       });
-      return IGNORED('no_consent');
+      return IGNORED("no_consent");
     }
 
     await routeTravellerText({

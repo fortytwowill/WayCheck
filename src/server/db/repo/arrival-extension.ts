@@ -1,7 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { eq } from "drizzle-orm";
 
-import type { Executor } from '../client';
-import { arrivalExtension, type ArrivalExtension } from '../schema';
+import type { Executor } from "../client";
+import { arrivalExtension, type ArrivalExtension } from "../schema";
 
 /** Queries against `arrival_extension`. Append-only: rows are never updated. */
 
@@ -25,7 +25,8 @@ export async function insertArrivalExtension(
     .insert(arrivalExtension)
     .values({ ...input, createdAt: now })
     .returning();
-  if (!row) throw new Error('insertArrivalExtension: the insert returned no row');
+  if (!row)
+    throw new Error("insertArrivalExtension: the insert returned no row");
   return row;
 }
 
@@ -33,6 +34,9 @@ export async function findArrivalExtensionById(
   exec: Executor,
   id: string,
 ): Promise<ArrivalExtension | undefined> {
-  const [row] = await exec.select().from(arrivalExtension).where(eq(arrivalExtension.id, id));
+  const [row] = await exec
+    .select()
+    .from(arrivalExtension)
+    .where(eq(arrivalExtension.id, id));
   return row;
 }

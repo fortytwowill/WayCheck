@@ -1,7 +1,7 @@
-import { getAuth } from '@/server/auth';
-import { systemClock } from '@/server/clock';
-import { getConfig } from '@/server/config';
-import { createLogger } from '@/server/log';
+import { getAuth } from "@/server/auth";
+import { systemClock } from "@/server/clock";
+import { getConfig } from "@/server/config";
+import { createLogger } from "@/server/log";
 
 /**
  * The Better Auth route: sign-in (magic link), session, sign-out. The magic
@@ -16,7 +16,7 @@ function authForRequest() {
   const config = getConfig();
   const log = createLogger(
     { level: config.logLevel, now: () => systemClock.now() },
-    { process: 'auth' },
+    { process: "auth" },
   );
   return getAuth(config, log);
 }

@@ -9,7 +9,7 @@ export interface ListEntryJson {
   readonly position: number;
 }
 
-export type Ladder = 'monitor' | 'approver';
+export type Ladder = "monitor" | "approver";
 
 export type CredentialsJson =
   | { readonly configured: false }
@@ -32,7 +32,6 @@ export interface EmailJson {
   readonly configured: boolean;
   readonly from: string | null;
 }
-
 
 export interface WatchdogJson {
   readonly intervalSec: number;

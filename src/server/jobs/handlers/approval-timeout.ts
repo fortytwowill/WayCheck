@@ -3,13 +3,13 @@ import {
   decideApproval,
   liveJourneyState,
   withdrawPendingApproval,
-} from '../../approval-flow';
-import { findApprovalById } from '../../db/repo/approval';
-import { findById } from '../../db/repo/journey';
-import { findList } from '../../db/repo/person';
-import type { Deps } from '../../deps';
-import { enqueueAll } from '../../outbox';
-import { QUEUE_PAYLOADS, type PendingJob } from '../queues';
+} from "../../approval-flow";
+import { findApprovalById } from "../../db/repo/approval";
+import { findById } from "../../db/repo/journey";
+import { findList } from "../../db/repo/person";
+import type { Deps } from "../../deps";
+import { enqueueAll } from "../../outbox";
+import { QUEUE_PAYLOADS, type PendingJob } from "../queues";
 
 /**
  * The Approver asked at `position` did not answer in `APPROVAL_TIMEOUT_MIN`:
@@ -19,15 +19,22 @@ import { QUEUE_PAYLOADS, type PendingJob } from '../queues';
  * Approval row: `markAsked` is conditional on the position, `transitionApproval`
  * on the state, so whichever commits second finds the Approval moved on.
  */
-export async function runApprovalTimeout(deps: Deps, payload: unknown): Promise<void> {
-  const { approvalId, position } = QUEUE_PAYLOADS['approval.timeout'].parse(payload);
+export async function runApprovalTimeout(
+  deps: Deps,
+  payload: unknown,
+): Promise<void> {
+  const { approvalId, position } =
+    QUEUE_PAYLOADS["approval.timeout"].parse(payload);
   const now = deps.clock.now();
   const log = deps.log.child({ approvalId });
 
   const approval = await findApprovalById(deps.db, approvalId);
-  if (!approval) throw new Error(`approval.timeout: approval ${approvalId} does not exist`);
-  if (approval.state !== 'pending' || approval.askedPosition !== position) {
-    log.debug('approval.timeout: already decided, or a later Approver has been asked');
+  if (!approval)
+    throw new Error(`approval.timeout: approval ${approvalId} does not exist`);
+  if (approval.state !== "pending" || approval.askedPosition !== position) {
+    log.debug(
+      "approval.timeout: already decided, or a later Approver has been asked",
+    );
     return;
   }
 
@@ -39,11 +46,16 @@ export async function runApprovalTimeout(deps: Deps, payload: unknown): Promise<
       await withdrawPendingApproval(tx, approval.journeyId, now);
       return;
     }
-    const next = (await findList(tx, approval.companyId, 'approver')).find(
+    const next = (await findList(tx, approval.companyId, "approver")).find(
       (entry) => entry.position > position,
     );
     if (next) await askApprover(ctx, approval, next);
-    else await decideApproval(ctx, approval, { approved: false, by: null, cause: 'timeout' });
+    else
+      await decideApproval(ctx, approval, {
+        approved: false,
+        by: null,
+        cause: "timeout",
+      });
   });
 
   await enqueueAll(deps.enqueue, jobs);

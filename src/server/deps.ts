@@ -1,10 +1,10 @@
-import type { Clock } from './clock';
-import type { Config } from './config';
-import type { Database } from './db/client';
-import type { MessageGateway } from './gateway/message-gateway';
-import type { Enqueue } from './jobs/queues';
-import type { Logger } from './log';
-import type { Mailer } from './mail/mailer';
+import type { Clock } from "./clock";
+import type { Config } from "./config";
+import type { Database } from "./db/client";
+import type { MessageGateway } from "./gateway/message-gateway";
+import type { Enqueue } from "./jobs/queues";
+import type { Logger } from "./log";
+import type { Mailer } from "./mail/mailer";
 
 /**
  * Everything the inbound handler and the job handlers reach the outside world

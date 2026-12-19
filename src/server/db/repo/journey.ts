@@ -1,9 +1,9 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
-import { assertJourneyTransition } from '../../domain/transitions';
-import type { Executor } from '../client';
-import type { RouteOffer } from '../../domain/route';
+import { assertJourneyTransition } from "../../domain/transitions";
+import type { Executor } from "../client";
+import type { RouteOffer } from "../../domain/route";
 import {
   company,
   journey,
@@ -18,7 +18,7 @@ import {
   type PhoneCoverage,
   type RoadCondition,
   type WeatherCondition,
-} from '../schema';
+} from "../schema";
 
 /**
  * Queries against `journey`, plus the one function allowed to write
@@ -30,7 +30,11 @@ import {
  */
 
 /** The states that count as live. Matches the `journey_one_active_per_traveller` index. */
-export const ACTIVE_STATES: readonly JourneyState[] = ['declaring', 'ready', 'underway'];
+export const ACTIVE_STATES: readonly JourneyState[] = [
+  "declaring",
+  "ready",
+  "underway",
+];
 
 /**
  * A row changed underneath us: the state moved between the read and the write.
@@ -38,7 +42,7 @@ export const ACTIVE_STATES: readonly JourneyState[] = ['declaring', 'ready', 'un
  * strength of state that no longer holds.
  */
 export class StaleJourneyError extends Error {
-  override readonly name = 'StaleJourneyError';
+  override readonly name = "StaleJourneyError";
 
   constructor(
     readonly journeyId: string,
@@ -48,8 +52,14 @@ export class StaleJourneyError extends Error {
   }
 }
 
-export async function findById(exec: Executor, journeyId: string): Promise<Journey | undefined> {
-  const [row] = await exec.select().from(journey).where(eq(journey.id, journeyId));
+export async function findById(
+  exec: Executor,
+  journeyId: string,
+): Promise<Journey | undefined> {
+  const [row] = await exec
+    .select()
+    .from(journey)
+    .where(eq(journey.id, journeyId));
   return row;
 }
 
@@ -64,7 +74,12 @@ export async function findActiveByTraveller(
   const [row] = await exec
     .select()
     .from(journey)
-    .where(and(eq(journey.travellerId, travellerId), inArray(journey.state, [...ACTIVE_STATES])));
+    .where(
+      and(
+        eq(journey.travellerId, travellerId),
+        inArray(journey.state, [...ACTIVE_STATES]),
+      ),
+    );
   return row;
 }
 
@@ -87,7 +102,7 @@ export async function createDeclaring(
   input: CreateDeclaringInput,
   now: Date,
 ): Promise<Journey> {
-  assertJourneyTransition(null, 'declaring');
+  assertJourneyTransition(null, "declaring");
 
   const [row] = await exec
     .insert(journey)
@@ -95,8 +110,8 @@ export async function createDeclaring(
       companyId: input.companyId,
       travellerId: input.travellerId,
       monitorId: input.monitorId,
-      state: 'declaring',
-      declarationStep: 'start_point',
+      state: "declaring",
+      declarationStep: "start_point",
       badInputCount: 0,
       lastInboundAt: now,
       createdAt: now,
@@ -104,7 +119,7 @@ export async function createDeclaring(
     })
     .returning();
 
-  if (!row) throw new Error('createDeclaring: the insert returned no row');
+  if (!row) throw new Error("createDeclaring: the insert returned no row");
   return row;
 }
 
@@ -154,7 +169,9 @@ export async function transitionJourney(
   assertJourneyTransition(current.state, to);
 
   const declarationStep =
-    to === 'declaring' ? (patch.declarationStep ?? current.declarationStep) : null;
+    to === "declaring"
+      ? (patch.declarationStep ?? current.declarationStep)
+      : null;
 
   const [row] = await exec
     .update(journey)
@@ -183,8 +200,8 @@ export async function saveRouteOffer(
     .where(
       and(
         eq(journey.id, journeyId),
-        eq(journey.state, 'declaring'),
-        eq(journey.declarationStep, 'route'),
+        eq(journey.state, "declaring"),
+        eq(journey.declarationStep, "route"),
         isNull(journey.routeOffer),
       ),
     )
@@ -202,7 +219,10 @@ export async function saveRouteOffer(
 export async function applyArrivalExtension(
   exec: Executor,
   current: Journey,
-  patch: { readonly arrivalExtendedTo: Date; readonly riskScore: number | null },
+  patch: {
+    readonly arrivalExtendedTo: Date;
+    readonly riskScore: number | null;
+  },
   now: Date,
 ): Promise<Journey | undefined> {
   const [row] = await exec
@@ -218,7 +238,7 @@ export async function applyArrivalExtension(
     .where(
       and(
         eq(journey.id, current.id),
-        eq(journey.state, 'underway'),
+        eq(journey.state, "underway"),
         eq(journey.extensionCount, current.extensionCount),
       ),
     )
@@ -228,8 +248,8 @@ export async function applyArrivalExtension(
 
 /** The two once-per-round marks on a Journey: the arrival question and the not-arrived alert. */
 const ARRIVAL_MARK_COLUMN = {
-  prompt: 'arrivalPromptSentAt',
-  alert: 'arrivalAlertSentAt',
+  prompt: "arrivalPromptSentAt",
+  alert: "arrivalAlertSentAt",
 } as const;
 
 /**
@@ -253,7 +273,7 @@ export async function claimArrivalMark(
     .where(
       and(
         eq(journey.id, journeyId),
-        eq(journey.state, 'underway'),
+        eq(journey.state, "underway"),
         isNull(journey[column]),
         eq(journey.extensionCount, extensionCount),
       ),
@@ -262,8 +282,8 @@ export async function claimArrivalMark(
   return row;
 }
 
-const travellerPerson = alias(person, 'traveller');
-const monitorPerson = alias(person, 'monitor');
+const travellerPerson = alias(person, "traveller");
+const monitorPerson = alias(person, "monitor");
 
 /**
  * Everyone and everything a timer job or an approval needs about a Journey: the

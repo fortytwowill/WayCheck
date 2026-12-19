@@ -1,9 +1,9 @@
-import { findById, transitionJourney } from '../../db/repo/journey';
-import type { Deps } from '../../deps';
-import { journeyClosed } from '../../domain/messages';
-import { enqueueAll, queueText } from '../../outbox';
-import { QUEUE_PAYLOADS, type PendingJob } from '../queues';
-import { MS_PER_MINUTE } from '../../clock';
+import { findById, transitionJourney } from "../../db/repo/journey";
+import type { Deps } from "../../deps";
+import { journeyClosed } from "../../domain/messages";
+import { enqueueAll, queueText } from "../../outbox";
+import { QUEUE_PAYLOADS, type PendingJob } from "../queues";
+import { MS_PER_MINUTE } from "../../clock";
 
 /**
  * Closes a declaration the Traveller stopped answering.
@@ -16,8 +16,11 @@ import { MS_PER_MINUTE } from '../../clock';
  * runs twice, or runs after the Traveller answered again, does nothing.
  */
 
-export async function runDeclarationExpire(deps: Deps, payload: unknown): Promise<void> {
-  const { journeyId } = QUEUE_PAYLOADS['declaration.expire'].parse(payload);
+export async function runDeclarationExpire(
+  deps: Deps,
+  payload: unknown,
+): Promise<void> {
+  const { journeyId } = QUEUE_PAYLOADS["declaration.expire"].parse(payload);
   const now = deps.clock.now();
   const log = deps.log.child({ journeyId });
 
@@ -25,18 +28,26 @@ export async function runDeclarationExpire(deps: Deps, payload: unknown): Promis
 
   await deps.db.transaction(async (tx) => {
     const current = await findById(tx, journeyId);
-    if (!current || current.state !== 'declaring') {
-      log.debug('declaration.expire: the Journey is no longer declaring');
+    if (!current || current.state !== "declaring") {
+      log.debug("declaration.expire: the Journey is no longer declaring");
       return;
     }
 
     const idleMs = now.getTime() - current.lastInboundAt.getTime();
     if (idleMs < deps.config.declarationIdleMin * MS_PER_MINUTE) {
-      log.debug('declaration.expire: the Traveller answered more recently than the idle limit');
+      log.debug(
+        "declaration.expire: the Traveller answered more recently than the idle limit",
+      );
       return;
     }
 
-    await transitionJourney(tx, current, 'expired', { closeReason: 'idle_timeout' }, now);
+    await transitionJourney(
+      tx,
+      current,
+      "expired",
+      { closeReason: "idle_timeout" },
+      now,
+    );
     await queueText(
       tx,
       jobs,
@@ -44,13 +55,13 @@ export async function runDeclarationExpire(deps: Deps, payload: unknown): Promis
         companyId: current.companyId,
         personId: current.travellerId,
         journeyId: current.id,
-        purpose: 'journey_expired',
-        body: journeyClosed('idle_timeout'),
+        purpose: "journey_expired",
+        body: journeyClosed("idle_timeout"),
         dedupeKey: `journey_expired:${current.id}`,
       },
       now,
     );
-    log.info('declaration expired after the idle limit');
+    log.info("declaration expired after the idle limit");
   });
 
   await enqueueAll(deps.enqueue, jobs);

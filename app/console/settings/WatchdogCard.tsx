@@ -1,10 +1,18 @@
-'use client';
+"use client";
 
-import { Button, Card, Group, NumberInput, Stack, Text, Title } from '@mantine/core';
-import { saveSetting } from '@/components/send-json';
-import { useCallback, useState } from 'react';
+import {
+  Button,
+  Card,
+  Group,
+  NumberInput,
+  Stack,
+  Text,
+  Title,
+} from "@mantine/core";
+import { saveSetting } from "@/components/send-json";
+import { useCallback, useState } from "react";
 
-import type { WatchdogJson } from './types';
+import type { WatchdogJson } from "./types";
 
 interface Props {
   readonly watchdog: WatchdogJson;
@@ -22,9 +30,9 @@ export function WatchdogCard({ watchdog, onSaved }: Props) {
       setSaving(true);
       try {
         const saved = await saveSetting(
-          '/api/console/settings/watchdog',
+          "/api/console/settings/watchdog",
           { intervalSec: Number(value) },
-          'Watchdog interval saved.',
+          "Watchdog interval saved.",
         );
         if (saved) await onSaved();
       } finally {
@@ -38,11 +46,14 @@ export function WatchdogCard({ watchdog, onSaved }: Props) {
   return (
     <Card withBorder p="lg">
       <Stack gap="sm">
-        <Title order={2} size="h4">Watchdog</Title>
+        <Title order={2} size="h4">
+          Watchdog
+        </Title>
         <Text size="sm" c="dimmed">
-          How often the Watchdog checks that the worker, the job queue and the database are alive.
-          One setting for every Company. A longer interval delays Degraded Mode texts by up to that
-          long. A new value applies within a few seconds.
+          How often the Watchdog checks that the worker, the job queue and the
+          database are alive. One setting for every Company. A longer interval
+          delays Degraded Mode texts by up to that long. A new value applies
+          within a few seconds.
         </Text>
         <form onSubmit={save}>
           <Group align="flex-end" gap="sm">

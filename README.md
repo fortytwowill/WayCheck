@@ -18,16 +18,16 @@ text message.
 
 ## Screenshots
 
-| Sign in — light | Sign in — dark |
-|---|---|
+| Sign in — light                                                     | Sign in — dark                                               |
+| ------------------------------------------------------------------- | ------------------------------------------------------------ |
 | ![Waycheck sign-in page in light theme](docs/img/sign-in-light.png) | ![Waycheck sign-in page in dark theme](docs/img/sign-in.png) |
 
-| Live Board | Reports |
-|---|---|
+| Live Board                                                                                                                                                    | Reports                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | ![Live Board with three underway Journeys: one flagged Check-in, one acknowledged, and a red risk score above the threshold](docs/img/console-live-board.png) | ![Reports page with Journey totals and a per-Journey table](docs/img/console-reports.png) |
 
-| Travellers |
-|---|
+| Travellers                                                                                      |
+| ----------------------------------------------------------------------------------------------- |
 | ![Travellers page with the invitation form and Traveller list](docs/img/console-travellers.png) |
 
 ## Not yet safe for a real Traveller

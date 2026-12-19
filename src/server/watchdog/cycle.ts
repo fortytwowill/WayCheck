@@ -1,9 +1,9 @@
-import { sql } from 'drizzle-orm';
+import { sql } from "drizzle-orm";
 
-import { addMinutes, type Clock } from '../clock';
-import type { Config } from '../config';
-import { runWithCompanyContext, type Database } from '../db/client';
-import { listCompanyIds } from '../db/repo/company-scope';
+import { addMinutes, type Clock } from "../clock";
+import type { Config } from "../config";
+import { runWithCompanyContext, type Database } from "../db/client";
+import { listCompanyIds } from "../db/repo/company-scope";
 import {
   claimAdminNotice,
   closeOutage,
@@ -16,23 +16,27 @@ import {
   WATCHDOG_PROCESS,
   WORKER_PROCESS,
   type UnderwayJourney,
-} from '../db/repo/watchdog';
-import type { Outage } from '../db/schema';
+} from "../db/repo/watchdog";
+import type { Outage } from "../db/schema";
 import {
   degradedModeMonitor,
   degradedModeTraveller,
   degradedModeEmail,
   monitoringRestoredEmail,
   monitoringRestored,
-} from '../domain/messages';
-import { assessHealth, formatReasons, type HealthVerdict } from '../domain/health';
-import type { MessageGateway } from '../gateway/message-gateway';
-import type { EmailBody } from '../domain/messages';
-import type { Mailer } from '../mail/mailer';
-import { sendToAll } from '../mail/send-to-all';
-import { listAdminEmails } from '../db/repo/console-member';
-import type { Logger } from '../log';
-import { sendDirect } from './send-direct';
+} from "../domain/messages";
+import {
+  assessHealth,
+  formatReasons,
+  type HealthVerdict,
+} from "../domain/health";
+import type { MessageGateway } from "../gateway/message-gateway";
+import type { EmailBody } from "../domain/messages";
+import type { Mailer } from "../mail/mailer";
+import { sendToAll } from "../mail/send-to-all";
+import { listAdminEmails } from "../db/repo/console-member";
+import type { Logger } from "../log";
+import { sendDirect } from "./send-direct";
 
 /**
  * One Watchdog cycle: measure, decide, then act.
@@ -70,7 +74,7 @@ async function databaseAnswers(deps: WatchdogDeps): Promise<boolean> {
     return true;
   } catch (error: unknown) {
     // Invariant 1: the Watchdog's own failure is never silent.
-    deps.log.error('watchdog: the database did not answer', { error });
+    deps.log.error("watchdog: the database did not answer", { error });
     return false;
   }
 }
@@ -98,7 +102,7 @@ async function announceDegraded(
           companyId: row.companyId,
           personId: row.travellerId,
           journeyId: row.journeyId,
-          purpose: 'degraded_mode_traveller',
+          purpose: "degraded_mode_traveller",
           body: degradedModeTraveller({ monitorPhone: row.monitorPhone }),
           fromPhone: row.companySmsNumber,
           toPhone: row.travellerPhone,
@@ -113,7 +117,7 @@ async function announceDegraded(
           companyId: row.companyId,
           personId: row.monitorId,
           journeyId: row.journeyId,
-          purpose: 'degraded_mode_monitor',
+          purpose: "degraded_mode_monitor",
           body: degradedModeMonitor({
             travellerName: row.travellerName,
             travellerPhone: row.travellerPhone,
@@ -148,7 +152,7 @@ async function announceRestored(
           companyId: row.companyId,
           personId: row.travellerId,
           journeyId: row.journeyId,
-          purpose: 'monitoring_restored_traveller',
+          purpose: "monitoring_restored_traveller",
           body,
           fromPhone: row.companySmsNumber,
           toPhone: row.travellerPhone,
@@ -163,7 +167,7 @@ async function announceRestored(
           companyId: row.companyId,
           personId: row.monitorId,
           journeyId: row.journeyId,
-          purpose: 'monitoring_restored_monitor',
+          purpose: "monitoring_restored_monitor",
           body,
           fromPhone: row.companySmsNumber,
           toPhone: row.monitorPhone,
@@ -193,7 +197,10 @@ async function underwayJourneys(deps: WatchdogDeps): Promise<{
       // One Company's failure must not silence the announcement for every other Company,
       // but the announcement must not claim its Travellers were reached either.
       companiesNotChecked += 1;
-      deps.log.error('watchdog: underway lookup failed for a Company', { companyId, error });
+      deps.log.error("watchdog: underway lookup failed for a Company", {
+        companyId,
+        error,
+      });
     }
   }
   return { journeys, companiesNotChecked };
@@ -224,7 +231,9 @@ async function emailAdmins(
  * handles. It throws only when the Watchdog itself cannot do its job, which the
  * process turns into a non-zero exit so a supervisor restarts it.
  */
-export async function runWatchdogCycle(deps: WatchdogDeps): Promise<HealthVerdict> {
+export async function runWatchdogCycle(
+  deps: WatchdogDeps,
+): Promise<HealthVerdict> {
   const now = deps.clock.now();
   const databaseUp = await databaseAnswers(deps);
 
@@ -261,7 +270,8 @@ export async function runWatchdogCycle(deps: WatchdogDeps): Promise<HealthVerdic
   const open = await findOpenOutage(deps.db);
 
   if (!verdict.healthy) {
-    const episode = open ?? (await openOutage(deps.db, formatReasons(verdict.reasons), now));
+    const episode =
+      open ?? (await openOutage(deps.db, formatReasons(verdict.reasons), now));
     const { journeys, companiesNotChecked } = await underwayJourneys(deps);
     const sent = await announceDegraded(deps, episode, journeys, now);
     if (await claimAdminNotice(deps.db, episode.id, now)) {
@@ -274,11 +284,11 @@ export async function runWatchdogCycle(deps: WatchdogDeps): Promise<HealthVerdic
           journeysUnderway: journeys.length,
           companiesNotChecked,
         }),
-        'Degraded Mode',
+        "Degraded Mode",
       );
     }
 
-    deps.log.warn('watchdog: Waycheck is in Degraded Mode', {
+    deps.log.warn("watchdog: Waycheck is in Degraded Mode", {
       outageId: episode.id,
       reasons: formatReasons(verdict.reasons),
       beatAgeMs: verdict.beatAgeMs,
@@ -305,9 +315,9 @@ export async function runWatchdogCycle(deps: WatchdogDeps): Promise<HealthVerdic
           endedAt: now,
           companiesNotChecked,
         }),
-        'monitoring restored',
+        "monitoring restored",
       );
-      deps.log.info('watchdog: monitoring is restored', {
+      deps.log.info("watchdog: monitoring is restored", {
         outageId: closed.id,
         startedAt: closed.startedAt.toISOString(),
         endedAt: now.toISOString(),
@@ -323,10 +333,10 @@ export async function runWatchdogCycle(deps: WatchdogDeps): Promise<HealthVerdic
     try {
       await deps.pingDeadman(deps.config.deadmanUrl);
     } catch (error: unknown) {
-      deps.log.warn('watchdog: the dead-man ping failed', { error });
+      deps.log.warn("watchdog: the dead-man ping failed", { error });
     }
   }
 
-  deps.log.debug('watchdog: healthy', { beatAgeMs: verdict.beatAgeMs });
+  deps.log.debug("watchdog: healthy", { beatAgeMs: verdict.beatAgeMs });
   return verdict;
 }

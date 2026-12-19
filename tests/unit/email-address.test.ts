@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 
-import { isUsableFromAddress } from '@/server/domain/email-address';
+import { isUsableFromAddress } from "@/server/domain/email-address";
 
 /**
  * card:
@@ -10,14 +10,14 @@ import { isUsableFromAddress } from '@/server/domain/email-address';
  *   no_claim: does not ask a provider whether the domain is verified
  */
 
-describe('isUsableFromAddress', () => {
-  it('accepts a plain address and the Name <address> form', () => {
-    expect(isUsableFromAddress('alerts@test.co')).toBe(true);
-    expect(isUsableFromAddress('Test Co <alerts@test.co>')).toBe(true);
+describe("isUsableFromAddress", () => {
+  it("accepts a plain address and the Name <address> form", () => {
+    expect(isUsableFromAddress("alerts@test.co")).toBe(true);
+    expect(isUsableFromAddress("Test Co <alerts@test.co>")).toBe(true);
   });
 
-  it('refuses a host with no dot and a malformed bracket form', () => {
-    expect(isUsableFromAddress('no-reply@localhost')).toBe(false);
-    expect(isUsableFromAddress('x <<>>')).toBe(false);
+  it("refuses a host with no dot and a malformed bracket form", () => {
+    expect(isUsableFromAddress("no-reply@localhost")).toBe(false);
+    expect(isUsableFromAddress("x <<>>")).toBe(false);
   });
 });

@@ -1,8 +1,8 @@
-import type { Config } from '../config';
-import type { Logger } from '../log';
-import { LogMailer } from './log-mailer';
-import type { Mailer } from './mailer';
-import { SmtpMailer } from './smtp-mailer';
+import type { Config } from "../config";
+import type { Logger } from "../log";
+import { LogMailer } from "./log-mailer";
+import type { Mailer } from "./mailer";
+import { SmtpMailer } from "./smtp-mailer";
 
 /**
  * Chooses the mailer. SMTP when a host is configured, otherwise `LogMailer`,

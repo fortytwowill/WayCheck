@@ -1,17 +1,29 @@
-'use client';
+"use client";
 
-import { ActionIcon, Popover, Tooltip } from '@mantine/core';
-import { IconPhone } from '@tabler/icons-react';
-import { useState } from 'react';
+import { ActionIcon, Popover, Tooltip } from "@mantine/core";
+import { IconPhone } from "@tabler/icons-react";
+import { useState } from "react";
 
-import { formatPhone } from '@/server/domain/phone';
-import { PhoneLink } from './phone-link';
+import { formatPhone } from "@/server/domain/phone";
+import { PhoneLink } from "./phone-link";
 
 /** A contact's phone number stays hidden until hovered or pressed. */
-export function PhoneDisclosure({ phone, name }: { readonly phone: string; readonly name: string }) {
+export function PhoneDisclosure({
+  phone,
+  name,
+}: {
+  readonly phone: string;
+  readonly name: string;
+}) {
   const [opened, setOpened] = useState(false);
   return (
-    <Popover opened={opened} onChange={setOpened} withinPortal trapFocus returnFocus>
+    <Popover
+      opened={opened}
+      onChange={setOpened}
+      withinPortal
+      trapFocus
+      returnFocus
+    >
       <Tooltip label={formatPhone(phone)} disabled={opened}>
         <Popover.Target>
           <ActionIcon

@@ -1,13 +1,13 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-import { systemClock } from '@/server/clock';
-import { MONITOR_NOTE_MAX_CHARS } from '@/server/config';
-import { canActOnJourneys } from '@/server/console/access';
-import { consoleGate, readJson } from '@/server/console/api';
-import { noStoreJson } from '@/server/web-response';
-import { closeJourneyByMonitor } from '@/server/console/journey-actions';
-import { webContext } from '@/server/web-context';
-import { webDeps } from '@/server/web-deps';
+import { systemClock } from "@/server/clock";
+import { MONITOR_NOTE_MAX_CHARS } from "@/server/config";
+import { canActOnJourneys } from "@/server/console/access";
+import { consoleGate, readJson } from "@/server/console/api";
+import { noStoreJson } from "@/server/web-response";
+import { closeJourneyByMonitor } from "@/server/console/journey-actions";
+import { webContext } from "@/server/web-context";
+import { webDeps } from "@/server/web-deps";
 
 /**
  * A Monitor closes a Journey after calling the Traveller and hearing they have
@@ -15,20 +15,31 @@ import { webDeps } from '@/server/web-deps';
  * kept on the Journey for the Report.
  */
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-const NOT_FOUND = { error: 'No such Journey' };
-const Body = z.object({ note: z.string().trim().min(1, 'Say what the Traveller told you.').max(MONITOR_NOTE_MAX_CHARS) });
+const NOT_FOUND = { error: "No such Journey" };
+const Body = z.object({
+  note: z
+    .string()
+    .trim()
+    .min(1, "Say what the Traveller told you.")
+    .max(MONITOR_NOTE_MAX_CHARS),
+});
 
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ journeyId: string }> },
 ): Promise<Response> {
   const { db } = webContext();
-  const access = await consoleGate(request, db, systemClock.now(), { refusal: 'Closing a Journey is for Monitors and Admins' });
+  const access = await consoleGate(request, db, systemClock.now(), {
+    refusal: "Closing a Journey is for Monitors and Admins",
+  });
   if (access instanceof Response) return access;
   if (!canActOnJourneys(access.role)) {
-    return noStoreJson({ error: 'Closing a Journey is for Monitors and Admins' }, 403);
+    return noStoreJson(
+      { error: "Closing a Journey is for Monitors and Admins" },
+      403,
+    );
   }
 
   const id = z.uuid().safeParse((await params).journeyId);
@@ -44,11 +55,11 @@ export async function POST(
     note: body.note,
   });
   switch (outcome.kind) {
-    case 'closed':
+    case "closed":
       return noStoreJson({ closed: true });
-    case 'not_found':
+    case "not_found":
       return noStoreJson(NOT_FOUND, 404);
-    case 'not_underway':
-      return noStoreJson({ error: 'This Journey is no longer underway.' }, 409);
+    case "not_underway":
+      return noStoreJson({ error: "This Journey is no longer underway." }, 409);
   }
 }

@@ -1,7 +1,14 @@
-import { ActionIcon, Menu } from '@mantine/core';
-import { IconAlertTriangle, IconCircleCheck, IconClockPlus, IconDotsVertical, IconPhoneCall, IconTimeline } from '@tabler/icons-react';
+import { ActionIcon, Menu } from "@mantine/core";
+import {
+  IconAlertTriangle,
+  IconCircleCheck,
+  IconClockPlus,
+  IconDotsVertical,
+  IconPhoneCall,
+  IconTimeline,
+} from "@tabler/icons-react";
 
-import { monitorAlertLabel } from '@/server/domain/live-board';
+import { monitorAlertLabel } from "@/server/domain/live-board";
 
 /**
  * The per-row actions on the Live Board. The Timeline is for everyone who can
@@ -13,7 +20,7 @@ import { monitorAlertLabel } from '@/server/domain/live-board';
 export interface BoardAlertItem {
   readonly id: number;
   readonly purpose: string;
-  readonly exhaustionReason: 'undelivered' | 'unacknowledged' | null;
+  readonly exhaustionReason: "undelivered" | "unacknowledged" | null;
 }
 
 interface Props {
@@ -46,40 +53,62 @@ export function JourneyActionsMenu({
   return (
     <Menu position="bottom-end" withinPortal>
       <Menu.Target>
-        <ActionIcon variant="subtle" size="sm" aria-label={`Journey actions for ${travellerName}`}>
+        <ActionIcon
+          variant="subtle"
+          size="sm"
+          aria-label={`Journey actions for ${travellerName}`}
+        >
           <IconDotsVertical size={16} />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
-        <Menu.Item leftSection={<IconTimeline size={14} />} onClick={onTimeline}>
+        <Menu.Item
+          leftSection={<IconTimeline size={14} />}
+          onClick={onTimeline}
+        >
           Timeline
         </Menu.Item>
         {canAct && (
           <>
             {canAcknowledge && (
-              <Menu.Item leftSection={<IconPhoneCall size={14} />} onClick={onAcknowledge}>
+              <Menu.Item
+                leftSection={<IconPhoneCall size={14} />}
+                onClick={onAcknowledge}
+              >
                 Acknowledge all flagged Check-ins
               </Menu.Item>
             )}
             {alerts.map((alert) => (
               <Menu.Item
                 key={alert.id}
-                {...(alert.exhaustionReason === null ? {} : { color: 'red' })}
+                {...(alert.exhaustionReason === null ? {} : { color: "red" })}
                 leftSection={<IconPhoneCall size={14} />}
                 onClick={() => onAcknowledgeAlert(alert)}
               >
-                Acknowledge {monitorAlertLabel(alert.purpose)} #{alert.id} (I am calling)
+                Acknowledge {monitorAlertLabel(alert.purpose)} #{alert.id} (I am
+                calling)
               </Menu.Item>
             ))}
             {canResolveIncident && (
-              <Menu.Item color="red" leftSection={<IconAlertTriangle size={14} />} onClick={onResolveIncident}>
+              <Menu.Item
+                color="red"
+                leftSection={<IconAlertTriangle size={14} />}
+                onClick={onResolveIncident}
+              >
                 Resolve Incident
               </Menu.Item>
             )}
-            <Menu.Item leftSection={<IconClockPlus size={14} />} onClick={onExtend}>
+            <Menu.Item
+              leftSection={<IconClockPlus size={14} />}
+              onClick={onExtend}
+            >
               Add time
             </Menu.Item>
-            <Menu.Item color="red" leftSection={<IconCircleCheck size={14} />} onClick={onClose}>
+            <Menu.Item
+              color="red"
+              leftSection={<IconCircleCheck size={14} />}
+              onClick={onClose}
+            >
               Close Journey
             </Menu.Item>
           </>

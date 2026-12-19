@@ -1,8 +1,8 @@
-import { devRouteDenial } from '@/dev/guard';
-import { collectConsoleState } from '@/dev/queries';
-import { getConfig } from '@/server/config';
-import { getDb } from '@/server/db/client';
-import { noStoreJson } from '@/server/web-response';
+import { devRouteDenial } from "@/dev/guard";
+import { collectConsoleState } from "@/dev/queries";
+import { getConfig } from "@/server/config";
+import { getDb } from "@/server/db/client";
+import { noStoreJson } from "@/server/web-response";
 
 /**
  * The dev console's data as JSON: the same Messages, Journeys and Jobs the `/dev`
@@ -13,7 +13,7 @@ import { noStoreJson } from '@/server/web-response';
 
 // The console reads live rows. Static optimisation would freeze the answer at
 // build time, when no database exists.
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request): Promise<Response> {
   const denial = devRouteDenial(request);
@@ -21,6 +21,6 @@ export async function GET(request: Request): Promise<Response> {
     return denial;
   }
 
-  const { db } = getDb(getConfig().databaseUrl, { role: 'owner' });
+  const { db } = getDb(getConfig().databaseUrl, { role: "owner" });
   return noStoreJson(await collectConsoleState(db));
 }

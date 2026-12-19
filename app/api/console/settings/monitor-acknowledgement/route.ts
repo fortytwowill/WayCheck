@@ -1,14 +1,14 @@
-import { z } from 'zod';
+import { z } from "zod";
 
-import { systemClock } from '@/server/clock';
+import { systemClock } from "@/server/clock";
 import {
   MONITOR_ACK_WAIT_MINUTES_MAX,
   MONITOR_ACK_WAIT_MINUTES_MIN,
-} from '@/server/config';
-import { ADMIN_ONLY, consoleGate, readJson } from '@/server/console/api';
-import { setCompanyMonitorAckTimeout } from '@/server/db/repo/person';
-import { noStoreJson } from '@/server/web-response';
-import { webContext } from '@/server/web-context';
+} from "@/server/config";
+import { ADMIN_ONLY, consoleGate, readJson } from "@/server/console/api";
+import { setCompanyMonitorAckTimeout } from "@/server/db/repo/person";
+import { noStoreJson } from "@/server/web-response";
+import { webContext } from "@/server/web-context";
 
 /**
  * How long a Monitor has to acknowledge a delivered alert before Waycheck
@@ -16,7 +16,7 @@ import { webContext } from '@/server/web-context';
  * future acknowledgement windows only, never a deadline already armed.
  */
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
 const MonitorAckBody = z.object({
   timeoutMin: z
@@ -34,7 +34,11 @@ export async function PUT(request: Request): Promise<Response> {
   const body = await readJson(request, MonitorAckBody);
   if (body instanceof Response) return body;
 
-  const saved = await setCompanyMonitorAckTimeout(db, access.companyId, body.timeoutMin);
-  if (!saved) return noStoreJson({ error: 'No such Company' }, 404);
+  const saved = await setCompanyMonitorAckTimeout(
+    db,
+    access.companyId,
+    body.timeoutMin,
+  );
+  if (!saved) return noStoreJson({ error: "No such Company" }, 404);
   return noStoreJson({ timeoutMin: body.timeoutMin });
 }

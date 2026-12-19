@@ -1,8 +1,15 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
-import { alias } from 'drizzle-orm/pg-core';
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
-import type { Executor } from '../client';
-import { company, heartbeat, journey, outage, person, type Outage } from '../schema';
+import type { Executor } from "../client";
+import {
+  company,
+  heartbeat,
+  journey,
+  outage,
+  person,
+  type Outage,
+} from "../schema";
 
 /**
  * Every read and write the Watchdog needs, plus the worker's own heartbeat
@@ -15,16 +22,20 @@ import { company, heartbeat, journey, outage, person, type Outage } from '../sch
  */
 
 /** The worker's row in `heartbeat`. One name per process. */
-export const WORKER_PROCESS = 'worker';
+export const WORKER_PROCESS = "worker";
 
 /**
  * The Watchdog's own row in `heartbeat`: when it last ran a check. The Live
  * Board counts down from it.
  */
-export const WATCHDOG_PROCESS = 'watchdog';
+export const WATCHDOG_PROCESS = "watchdog";
 
 /** Writes this process's beat. Called on a timer by the worker. */
-export async function recordBeat(exec: Executor, process: string, now: Date): Promise<void> {
+export async function recordBeat(
+  exec: Executor,
+  process: string,
+  now: Date,
+): Promise<void> {
   await exec
     .insert(heartbeat)
     .values({ process, beatAt: now, updatedAt: now })
@@ -35,7 +46,10 @@ export async function recordBeat(exec: Executor, process: string, now: Date): Pr
 }
 
 /** The last beat for a process, or null when it has never written one. */
-export async function readBeat(exec: Executor, process: string): Promise<Date | null> {
+export async function readBeat(
+  exec: Executor,
+  process: string,
+): Promise<Date | null> {
   const [row] = await exec
     .select({ beatAt: heartbeat.beatAt })
     .from(heartbeat)
@@ -45,7 +59,9 @@ export async function readBeat(exec: Executor, process: string): Promise<Date | 
 }
 
 /** The open outage, or `undefined` when Waycheck is not in Degraded Mode. */
-export async function findOpenOutage(exec: Executor): Promise<Outage | undefined> {
+export async function findOpenOutage(
+  exec: Executor,
+): Promise<Outage | undefined> {
   const [row] = await exec.select().from(outage).where(isNull(outage.endedAt));
   return row;
 }
@@ -56,7 +72,11 @@ export async function findOpenOutage(exec: Executor): Promise<Outage | undefined
  * The `outage_one_open` index makes a second open row impossible, so a race
  * between two Watchdog cycles resolves to one episode and one set of texts.
  */
-export async function openOutage(exec: Executor, reasons: string, now: Date): Promise<Outage> {
+export async function openOutage(
+  exec: Executor,
+  reasons: string,
+  now: Date,
+): Promise<Outage> {
   const [row] = await exec
     .insert(outage)
     .values({ startedAt: now, reasons, createdAt: now, updatedAt: now })
@@ -69,7 +89,7 @@ export async function openOutage(exec: Executor, reasons: string, now: Date): Pr
 
   const existing = await findOpenOutage(exec);
   if (!existing) {
-    throw new Error('outage: the insert conflicted but no open outage exists');
+    throw new Error("outage: the insert conflicted but no open outage exists");
   }
   return existing;
 }
@@ -121,7 +141,10 @@ export async function closeOutage(
  * Returns 0 when the pg-boss schema does not exist yet: a Watchdog started
  * before the worker's first run has no jobs to be late.
  */
-export async function countOverdueJobs(exec: Executor, cutoff: Date): Promise<number> {
+export async function countOverdueJobs(
+  exec: Executor,
+  cutoff: Date,
+): Promise<number> {
   const present = await exec.execute<{ present: boolean }>(
     sql`select to_regclass('pgboss.job') is not null as present`,
   );
@@ -164,8 +187,8 @@ export async function findUnderwayJourneys(
   exec: Executor,
   companyId?: string,
 ): Promise<readonly UnderwayJourney[]> {
-  const traveller = alias(person, 'traveller');
-  const monitor = alias(person, 'monitor');
+  const traveller = alias(person, "traveller");
+  const monitor = alias(person, "monitor");
 
   return exec
     .select({
@@ -185,7 +208,7 @@ export async function findUnderwayJourneys(
     .innerJoin(monitor, eq(monitor.id, journey.monitorId))
     .where(
       and(
-        eq(journey.state, 'underway'),
+        eq(journey.state, "underway"),
         companyId === undefined ? undefined : eq(journey.companyId, companyId),
       ),
     );

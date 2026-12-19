@@ -1,12 +1,12 @@
-import type { Tx } from '../db/client';
-import { linkInboundToJourney } from '../db/repo/message-log';
-import { PG_INT_MAX, type Company, type Person } from '../db/schema';
-import type { Deps } from '../deps';
-import { monitorAckConfirmation } from '../domain/messages';
-import type { PendingJob } from '../jobs/queues';
-import { acknowledgeMonitorAlert } from '../monitor-alerts';
-import { queueText } from '../outbox';
-import type { InboundResult } from './handle-inbound';
+import type { Tx } from "../db/client";
+import { linkInboundToJourney } from "../db/repo/message-log";
+import { PG_INT_MAX, type Company, type Person } from "../db/schema";
+import type { Deps } from "../deps";
+import { monitorAckConfirmation } from "../domain/messages";
+import type { PendingJob } from "../jobs/queues";
+import { acknowledgeMonitorAlert } from "../monitor-alerts";
+import { queueText } from "../outbox";
+import type { InboundResult } from "./handle-inbound";
 
 /**
  * A Monitor's `ACK <id>` text (Issue C2a). Only the exact reference form is
@@ -38,26 +38,33 @@ export interface MonitorAckContext {
 }
 
 /** Acknowledges one alert by SMS and queues the confirmation text, in the inbound transaction. */
-export async function handleMonitorAck(ctx: MonitorAckContext): Promise<InboundResult> {
+export async function handleMonitorAck(
+  ctx: MonitorAckContext,
+): Promise<InboundResult> {
   const outcome = await acknowledgeMonitorAlert(ctx.exec, {
     companyId: ctx.company.id,
     alertId: ctx.alertId,
     now: ctx.now,
-    actor: { source: 'sms', personId: ctx.monitor.id },
+    actor: { source: "sms", personId: ctx.monitor.id },
   });
 
-  if (outcome.kind !== 'acknowledged') {
+  if (outcome.kind !== "acknowledged") {
     // Invariant 1: a reference that did not take effect is visible without
     // unmasking the sender's phone number.
-    ctx.deps.log.info('monitor ACK text did not acknowledge an alert', {
+    ctx.deps.log.info("monitor ACK text did not acknowledge an alert", {
       alertId: ctx.alertId,
       personId: ctx.monitor.id,
       outcome: outcome.kind,
     });
-    return { handled: false, reason: 'no_pending_monitor_alert' };
+    return { handled: false, reason: "no_pending_monitor_alert" };
   }
 
-  await linkInboundToJourney(ctx.exec, ctx.inboundId, outcome.journeyId, ctx.now);
+  await linkInboundToJourney(
+    ctx.exec,
+    ctx.inboundId,
+    outcome.journeyId,
+    ctx.now,
+  );
   await queueText(
     ctx.exec,
     ctx.jobs,
@@ -65,13 +72,13 @@ export async function handleMonitorAck(ctx: MonitorAckContext): Promise<InboundR
       companyId: ctx.company.id,
       personId: ctx.monitor.id,
       journeyId: outcome.journeyId,
-      purpose: 'monitor_alert_acknowledged',
+      purpose: "monitor_alert_acknowledged",
       body: monitorAckConfirmation({ alertId: ctx.alertId }),
       dedupeKey: `monitor_alert_acknowledged:${String(ctx.alertId)}`,
     },
     ctx.now,
   );
-  ctx.deps.log.info('monitor alert acknowledged by SMS', {
+  ctx.deps.log.info("monitor alert acknowledged by SMS", {
     alertId: ctx.alertId,
     personId: ctx.monitor.id,
     journeyId: outcome.journeyId,

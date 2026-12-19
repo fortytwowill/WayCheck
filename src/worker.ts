@@ -1,17 +1,17 @@
-import { MS_PER_SECOND, systemClock } from './server/clock';
-import { getConfig } from './server/config';
-import { startErrorReporting } from './server/error-reporting';
-import { getDb } from './server/db/client';
-import { recordBeat, WORKER_PROCESS } from './server/db/repo/watchdog';
-import type { Deps } from './server/deps';
-import { createGateway } from './server/gateway/create-gateway';
-import { createMailer } from './server/mail/create-mailer';
-import { assertTimeZoneAgreement } from './server/tz-guard';
-import { startTracing } from './server/tracing';
-import { assertLocalDatabaseTarget } from './server/db/target';
-import { startBoss } from './server/jobs/boss';
-import { createRegistry } from './server/jobs/registry';
-import { createLogger } from './server/log';
+import { MS_PER_SECOND, systemClock } from "./server/clock";
+import { getConfig } from "./server/config";
+import { startErrorReporting } from "./server/error-reporting";
+import { getDb } from "./server/db/client";
+import { recordBeat, WORKER_PROCESS } from "./server/db/repo/watchdog";
+import type { Deps } from "./server/deps";
+import { createGateway } from "./server/gateway/create-gateway";
+import { createMailer } from "./server/mail/create-mailer";
+import { assertTimeZoneAgreement } from "./server/tz-guard";
+import { startTracing } from "./server/tracing";
+import { assertLocalDatabaseTarget } from "./server/db/target";
+import { startBoss } from "./server/jobs/boss";
+import { createRegistry } from "./server/jobs/registry";
+import { createLogger } from "./server/log";
 
 /**
  * The `worker` process: the half of Waycheck that watches the clock. Nothing
@@ -25,21 +25,21 @@ import { createLogger } from './server/log';
 
 async function main(): Promise<void> {
   // No-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set (docs/.env.example).
-  startTracing('worker');
-  assertLocalDatabaseTarget('worker');
+  startTracing("worker");
+  assertLocalDatabaseTarget("worker");
   const config = getConfig();
 
   const { db, close } = getDb(config.databaseUrl);
 
-  startErrorReporting(config, 'worker');
+  startErrorReporting(config, "worker");
   const log = createLogger(
     { level: config.logLevel, now: () => systemClock.now() },
-    { process: 'worker' },
+    { process: "worker" },
   );
 
   // Before any job runs: a worker that disagrees with the web process about a
   // zone would fire Check-ins an hour from where the Traveller was told.
-  await assertTimeZoneAgreement({ db, log, process: 'worker' });
+  await assertTimeZoneAgreement({ db, log, process: "worker" });
 
   const boss = await startBoss({ connectionString: config.databaseUrl, log });
 
@@ -67,7 +67,7 @@ async function main(): Promise<void> {
     } catch (error: unknown) {
       // Invariant 1. A missed beat makes the Watchdog declare Degraded Mode, so
       // the reason it was missed has to be readable afterwards.
-      log.error('worker: the heartbeat write failed', { error });
+      log.error("worker: the heartbeat write failed", { error });
     }
   };
 
@@ -87,17 +87,17 @@ async function main(): Promise<void> {
   const shutdown = async (signal: NodeJS.Signals): Promise<void> => {
     if (stopping) return;
     stopping = true;
-    log.info('worker stopping', { signal });
+    log.info("worker stopping", { signal });
     clearInterval(heartbeatTimer);
     try {
       await boss.stop();
     } finally {
       await close();
-      log.info('worker stopped');
+      log.info("worker stopped");
     }
   };
 
-  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.on(signal, () => {
       void shutdown(signal);
     });

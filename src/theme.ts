@@ -1,5 +1,5 @@
-import { Card, createTheme, type CSSVariablesResolver } from '@mantine/core';
-import surfaces from './components/ui/surfaces.module.css';
+import { Card, createTheme, type CSSVariablesResolver } from "@mantine/core";
+import surfaces from "./components/ui/surfaces.module.css";
 
 /**
  * Copied from the iCTRL theme per docs/FRONTEND.md. The code is unchanged; the
@@ -11,20 +11,21 @@ import surfaces from './components/ui/surfaces.module.css';
  * that possible.
  */
 const FONT_SANS = '"Outfit", system-ui, -apple-system, "Segoe UI", sans-serif';
-const FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
+const FONT_MONO =
+  '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
 /**
  * The brand gradient, kept exactly as iCTRL defines it.
  * Use with <Text variant="gradient" gradient={BRAND_GRADIENT}>.
  */
 export const BRAND_GRADIENT = {
-  from: 'hsl(208, 90%, 52%)',
-  to: 'hsl(28, 92%, 54%)',
+  from: "hsl(208, 90%, 52%)",
+  to: "hsl(28, 92%, 54%)",
   deg: 105,
 };
 
 export const theme = createTheme({
-  primaryColor: 'blue',
+  primaryColor: "blue",
   // Mantine's default light shade (6) puts white button text at 3.56:1; 8 is 5.02:1.
   primaryShade: { light: 8, dark: 8 },
   // Mantine ignores the device's "reduce motion" setting unless the theme asks.
@@ -33,39 +34,43 @@ export const theme = createTheme({
   fontFamilyMonospace: FONT_MONO,
   headings: {
     fontFamily: FONT_SANS,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   components: {
     Button: {
       defaultProps: {
-        radius: 'md',
+        radius: "md",
       },
     },
     Card: Card.extend({
       defaultProps: {
-        radius: 'md',
+        radius: "md",
         withBorder: true,
       },
       // variant="glass" has one definition, here, so the treatment themes with
       // the rest of the app and can be retired in one edit.
       classNames: (_theme, props: { variant?: string }) =>
-        props.variant === 'glass' ? { root: surfaces.glass } : {},
+        props.variant === "glass" ? { root: surfaces.glass } : {},
     }),
     TextInput: {
       defaultProps: {
-        radius: 'md',
+        radius: "md",
       },
     },
     Select: {
       defaultProps: {
-        radius: 'md',
+        radius: "md",
       },
     },
     // Both menus hang from the right edge of their button (position="bottom-end"),
     // so they grow out of that corner. A menu placed elsewhere sets its own transition.
     Menu: {
       defaultProps: {
-        transitionProps: { transition: 'pop-top-right', duration: 150, timingFunction: 'ease-out' },
+        transitionProps: {
+          transition: "pop-top-right",
+          duration: 150,
+          timingFunction: "ease-out",
+        },
       },
     },
     // A dialog's entrance is the keyframe in app/globals.css, which also plays for
@@ -89,12 +94,12 @@ export const theme = createTheme({
 export const cssVariablesResolver: CSSVariablesResolver = () => ({
   variables: {},
   light: {
-    '--mantine-color-dimmed': '#6c757d',
-    '--mantine-color-red-text': 'var(--mantine-color-red-8)',
-    '--mantine-color-error': 'var(--mantine-color-red-8)',
+    "--mantine-color-dimmed": "#6c757d",
+    "--mantine-color-red-text": "var(--mantine-color-red-8)",
+    "--mantine-color-error": "var(--mantine-color-red-8)",
   },
   dark: {
-    '--mantine-color-dimmed': 'var(--mantine-color-dark-1)',
-    '--mantine-color-error': 'var(--mantine-color-red-5)',
+    "--mantine-color-dimmed": "var(--mantine-color-dark-1)",
+    "--mantine-color-error": "var(--mantine-color-red-5)",
   },
 });

@@ -1,11 +1,11 @@
-'use client';
+"use client";
 
-import { ActionIcon, Tooltip } from '@mantine/core';
-import { notifications } from '@mantine/notifications';
-import { IconLogout } from '@tabler/icons-react';
-import { createAuthClient } from 'better-auth/react';
-import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { ActionIcon, Tooltip } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
+import { IconLogout } from "@tabler/icons-react";
+import { createAuthClient } from "better-auth/react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 /**
  * Ends the Console session. Better Auth deletes the session row and clears the
@@ -18,7 +18,10 @@ import { useState } from 'react';
 
 const authClient = createAuthClient();
 
-export function useSignOut(): { readonly busy: boolean; readonly signOut: () => Promise<void> } {
+export function useSignOut(): {
+  readonly busy: boolean;
+  readonly signOut: () => Promise<void>;
+} {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
 
@@ -27,13 +30,17 @@ export function useSignOut(): { readonly busy: boolean; readonly signOut: () => 
     try {
       const result = await authClient.signOut();
       if (!result.error) {
-        router.replace('/sign-in');
+        router.replace("/sign-in");
         return;
       }
     } catch {
       // No answer at all: the same message as a refusal.
     }
-    notifications.show({ color: 'red', message: 'Could not sign out. Try again.', autoClose: false });
+    notifications.show({
+      color: "red",
+      message: "Could not sign out. Try again.",
+      autoClose: false,
+    });
     setBusy(false);
   };
 

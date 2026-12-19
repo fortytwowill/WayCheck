@@ -149,12 +149,8 @@
           "name": "approval_company_id_company_id_fk",
           "tableFrom": "approval",
           "tableTo": "company",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -162,12 +158,8 @@
           "name": "approval_journey_id_journey_id_fk",
           "tableFrom": "approval",
           "tableTo": "journey",
-          "columnsFrom": [
-            "journey_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["journey_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -175,12 +167,8 @@
           "name": "approval_arrival_extension_id_arrival_extension_id_fk",
           "tableFrom": "approval",
           "tableTo": "arrival_extension",
-          "columnsFrom": [
-            "arrival_extension_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["arrival_extension_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -188,12 +176,8 @@
           "name": "approval_asked_person_id_person_id_fk",
           "tableFrom": "approval",
           "tableTo": "person",
-          "columnsFrom": [
-            "asked_person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["asked_person_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -201,12 +185,8 @@
           "name": "approval_decided_by_person_id_person_id_fk",
           "tableFrom": "approval",
           "tableTo": "person",
-          "columnsFrom": [
-            "decided_by_person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["decided_by_person_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -216,9 +196,7 @@
         "approval_extension_uniq": {
           "name": "approval_extension_uniq",
           "nullsNotDistinct": false,
-          "columns": [
-            "arrival_extension_id"
-          ]
+          "columns": ["arrival_extension_id"]
         }
       },
       "policies": {
@@ -226,9 +204,7 @@
           "name": "company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "company_id = app.current_company_id()",
           "withCheck": "company_id = app.current_company_id()"
         }
@@ -322,12 +298,8 @@
           "name": "arrival_extension_journey_id_journey_id_fk",
           "tableFrom": "arrival_extension",
           "tableTo": "journey",
-          "columnsFrom": [
-            "journey_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["journey_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -335,12 +307,8 @@
           "name": "arrival_extension_requested_by_user_id_auth_user_id_fk",
           "tableFrom": "arrival_extension",
           "tableTo": "auth_user",
-          "columnsFrom": [
-            "requested_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["requested_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -350,10 +318,7 @@
         "arrival_extension_journey_seq_uniq": {
           "name": "arrival_extension_journey_seq_uniq",
           "nullsNotDistinct": false,
-          "columns": [
-            "journey_id",
-            "seq"
-          ]
+          "columns": ["journey_id", "seq"]
         }
       },
       "policies": {
@@ -361,9 +326,7 @@
           "name": "journey_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "exists (select 1 from journey j where j.id = journey_id and j.company_id = app.current_company_id())",
           "withCheck": "exists (select 1 from journey j where j.id = journey_id and j.company_id = app.current_company_id())"
         }
@@ -491,12 +454,8 @@
           "name": "auth_account_user_id_auth_user_id_fk",
           "tableFrom": "auth_account",
           "tableTo": "auth_user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -573,12 +532,8 @@
           "name": "auth_invitation_organization_id_auth_organization_id_fk",
           "tableFrom": "auth_invitation",
           "tableTo": "auth_organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -586,12 +541,8 @@
           "name": "auth_invitation_inviter_id_auth_user_id_fk",
           "tableFrom": "auth_invitation",
           "tableTo": "auth_user",
-          "columnsFrom": [
-            "inviter_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["inviter_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -681,12 +632,8 @@
           "name": "auth_member_organization_id_auth_organization_id_fk",
           "tableFrom": "auth_member",
           "tableTo": "auth_organization",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["organization_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -694,12 +641,8 @@
           "name": "auth_member_user_id_auth_user_id_fk",
           "tableFrom": "auth_member",
           "tableTo": "auth_user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -862,12 +805,8 @@
           "name": "auth_session_user_id_auth_user_id_fk",
           "tableFrom": "auth_session",
           "tableTo": "auth_user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1060,12 +999,8 @@
           "name": "bug_report_reporter_user_id_auth_user_id_fk",
           "tableFrom": "bug_report",
           "tableTo": "auth_user",
-          "columnsFrom": [
-            "reporter_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["reporter_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1177,12 +1112,8 @@
           "name": "check_in_journey_id_journey_id_fk",
           "tableFrom": "check_in",
           "tableTo": "journey",
-          "columnsFrom": [
-            "journey_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["journey_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1192,10 +1123,7 @@
         "check_in_journey_seq_uniq": {
           "name": "check_in_journey_seq_uniq",
           "nullsNotDistinct": false,
-          "columns": [
-            "journey_id",
-            "seq"
-          ]
+          "columns": ["journey_id", "seq"]
         }
       },
       "policies": {
@@ -1203,9 +1131,7 @@
           "name": "journey_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "exists (select 1 from journey j where j.id = journey_id and j.company_id = app.current_company_id())",
           "withCheck": "exists (select 1 from journey j where j.id = journey_id and j.company_id = app.current_company_id())"
         }
@@ -1264,9 +1190,7 @@
         "company_sms_number_unique": {
           "name": "company_sms_number_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "sms_number"
-          ]
+          "columns": ["sms_number"]
         }
       },
       "policies": {
@@ -1274,9 +1198,7 @@
           "name": "company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "id = app.current_company_id()",
           "withCheck": "id = app.current_company_id()"
         }
@@ -1373,12 +1295,8 @@
           "name": "company_credential_company_id_company_id_fk",
           "tableFrom": "company_credential",
           "tableTo": "company",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1390,9 +1308,7 @@
           "name": "company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "company_id = app.current_company_id()",
           "withCheck": "company_id = app.current_company_id()"
         }
@@ -1455,12 +1371,8 @@
           "name": "declared_condition_journey_id_journey_id_fk",
           "tableFrom": "declared_condition",
           "tableTo": "journey",
-          "columnsFrom": [
-            "journey_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["journey_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1472,9 +1384,7 @@
           "name": "journey_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "exists (select 1 from journey j where j.id = journey_id and j.company_id = app.current_company_id())",
           "withCheck": "exists (select 1 from journey j where j.id = journey_id and j.company_id = app.current_company_id())"
         }
@@ -1702,12 +1612,8 @@
           "name": "enrolment_company_id_company_id_fk",
           "tableFrom": "enrolment",
           "tableTo": "company",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1715,12 +1621,8 @@
           "name": "enrolment_invited_by_user_id_auth_user_id_fk",
           "tableFrom": "enrolment",
           "tableTo": "auth_user",
-          "columnsFrom": [
-            "invited_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["invited_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1728,12 +1630,8 @@
           "name": "enrolment_decided_by_user_id_auth_user_id_fk",
           "tableFrom": "enrolment",
           "tableTo": "auth_user",
-          "columnsFrom": [
-            "decided_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["decided_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1741,12 +1639,8 @@
           "name": "enrolment_person_id_person_id_fk",
           "tableFrom": "enrolment",
           "tableTo": "person",
-          "columnsFrom": [
-            "person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["person_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1756,9 +1650,7 @@
         "enrolment_token_uniq": {
           "name": "enrolment_token_uniq",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {
@@ -1766,9 +1658,7 @@
           "name": "company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "company_id = app.current_company_id()",
           "withCheck": "company_id = app.current_company_id()"
         }
@@ -1847,12 +1737,8 @@
           "name": "fallback_company_id_company_id_fk",
           "tableFrom": "fallback",
           "tableTo": "company",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -1860,12 +1746,8 @@
           "name": "fallback_person_id_person_id_fk",
           "tableFrom": "fallback",
           "tableTo": "person",
-          "columnsFrom": [
-            "person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["person_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -1875,20 +1757,12 @@
         "fallback_company_ladder_position_uniq": {
           "name": "fallback_company_ladder_position_uniq",
           "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "ladder",
-            "position"
-          ]
+          "columns": ["company_id", "ladder", "position"]
         },
         "fallback_company_ladder_person_uniq": {
           "name": "fallback_company_ladder_person_uniq",
           "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "ladder",
-            "person_id"
-          ]
+          "columns": ["company_id", "ladder", "person_id"]
         }
       },
       "policies": {
@@ -1896,9 +1770,7 @@
           "name": "company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "company_id = app.current_company_id()",
           "withCheck": "company_id = app.current_company_id()"
         }
@@ -2048,12 +1920,8 @@
           "name": "incident_company_id_company_id_fk",
           "tableFrom": "incident",
           "tableTo": "company",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2061,12 +1929,8 @@
           "name": "incident_journey_id_journey_id_fk",
           "tableFrom": "incident",
           "tableTo": "journey",
-          "columnsFrom": [
-            "journey_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["journey_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2074,12 +1938,8 @@
           "name": "incident_resolved_by_user_id_auth_user_id_fk",
           "tableFrom": "incident",
           "tableTo": "auth_user",
-          "columnsFrom": [
-            "resolved_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["resolved_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2091,9 +1951,7 @@
           "name": "company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "company_id = app.current_company_id()",
           "withCheck": "company_id = app.current_company_id()"
         }
@@ -2378,12 +2236,8 @@
           "name": "journey_company_id_company_id_fk",
           "tableFrom": "journey",
           "tableTo": "company",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2391,12 +2245,8 @@
           "name": "journey_traveller_id_person_id_fk",
           "tableFrom": "journey",
           "tableTo": "person",
-          "columnsFrom": [
-            "traveller_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["traveller_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2404,12 +2254,8 @@
           "name": "journey_monitor_id_person_id_fk",
           "tableFrom": "journey",
           "tableTo": "person",
-          "columnsFrom": [
-            "monitor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["monitor_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2417,12 +2263,8 @@
           "name": "journey_closed_by_user_id_auth_user_id_fk",
           "tableFrom": "journey",
           "tableTo": "auth_user",
-          "columnsFrom": [
-            "closed_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["closed_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2434,9 +2276,7 @@
           "name": "company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "company_id = app.current_company_id()",
           "withCheck": "company_id = app.current_company_id()"
         }
@@ -2706,12 +2546,8 @@
           "name": "message_log_company_id_company_id_fk",
           "tableFrom": "message_log",
           "tableTo": "company",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2719,12 +2555,8 @@
           "name": "message_log_person_id_person_id_fk",
           "tableFrom": "message_log",
           "tableTo": "person",
-          "columnsFrom": [
-            "person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["person_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2732,12 +2564,8 @@
           "name": "message_log_journey_id_journey_id_fk",
           "tableFrom": "message_log",
           "tableTo": "journey",
-          "columnsFrom": [
-            "journey_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["journey_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -2745,12 +2573,8 @@
           "name": "message_log_monitor_alert_id_monitor_alert_id_fk",
           "tableFrom": "message_log",
           "tableTo": "monitor_alert",
-          "columnsFrom": [
-            "monitor_alert_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["monitor_alert_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -2762,9 +2586,7 @@
           "name": "company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "company_id = app.current_company_id()",
           "withCheck": "company_id = app.current_company_id()"
         }
@@ -2833,12 +2655,8 @@
           "name": "messaging_health_company_id_company_id_fk",
           "tableFrom": "messaging_health",
           "tableTo": "company",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2850,9 +2668,7 @@
           "name": "company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "company_id = app.current_company_id()",
           "withCheck": "company_id = app.current_company_id()"
         }
@@ -3023,12 +2839,8 @@
           "name": "monitor_alert_company_id_company_id_fk",
           "tableFrom": "monitor_alert",
           "tableTo": "company",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3036,12 +2848,8 @@
           "name": "monitor_alert_journey_id_journey_id_fk",
           "tableFrom": "monitor_alert",
           "tableTo": "journey",
-          "columnsFrom": [
-            "journey_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["journey_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3049,12 +2857,8 @@
           "name": "monitor_alert_acknowledged_by_person_id_person_id_fk",
           "tableFrom": "monitor_alert",
           "tableTo": "person",
-          "columnsFrom": [
-            "acknowledged_by_person_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["acknowledged_by_person_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -3062,12 +2866,8 @@
           "name": "monitor_alert_acknowledged_by_user_id_auth_user_id_fk",
           "tableFrom": "monitor_alert",
           "tableTo": "auth_user",
-          "columnsFrom": [
-            "acknowledged_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["acknowledged_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -3077,10 +2877,7 @@
         "monitor_alert_company_origin_uniq": {
           "name": "monitor_alert_company_origin_uniq",
           "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "origin_key"
-          ]
+          "columns": ["company_id", "origin_key"]
         }
       },
       "policies": {
@@ -3088,9 +2885,7 @@
           "name": "company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "company_id = app.current_company_id()",
           "withCheck": "company_id = app.current_company_id()"
         }
@@ -3313,12 +3108,8 @@
           "name": "person_company_id_company_id_fk",
           "tableFrom": "person",
           "tableTo": "company",
-          "columnsFrom": [
-            "company_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["company_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -3328,10 +3119,7 @@
         "person_company_phone_uniq": {
           "name": "person_company_phone_uniq",
           "nullsNotDistinct": false,
-          "columns": [
-            "company_id",
-            "phone"
-          ]
+          "columns": ["company_id", "phone"]
         }
       },
       "policies": {
@@ -3339,9 +3127,7 @@
           "name": "company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "company_id = app.current_company_id()",
           "withCheck": "company_id = app.current_company_id()"
         }
@@ -3443,12 +3229,8 @@
           "name": "source_check_journey_id_journey_id_fk",
           "tableFrom": "source_check",
           "tableTo": "journey",
-          "columnsFrom": [
-            "journey_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["journey_id"],
+          "columnsTo": ["id"],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -3460,9 +3242,7 @@
           "name": "journey_company_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
-          "to": [
-            "waycheck_app"
-          ],
+          "to": ["waycheck_app"],
           "using": "exists (select 1 from journey j where j.id = journey_id and j.company_id = app.current_company_id())",
           "withCheck": "exists (select 1 from journey j where j.id = journey_id and j.company_id = app.current_company_id())"
         }
@@ -3526,12 +3306,7 @@
     "public.approval_state": {
       "name": "approval_state",
       "schema": "public",
-      "values": [
-        "pending",
-        "approved",
-        "denied",
-        "withdrawn"
-      ]
+      "values": ["pending", "approved", "denied", "withdrawn"]
     },
     "public.check_in_state": {
       "name": "check_in_state",
@@ -3548,11 +3323,7 @@
     "public.consent_status": {
       "name": "consent_status",
       "schema": "public",
-      "values": [
-        "pending",
-        "granted",
-        "revoked"
-      ]
+      "values": ["pending", "granted", "revoked"]
     },
     "public.declaration_step": {
       "name": "declaration_step",
@@ -3575,29 +3346,17 @@
     "public.enrolment_state": {
       "name": "enrolment_state",
       "schema": "public",
-      "values": [
-        "invited",
-        "submitted",
-        "approved",
-        "rejected",
-        "cancelled"
-      ]
+      "values": ["invited", "submitted", "approved", "rejected", "cancelled"]
     },
     "public.fallback_ladder": {
       "name": "fallback_ladder",
       "schema": "public",
-      "values": [
-        "monitor",
-        "approver"
-      ]
+      "values": ["monitor", "approver"]
     },
     "public.incident_state": {
       "name": "incident_state",
       "schema": "public",
-      "values": [
-        "open",
-        "resolved"
-      ]
+      "values": ["open", "resolved"]
     },
     "public.journey_state": {
       "name": "journey_state",
@@ -3614,18 +3373,12 @@
     "public.message_channel": {
       "name": "message_channel",
       "schema": "public",
-      "values": [
-        "sms",
-        "voice"
-      ]
+      "values": ["sms", "voice"]
     },
     "public.message_direction": {
       "name": "message_direction",
       "schema": "public",
-      "values": [
-        "inbound",
-        "outbound"
-      ]
+      "values": ["inbound", "outbound"]
     },
     "public.message_status": {
       "name": "message_status",
@@ -3644,50 +3397,27 @@
     "public.monitor_alert_stage": {
       "name": "monitor_alert_stage",
       "schema": "public",
-      "values": [
-        "sms",
-        "sms_retry",
-        "voice"
-      ]
+      "values": ["sms", "sms_retry", "voice"]
     },
     "public.night_travel_answer": {
       "name": "night_travel_answer",
       "schema": "public",
-      "values": [
-        "yes",
-        "no",
-        "unsure"
-      ]
+      "values": ["yes", "no", "unsure"]
     },
     "public.person_role": {
       "name": "person_role",
       "schema": "public",
-      "values": [
-        "traveller",
-        "monitor",
-        "approver"
-      ]
+      "values": ["traveller", "monitor", "approver"]
     },
     "public.phone_coverage": {
       "name": "phone_coverage",
       "schema": "public",
-      "values": [
-        "yes",
-        "no",
-        "unsure"
-      ]
+      "values": ["yes", "no", "unsure"]
     },
     "public.road_condition": {
       "name": "road_condition",
       "schema": "public",
-      "values": [
-        "dry",
-        "wet",
-        "snow",
-        "ice",
-        "closure",
-        "other"
-      ]
+      "values": ["dry", "wet", "snow", "ice", "closure", "other"]
     },
     "public.weather_condition": {
       "name": "weather_condition",

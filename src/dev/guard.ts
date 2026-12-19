@@ -1,8 +1,8 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, timingSafeEqual } from "node:crypto";
 
-import { getConfig, type Config } from '@/server/config';
-import { createLogger, type Logger } from '@/server/log';
-import { systemClock } from '@/server/clock';
+import { getConfig, type Config } from "@/server/config";
+import { createLogger, type Logger } from "@/server/log";
+import { systemClock } from "@/server/clock";
 
 /**
  * Safety invariant 9: development tools never reach production. Every dev page
@@ -17,17 +17,17 @@ import { systemClock } from '@/server/clock';
  */
 
 export class DevToolsDisabledError extends Error {
-  override readonly name = 'DevToolsDisabledError';
+  override readonly name = "DevToolsDisabledError";
 }
 
 /** Host-only session cookie set by the unlock page. Rotating the token revokes it. */
-export const DEV_TOOLS_SESSION_COOKIE = '__Host-waycheck-dev-tools';
+export const DEV_TOOLS_SESSION_COOKIE = "__Host-waycheck-dev-tools";
 
-const SESSION_MESSAGE = 'waycheck-dev-tools-session-v1';
+const SESSION_MESSAGE = "waycheck-dev-tools-session-v1";
 
 function constantTimeEqual(left: string, right: string): boolean {
-  const a = Buffer.from(left, 'utf8');
-  const b = Buffer.from(right, 'utf8');
+  const a = Buffer.from(left, "utf8");
+  const b = Buffer.from(right, "utf8");
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
@@ -37,22 +37,24 @@ function constantTimeEqual(left: string, right: string): boolean {
  */
 export function requireDevToolsToken(config: Config = getConfig()): string {
   if (!config.devToolsEnabled) {
-    throw new DevToolsDisabledError('DEV_TOOLS_ENABLED is not true.');
+    throw new DevToolsDisabledError("DEV_TOOLS_ENABLED is not true.");
   }
   // Unreachable through loadConfig, which refuses this combination at startup.
   // Kept because an unreachable guard costs one comparison and a removed one
   // costs a production console.
-  if (config.nodeEnv === 'production') {
-    throw new DevToolsDisabledError('Development tools are never served in production.');
+  if (config.nodeEnv === "production") {
+    throw new DevToolsDisabledError(
+      "Development tools are never served in production.",
+    );
   }
   if (!config.devToolsToken) {
-    throw new DevToolsDisabledError('DEV_TOOLS_TOKEN is required.');
+    throw new DevToolsDisabledError("DEV_TOOLS_TOKEN is required.");
   }
   return config.devToolsToken;
 }
 
 function sessionDigest(token: string): string {
-  return createHmac('sha256', token).update(SESSION_MESSAGE).digest('hex');
+  return createHmac("sha256", token).update(SESSION_MESSAGE).digest("hex");
 }
 
 /**
@@ -64,11 +66,15 @@ export function devToolsSessionFor(
   candidate: unknown,
   config: Config = getConfig(),
 ): string | undefined {
-  if (!config.devToolsEnabled || config.nodeEnv === 'production') {
+  if (!config.devToolsEnabled || config.nodeEnv === "production") {
     return undefined;
   }
   const token = config.devToolsToken;
-  if (!token || typeof candidate !== 'string' || !constantTimeEqual(candidate, token)) {
+  if (
+    !token ||
+    typeof candidate !== "string" ||
+    !constantTimeEqual(candidate, token)
+  ) {
     return undefined;
   }
   return sessionDigest(token);
@@ -80,15 +86,15 @@ function sessionCookieValue(cookieHeader: string | null): string | undefined {
     return undefined;
   }
   let value: string | undefined;
-  for (const part of cookieHeader.split(';')) {
-    const [name, ...rest] = part.trim().split('=');
+  for (const part of cookieHeader.split(";")) {
+    const [name, ...rest] = part.trim().split("=");
     if (name !== DEV_TOOLS_SESSION_COOKIE) {
       continue;
     }
     if (value !== undefined) {
       return undefined;
     }
-    value = rest.join('=');
+    value = rest.join("=");
   }
   return value;
 }
@@ -98,18 +104,29 @@ function sessionCookieValue(cookieHeader: string | null): string | undefined {
  * configured, and the request's Cookie header carries the single session cookie
  * derived from that token. Missing, duplicate or wrong cookies are refused.
  */
-export function assertDevTools(cookieHeader: string | null, config: Config = getConfig()): void {
+export function assertDevTools(
+  cookieHeader: string | null,
+  config: Config = getConfig(),
+): void {
   const token = requireDevToolsToken(config);
   const supplied = sessionCookieValue(cookieHeader);
-  if (supplied === undefined || !constantTimeEqual(supplied, sessionDigest(token))) {
-    throw new DevToolsDisabledError('The development tools session cookie is missing or invalid.');
+  if (
+    supplied === undefined ||
+    !constantTimeEqual(supplied, sessionDigest(token))
+  ) {
+    throw new DevToolsDisabledError(
+      "The development tools session cookie is missing or invalid.",
+    );
   }
 }
 
 /** A logger for the dev surfaces. Dev code builds its own so nothing else does. */
 export function devLogger(): Logger {
-  return createLogger({ level: getConfig().logLevel, now: () => systemClock.now() }).child({
-    surface: 'dev-tools',
+  return createLogger({
+    level: getConfig().logLevel,
+    now: () => systemClock.now(),
+  }).child({
+    surface: "dev-tools",
   });
 }
 
@@ -123,13 +140,16 @@ export function devLogger(): Logger {
  */
 export function devRouteDenial(request: Request): Response | undefined {
   try {
-    assertDevTools(request.headers.get('cookie'));
+    assertDevTools(request.headers.get("cookie"));
     return undefined;
   } catch (error: unknown) {
-    devLogger().warn('dev route refused', {
+    devLogger().warn("dev route refused", {
       path: new URL(request.url).pathname,
       reason: error instanceof Error ? error.message : String(error),
     });
-    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    return new Response(null, {
+      status: 404,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 }

@@ -1,4 +1,4 @@
-import { err, ok, type Result } from './result';
+import { err, ok, type Result } from "./result";
 
 /**
  * Phone numbers are stored and compared in E.164 and nothing else. Invariant 8
@@ -11,7 +11,7 @@ import { err, ok, type Result } from './result';
  * the NANP enrols.
  */
 
-export type PhoneErrorCode = 'not_a_number' | 'wrong_length' | 'not_nanp';
+export type PhoneErrorCode = "not_a_number" | "wrong_length" | "not_nanp";
 
 export interface PhoneError {
   readonly code: PhoneErrorCode;
@@ -25,19 +25,22 @@ const NANP_DIGITS = 10;
 const NANP_LEADING = /^[2-9]/;
 
 export function parsePhone(input: string): Result<string, PhoneError> {
-  const stripped = input.replace(/[\s()\-.]/g, '');
-  if (stripped.length === 0) return err({ code: 'not_a_number' });
+  const stripped = input.replace(/[\s()\-.]/g, "");
+  if (stripped.length === 0) return err({ code: "not_a_number" });
 
-  const digits = stripped.startsWith('+') ? stripped.slice(1) : stripped;
-  if (!/^\d+$/.test(digits)) return err({ code: 'not_a_number' });
+  const digits = stripped.startsWith("+") ? stripped.slice(1) : stripped;
+  if (!/^\d+$/.test(digits)) return err({ code: "not_a_number" });
 
-  const national = digits.length === NANP_DIGITS + 1 && digits.startsWith('1') ? digits.slice(1) : digits;
-  if (national.length !== NANP_DIGITS) return err({ code: 'wrong_length' });
+  const national =
+    digits.length === NANP_DIGITS + 1 && digits.startsWith("1")
+      ? digits.slice(1)
+      : digits;
+  if (national.length !== NANP_DIGITS) return err({ code: "wrong_length" });
 
   const areaCode = national.slice(0, 3);
   const exchange = national.slice(3, 6);
   if (!NANP_LEADING.test(areaCode) || !NANP_LEADING.test(exchange)) {
-    return err({ code: 'not_nanp' });
+    return err({ code: "not_nanp" });
   }
 
   return ok(`+1${national}`);

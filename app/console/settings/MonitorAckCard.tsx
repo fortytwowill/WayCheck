@@ -1,10 +1,18 @@
-'use client';
+"use client";
 
-import { Button, Card, Group, NumberInput, Stack, Text, Title } from '@mantine/core';
-import { saveSetting } from '@/components/send-json';
-import { useCallback, useState } from 'react';
+import {
+  Button,
+  Card,
+  Group,
+  NumberInput,
+  Stack,
+  Text,
+  Title,
+} from "@mantine/core";
+import { saveSetting } from "@/components/send-json";
+import { useCallback, useState } from "react";
 
-import type { MonitorAcknowledgementJson } from './types';
+import type { MonitorAcknowledgementJson } from "./types";
 
 interface Props {
   readonly monitorAcknowledgement: MonitorAcknowledgementJson;
@@ -17,7 +25,9 @@ interface Props {
  * windows only, never a deadline already armed.
  */
 export function MonitorAckCard({ monitorAcknowledgement, onSaved }: Props) {
-  const [value, setValue] = useState<number | string>(monitorAcknowledgement.timeoutMin);
+  const [value, setValue] = useState<number | string>(
+    monitorAcknowledgement.timeoutMin,
+  );
   const [saving, setSaving] = useState(false);
 
   const save = useCallback(
@@ -26,9 +36,9 @@ export function MonitorAckCard({ monitorAcknowledgement, onSaved }: Props) {
       setSaving(true);
       try {
         const saved = await saveSetting(
-          '/api/console/settings/monitor-acknowledgement',
+          "/api/console/settings/monitor-acknowledgement",
           { timeoutMin: Number(value) },
-          'Monitor acknowledgement wait saved.',
+          "Monitor acknowledgement wait saved.",
         );
         if (saved) await onSaved();
       } finally {
@@ -41,11 +51,14 @@ export function MonitorAckCard({ monitorAcknowledgement, onSaved }: Props) {
   return (
     <Card withBorder p="lg">
       <Stack gap="sm">
-        <Title order={2} size="h4">Monitor acknowledgement</Title>
+        <Title order={2} size="h4">
+          Monitor acknowledgement
+        </Title>
         <Text size="sm" c="dimmed">
-          How long a Monitor has to acknowledge a delivered alert before Waycheck calls the same
-          person and then the next Fallback. The wait begins after confirmed delivery and applies
-          to new windows; a deadline already armed is not changed.
+          How long a Monitor has to acknowledge a delivered alert before
+          Waycheck calls the same person and then the next Fallback. The wait
+          begins after confirmed delivery and applies to new windows; a deadline
+          already armed is not changed.
         </Text>
         <form onSubmit={save}>
           <Group align="flex-end" gap="sm">

@@ -1,9 +1,9 @@
-import { consoleGate } from '@/server/console/api';
-import { noStoreJson } from '@/server/web-response';
-import { requestCheckAndWait } from '@/server/console/watchdog-check';
-import { webContext } from '@/server/web-context';
-import { readLiveBoard } from '@/server/db/repo/live-board';
-import { systemClock } from '@/server/clock';
+import { consoleGate } from "@/server/console/api";
+import { noStoreJson } from "@/server/web-response";
+import { requestCheckAndWait } from "@/server/console/watchdog-check";
+import { webContext } from "@/server/web-context";
+import { readLiveBoard } from "@/server/db/repo/live-board";
+import { systemClock } from "@/server/clock";
 
 /**
  * The Live Board's data (`SPEC.md` Reliability 7), served only to Monitors,
@@ -17,9 +17,9 @@ import { systemClock } from '@/server/clock';
  * texts dedupe per outage, so an extra cycle sends nothing new.
  */
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-const BOARD_REFUSAL = 'the Live Board is for Monitors, Approvers and Admins';
+const BOARD_REFUSAL = "the Live Board is for Monitors, Approvers and Admins";
 
 export async function GET(request: Request): Promise<Response> {
   const { db } = webContext();
@@ -35,7 +35,9 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   const { db } = webContext();
 
-  const gate = await consoleGate(request, db, systemClock.now(), { refusal: BOARD_REFUSAL });
+  const gate = await consoleGate(request, db, systemClock.now(), {
+    refusal: BOARD_REFUSAL,
+  });
   if (gate instanceof Response) return gate;
 
   const watchdogAnswered = await requestCheckAndWait(db, systemClock.now());

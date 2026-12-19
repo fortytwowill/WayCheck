@@ -1,8 +1,8 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, sql } from "drizzle-orm";
 
-import type { MessagingVerdict } from '../../domain/messaging-health';
-import type { Database, Executor } from '../client';
-import { messagingHealth } from '../schema';
+import type { MessagingVerdict } from "../../domain/messaging-health";
+import type { Database, Executor } from "../client";
+import { messagingHealth } from "../schema";
 
 /** Queries against `messaging_health`. The verdict rules live in the domain. */
 
@@ -44,7 +44,9 @@ function failingSinceAfter(
   now: Date,
 ): Date | null {
   if (verdict.ok) return null;
-  return previous && !previous.ok && previous.failingSince ? previous.failingSince : now;
+  return previous && !previous.ok && previous.failingSince
+    ? previous.failingSince
+    : now;
 }
 
 /**

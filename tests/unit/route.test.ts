@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 
 import {
   decodePolyline,
@@ -6,8 +6,8 @@ import {
   estimatedDurationSec,
   routeFit,
   type RouteOption,
-} from '@/server/domain/route';
-import type { LatLng } from '@/server/domain/source-check';
+} from "@/server/domain/route";
+import type { LatLng } from "@/server/domain/source-check";
 
 /**
  * card:
@@ -23,7 +23,7 @@ import type { LatLng } from '@/server/domain/source-check';
 
 function option(estimated: number): RouteOption {
   return {
-    description: 'Test Route',
+    description: "Test Route",
     durationSec: estimated,
     distanceKm: 100,
     estimatedDurationSec: estimated,
@@ -31,14 +31,14 @@ function option(estimated: number): RouteOption {
   };
 }
 
-const ZONE = 'America/Edmonton';
+const ZONE = "America/Edmonton";
 /** 14:30 in Edmonton. */
-const DEPARTURE = new Date('2026-07-15T20:30:00.000Z');
+const DEPARTURE = new Date("2026-07-15T20:30:00.000Z");
 /** 06:00 in Edmonton: fourteen hours from here still ends the same day. */
-const EARLY = new Date('2026-07-15T12:00:00.000Z');
+const EARLY = new Date("2026-07-15T12:00:00.000Z");
 
-describe('estimatedDurationSec', () => {
-  it('adds 10 minutes of break for every driving hour, in proportion, to the minute', () => {
+describe("estimatedDurationSec", () => {
+  it("adds 10 minutes of break for every driving hour, in proportion, to the minute", () => {
     // 2 h 34 min driving: 25.7 min of break, rounded to 26 min.
     expect(estimatedDurationSec(9240)).toBe(10800);
     // 3 h driving: 30 min of break.
@@ -48,25 +48,25 @@ describe('estimatedDurationSec', () => {
   });
 });
 
-describe('routeFit', () => {
-  it('accepts a Route that arrives the same day and inside 14 hours', () => {
-    expect(routeFit(DEPARTURE, option(12600), ZONE)).toBe('ok');
+describe("routeFit", () => {
+  it("accepts a Route that arrives the same day and inside 14 hours", () => {
+    expect(routeFit(DEPARTURE, option(12600), ZONE)).toBe("ok");
   });
 
-  it('refuses a Route longer than the Journey limit, and takes exactly the limit', () => {
-    expect(routeFit(EARLY, option(14 * 3600), ZONE)).toBe('ok');
-    expect(routeFit(EARLY, option(14 * 3600 + 1), ZONE)).toBe('too_long');
+  it("refuses a Route longer than the Journey limit, and takes exactly the limit", () => {
+    expect(routeFit(EARLY, option(14 * 3600), ZONE)).toBe("ok");
+    expect(routeFit(EARLY, option(14 * 3600 + 1), ZONE)).toBe("too_long");
   });
 
-  it('refuses a Route that arrives on the next calendar day in the Company zone', () => {
+  it("refuses a Route that arrives on the next calendar day in the Company zone", () => {
     // 14:30 plus 11 hours 30 minutes is 02:00 the next morning.
-    expect(routeFit(DEPARTURE, option(11.5 * 3600), ZONE)).toBe('next_day');
+    expect(routeFit(DEPARTURE, option(11.5 * 3600), ZONE)).toBe("next_day");
   });
 });
 
-describe('decodePolyline', () => {
+describe("decodePolyline", () => {
   it("decodes Google's documented example to its three points", () => {
-    const points = decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
+    const points = decodePolyline("_p~iF~ps|U_ulLnnqC_mqNvxq`@");
     expect(points).toHaveLength(3);
     expect(points[0]?.lat).toBeCloseTo(38.5, 5);
     expect(points[0]?.lng).toBeCloseTo(-120.2, 5);
@@ -76,29 +76,31 @@ describe('decodePolyline', () => {
     expect(points[2]?.lng).toBeCloseTo(-126.453, 5);
   });
 
-  it('decodes nothing from an empty line', () => {
-    expect(decodePolyline('')).toEqual([]);
+  it("decodes nothing from an empty line", () => {
+    expect(decodePolyline("")).toEqual([]);
   });
 });
 
-describe('distanceToPathKm', () => {
+describe("distanceToPathKm", () => {
   const calgary: LatLng = { lat: 51.0447, lng: -114.0719 };
   const banff: LatLng = { lat: 51.1784, lng: -115.5708 };
   const redDeer: LatLng = { lat: 52.2681, lng: -113.8112 };
 
-  it('measures to the nearest segment of a multi-point path', () => {
+  it("measures to the nearest segment of a multi-point path", () => {
     const path = [calgary, banff, redDeer];
     // Canmore lies beside the Calgary to Banff segment.
-    expect(distanceToPathKm({ lat: 51.0891, lng: -115.3441 }, path)).toBeLessThan(25);
+    expect(
+      distanceToPathKm({ lat: 51.0891, lng: -115.3441 }, path),
+    ).toBeLessThan(25);
     // Red Deer is the last point of the path, so it is at distance zero from it.
     expect(distanceToPathKm(redDeer, path)).toBeCloseTo(0, 5);
   });
 
-  it('measures a one-point path to that point', () => {
+  it("measures a one-point path to that point", () => {
     expect(distanceToPathKm(calgary, [calgary])).toBe(0);
   });
 
-  it('is infinitely far from a path with no points, so nothing counts as on it', () => {
+  it("is infinitely far from a path with no points, so nothing counts as on it", () => {
     expect(distanceToPathKm(calgary, [])).toBe(Number.POSITIVE_INFINITY);
   });
 });

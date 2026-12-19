@@ -1,8 +1,8 @@
-import { and, eq, gte, sql } from 'drizzle-orm';
+import { and, eq, gte, sql } from "drizzle-orm";
 
-import type { Executor } from '../client';
-import { bugReport, type BugReport } from '../schema';
-import { addMinutes } from '../../clock';
+import type { Executor } from "../client";
+import { bugReport, type BugReport } from "../schema";
+import { addMinutes } from "../../clock";
 
 /** Queries against `bug_report`. No business rules. */
 
@@ -24,7 +24,7 @@ export async function createBugReport(
     .insert(bugReport)
     .values({ ...values, createdAt: now })
     .returning();
-  if (!row) throw new Error('bug_report: the insert returned no row');
+  if (!row) throw new Error("bug_report: the insert returned no row");
   return row;
 }
 
@@ -39,6 +39,11 @@ export async function countRecentByIp(
   const [row] = await exec
     .select({ count: sql<number>`count(*)::int` })
     .from(bugReport)
-    .where(and(eq(bugReport.ipAddress, ipAddress), gte(bugReport.createdAt, windowStart)));
+    .where(
+      and(
+        eq(bugReport.ipAddress, ipAddress),
+        gte(bugReport.createdAt, windowStart),
+      ),
+    );
   return row?.count ?? 0;
 }

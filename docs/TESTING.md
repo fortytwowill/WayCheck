@@ -8,11 +8,11 @@ vitest, real Postgres from Docker Compose (`db-test` service on port 5433, `DATA
 
 ## Layers
 
-| Layer | Scope | Database | Clock |
-|---|---|---|---|
-| Unit | `src/server/domain/**` pure functions, and the modules around them that need no database: the clock, the config loader, the logger and the web process's `register` | none | `FixedClock` |
-| Integration | `handleInbound`, job handlers, transitions, repos | real, truncated between tests | `FixedClock`, advanced by hand |
-| End to end | the inbound path and the real job handlers together: a full Journey from `JOURNEY` to `ARRIVED`, with every text carried by real pg-boss jobs. It calls `handleInbound` directly, the same path `bun run sim` takes, rather than running the simulator script | real | `FixedClock` with the job runner driven by `boss.fetch` in the test |
+| Layer       | Scope                                                                                                                                                                                                                                                         | Database                      | Clock                                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------- |
+| Unit        | `src/server/domain/**` pure functions, and the modules around them that need no database: the clock, the config loader, the logger and the web process's `register`                                                                                           | none                          | `FixedClock`                                                        |
+| Integration | `handleInbound`, job handlers, transitions, repos                                                                                                                                                                                                             | real, truncated between tests | `FixedClock`, advanced by hand                                      |
+| End to end  | the inbound path and the real job handlers together: a full Journey from `JOURNEY` to `ARRIVED`, with every text carried by real pg-boss jobs. It calls `handleInbound` directly, the same path `bun run sim` takes, rather than running the simulator script | real                          | `FixedClock` with the job runner driven by `boss.fetch` in the test |
 
 Do not sleep in tests. Advance the injected clock and run due jobs explicitly.
 
@@ -24,7 +24,9 @@ Every test, or a describe block of closely related tests, has a comment above it
 // protects: a missed Check-in produces exactly one Monitor alert
 // fails_when: zero alerts, or two alerts when the job runs twice
 // no_claim: does not prove the text reaches a phone; FakeGateway stands in for Twilio
-it('flags an unanswered Check-in once', async () => { /* ... */ });
+it("flags an unanswered Check-in once", async () => {
+  /* ... */
+});
 ```
 
 `protects` names the observable behaviour. `fails_when` names the wrong result the test rejects. `no_claim` says what green does not prove, including what is faked.
@@ -39,25 +41,25 @@ it('flags an unanswered Check-in once', async () => { /* ... */ });
 
 ## Required tests for the slice
 
-| Area | What | Layer |
-|---|---|---|
-| `phone` | E.164 normalising, rejects junk | unit |
-| `parse-time` | accepts `14:30`, `1430`, `3pm`, `3 pm`, `3:00 pm` in `America/Edmonton`; rejects `25:00`, bare `3`, three-digit `930`, a departure more than `DEPARTURE_PAST_TOLERANCE_MIN` past, an arrival before departure, a duration over `MAX_JOURNEY_HOURS`; measures duration in real time across a daylight-saving change | unit |
-| `reply` | classes in the table, emoji, punctuation, lower case | unit |
-| `schedule` | 90 min, 2 h, 3 h, 6 h, 7 h examples from `BACKEND.md` | unit |
-| `transitions` | every allowed edge works, every other edge throws | unit |
-| `handleInbound` | unknown sender gets no reply; duplicate SID processed once; second `JOURNEY` while active refused | integration |
-| declaration | full happy path; hands-free `NO` cancels; three bad answers cancel; idle expiry | integration |
-| `START` | creates the right Check-ins and jobs; late `START` keeps duration | integration |
-| Check-in | `OK` in window confirms; no reply flags and alerts Monitor once; late `OK` confirms a flagged one | integration |
-| Arrival | `ARRIVED` closes; `YES` closes; `NO` alerts Monitor now; silence alerts Monitor after wait, once | integration |
-| outbox | job runs twice, one message sent; gateway fails twice then succeeds; gateway always fails gives `failed` row and error log | integration |
-| durability | stop the worker with a job due, restart, job runs once | integration |
-| full Journey | `JOURNEY` to `ARRIVED` through `handleInbound` and real pg-boss jobs | end to end |
-| dev tools guard | startup throws when `NODE_ENV=production` and `DEV_TOOLS_ENABLED=true`, and when the flag is on without `DEV_TOOLS_TOKEN`; `assertDevTools()` fails without a valid session cookie, with a duplicate cookie, or when the flag is false; dev routes return 404 when the flag is false or the cookie is missing/wrong | integration |
-| dev isolation | the lint rule fails a file outside `src/dev` that imports from it | lint check |
-| `health` | the three checks, each healthy and unhealthy; a beat exactly at the threshold is fresh, one millisecond past it is stale; a future beat is fresh, not skew to alert on | unit |
-| Watchdog | a stale beat opens one outage and texts the Traveller and the Monitor once; a second cycle re-sends nothing; recovery closes the outage and texts both; a second outage announces itself; the dead-man URL is pinged only when healthy; a failed send leaves a `failed` row while the other recipient is still told; a sent-but-unrecorded text is not marked `failed`; the sweep never adopts a Watchdog row; START is refused while an outage is open and works once it closes | integration |
+| Area            | What                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Layer       |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
+| `phone`         | E.164 normalising, rejects junk                                                                                                                                                                                                                                                                                                                                                                                                                                                  | unit        |
+| `parse-time`    | accepts `14:30`, `1430`, `3pm`, `3 pm`, `3:00 pm` in `America/Edmonton`; rejects `25:00`, bare `3`, three-digit `930`, a departure more than `DEPARTURE_PAST_TOLERANCE_MIN` past, an arrival before departure, a duration over `MAX_JOURNEY_HOURS`; measures duration in real time across a daylight-saving change                                                                                                                                                               | unit        |
+| `reply`         | classes in the table, emoji, punctuation, lower case                                                                                                                                                                                                                                                                                                                                                                                                                             | unit        |
+| `schedule`      | 90 min, 2 h, 3 h, 6 h, 7 h examples from `BACKEND.md`                                                                                                                                                                                                                                                                                                                                                                                                                            | unit        |
+| `transitions`   | every allowed edge works, every other edge throws                                                                                                                                                                                                                                                                                                                                                                                                                                | unit        |
+| `handleInbound` | unknown sender gets no reply; duplicate SID processed once; second `JOURNEY` while active refused                                                                                                                                                                                                                                                                                                                                                                                | integration |
+| declaration     | full happy path; hands-free `NO` cancels; three bad answers cancel; idle expiry                                                                                                                                                                                                                                                                                                                                                                                                  | integration |
+| `START`         | creates the right Check-ins and jobs; late `START` keeps duration                                                                                                                                                                                                                                                                                                                                                                                                                | integration |
+| Check-in        | `OK` in window confirms; no reply flags and alerts Monitor once; late `OK` confirms a flagged one                                                                                                                                                                                                                                                                                                                                                                                | integration |
+| Arrival         | `ARRIVED` closes; `YES` closes; `NO` alerts Monitor now; silence alerts Monitor after wait, once                                                                                                                                                                                                                                                                                                                                                                                 | integration |
+| outbox          | job runs twice, one message sent; gateway fails twice then succeeds; gateway always fails gives `failed` row and error log                                                                                                                                                                                                                                                                                                                                                       | integration |
+| durability      | stop the worker with a job due, restart, job runs once                                                                                                                                                                                                                                                                                                                                                                                                                           | integration |
+| full Journey    | `JOURNEY` to `ARRIVED` through `handleInbound` and real pg-boss jobs                                                                                                                                                                                                                                                                                                                                                                                                             | end to end  |
+| dev tools guard | startup throws when `NODE_ENV=production` and `DEV_TOOLS_ENABLED=true`, and when the flag is on without `DEV_TOOLS_TOKEN`; `assertDevTools()` fails without a valid session cookie, with a duplicate cookie, or when the flag is false; dev routes return 404 when the flag is false or the cookie is missing/wrong                                                                                                                                                              | integration |
+| dev isolation   | the lint rule fails a file outside `src/dev` that imports from it                                                                                                                                                                                                                                                                                                                                                                                                                | lint check  |
+| `health`        | the three checks, each healthy and unhealthy; a beat exactly at the threshold is fresh, one millisecond past it is stale; a future beat is fresh, not skew to alert on                                                                                                                                                                                                                                                                                                           | unit        |
+| Watchdog        | a stale beat opens one outage and texts the Traveller and the Monitor once; a second cycle re-sends nothing; recovery closes the outage and texts both; a second outage announces itself; the dead-man URL is pinged only when healthy; a failed send leaves a `failed` row while the other recipient is still told; a sent-but-unrecorded text is not marked `failed`; the sweep never adopts a Watchdog row; START is refused while an outage is open and works once it closes | integration |
 
 | `delivery` | every Twilio **message** status and every **call** status maps to one of `sent`, `delivered`, `undelivered`, `failed`; neither table reads the other's values; an unknown status returns undefined rather than guessing; the terminal set is exactly those three | unit |
 | Live Board | a Journey underway is listed with its people and times; one not underway is not; the last answered Check-in is separated from the next due; flags are counted; a Degraded Mode text does not inflate the undelivered-alert count; the heartbeat age, a missing beat and an open outage are reported | integration |
@@ -68,7 +70,7 @@ it('flags an unanswered Check-in once', async () => { /* ... */ });
 | Voice Confirmation | T1 places the call and does not alert the Monitor; one call however many times the job runs; T2 flags and alerts; pressing 1 confirms through the shared path; another key or none confirms nothing; an unsigned request to either voice route is refused; a keypress on an already answered Check-in invents nothing | integration |
 | Undelivered Alert | a confirmation is armed for an alert and for a Check-in prompt but not for other texts; an undelivered Check-in prompt brings the Voice Confirmation forward and never climbs the alert ladder; a `delivered` receipt stops the escalation; silence marks the row `undelivered` and retries once; an unconfirmed retry switches to a voice call that goes out through `placeCall`; an unconfirmed call tries the next Fallback, who gets the same three channels; only an exhausted list emails the operator; an emptied list ends the ladder and a gap in the positions ends it with an error rather than skipping a person and logs an error; no operator address still logs both errors; a confirm job runs twice without escalating twice; a missing row throws | integration |
 
-| `voice` | the ladder read from a dedupe key, including a Fallback rung, a row with no key, and a key that must not nest one Fallback inside another; the script URL built from `PUBLIC_BASE_URL`; all five XML characters escaped; the alert spoken twice |  unit |
+| `voice` | the ladder read from a dedupe key, including a Fallback rung, a row with no key, and a key that must not nest one Fallback inside another; the script URL built from `PUBLIC_BASE_URL`; all five XML characters escaped; the alert spoken twice | unit |
 
 ## Time fixtures must not depend on a time-zone rule
 
@@ -85,10 +87,10 @@ returning to UTC-7. tzdata **2026a** still has the old rule.
 
 The offset therefore depends on the tzdata bundled with the running Node:
 
-| Node | tzdata | 14:30 Edmonton on 2026-11-06 |
-|---|---|---|
-| 22.23.4 (CI) | 2026e | `20:30Z` (UTC-6, permanent MDT) |
-| 26.5.0 (this machine) | 2026a | `21:30Z` (UTC-7, MST) |
+| Node                  | tzdata | 14:30 Edmonton on 2026-11-06    |
+| --------------------- | ------ | ------------------------------- |
+| 22.23.4 (CI)          | 2026e  | `20:30Z` (UTC-6, permanent MDT) |
+| 26.5.0 (this machine) | 2026a  | `21:30Z` (UTC-7, MST)           |
 
 `parse-time.ts` was correct throughout: it reads the offset from `Intl` rather
 than assuming one, which is exactly why it followed the law change. The fixtures
