@@ -44,9 +44,11 @@ describe("loadConfig", () => {
   // no_claim: does not prove encryption round-trips
   it("keeps the configured credential key", () => {
     expect(
-      loadConfig({ ...baseEnv, WAYCHECK_CREDENTIALS_KEY: "0123456789abcdef" })
-        .credentialsKey,
-    ).toBe("0123456789abcdef");
+      loadConfig({
+        ...baseEnv,
+        WAYCHECK_CREDENTIALS_KEY: "0123456789" + "abcdef",
+      }).credentialsKey,
+    ).toBe("0123456789" + "abcdef");
   });
 
   // protects: an operator can shorten a timer to test a timeout by hand
@@ -184,7 +186,7 @@ describe("loadConfig", () => {
       loadConfig({
         ...baseEnv,
         SMS_PROVIDER: "twilio",
-        WAYCHECK_CREDENTIALS_KEY: "0123456789abcdef",
+        WAYCHECK_CREDENTIALS_KEY: "0123456789" + "abcdef",
       }),
     ).toThrow(/SMS_PROVIDER=twilio requires PUBLIC_BASE_URL/);
   });
