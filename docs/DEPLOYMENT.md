@@ -202,16 +202,15 @@ Rolling the source back from Bun to Node and pnpm before the change is committed
 the two `git show`/`rm` loops in the plan that introduced Bun restore every file
 from the `pre-bun-migration` tag; after a commit, `git revert` it.
 
-## Time zone files
+## Time zone data
 
-Bun 1.4.4's built-in time zone data predates tzdata 2026e and reads
-`America/Edmonton` an hour off for dates after October 2026. The `Dockerfile`
-therefore downloads ICU's 2026f time zone files, pinned by commit and SHA-256,
-and points `ICU_TIMEZONE_FILES_DIR` at them. The last build step fails unless
-Edmonton reads 06:00 at 2027-01-15T12:00Z.
+The image uses Bun's built-in time zone data. Bun 1.4.4's data predated tzdata
+2026e and read `America/Edmonton` an hour off for dates after October 2026; Bun
+1.5.0 reads it correctly. The last `Dockerfile` build step fails unless Edmonton
+reads 06:00 at 2027-01-15T12:00Z, so a Bun release with stale data fails the build.
 
-To update them: change `ICU_TZ_VERSION`, the commit in `ICU_TZ_BASE` and the four
-`--checksum` values, rebuild, then clear the time zone baseline once:
+After a Bun upgrade that changes time zone data on purpose, rebuild and clear the
+time zone baseline once:
 
 ```bash
 $P exec -T db psql -U waycheck -d waycheck -c 'delete from tz_baseline;'
@@ -220,8 +219,7 @@ $P exec -T db psql -U waycheck -d waycheck -c 'delete from tz_baseline;'
 Warning: `src/server/tz-guard.ts` makes every process refuse to start when its
 offsets differ from the recorded baseline. Clearing it accepts the new data, so
 do it only after a deliberate data change, with all three services stopped, and
-re-check upcoming Check-in times afterwards (`docs/TESTING.md`). When a Bun
-release passes the Edmonton check without the files, delete the block.
+re-check upcoming Check-in times afterwards (`docs/TESTING.md`).
 
 ## Known issue: session cookie over HTTPS
 

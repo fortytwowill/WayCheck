@@ -6,7 +6,7 @@ The install layout is hoisted, not the strict layout pnpm used. Bun's isolated l
 
 Coverage stays on Node. vitest's v8 coverage provider reads the V8 engine's counters, and Bun runs JavaScriptCore, so CI installs Node 22 for the single `bunx vitest run --coverage` step. The plain test run, `bun run test`, runs its tests on Bun, and passed three times with the same 786 tests as on Node.
 
-Time zone data decided the shape of the image. Bun 1.4.4 on Linux carries time zone data older than tzdata 2026e and reads `America/Edmonton` one hour wrong for any date after October 2026, which would schedule every Alberta Check-in an hour off. The offsets in minutes from UTC at 2027-01-15T12:00Z:
+Time zone data shaped the image until Bun 1.5.0. Bun 1.4.4 on Linux carried time zone data older than tzdata 2026e and read `America/Edmonton` one hour wrong for any date after October 2026, which would schedule every Alberta Check-in an hour off. The offsets in minutes from UTC at 2027-01-15T12:00Z:
 
 | Runtime                                                       | Time zone data | Edmonton |
 | ------------------------------------------------------------- | -------------- | -------- |
@@ -15,8 +15,9 @@ Time zone data decided the shape of the image. Bun 1.4.4 on Linux carries time z
 | Node 26.5.0 on macOS                                          | 2026a          | -420     |
 | Bun 1.4.4 on Linux, its own data                              | not reported   | -420     |
 | Bun 1.4.4 on Linux with `ICU_TIMEZONE_FILES_DIR` at ICU 2026f | not reported   | -360     |
+| Bun 1.5.0 on Linux (`oven/bun:1.5.0-slim`), its own data      | not reported   | -360     |
 
-The image therefore downloads ICU's 2026f time zone files, pinned by commit and SHA-256, and its last build step fails unless Edmonton reads 06:00. The alternative, keeping Node for the three processes, would have kept the old runtime for exactly the code that matters most. Bun does not report a tzdata version, so `tz_baseline.tzdata` reads `unknown` on Bun; `src/server/tz-guard.ts` still compares the offsets themselves, so a disagreement between processes is still refused. Updating the files is in `docs/DEPLOYMENT.md`.
+Bun 1.4.4 therefore needed a workaround: the image downloaded ICU's 2026f time zone files, pinned by commit and SHA-256. Bun 1.5.0 reads Edmonton correctly on its own, checked on the stock image without the files, so the download and `ICU_TIMEZONE_FILES_DIR` are gone. The last build step still fails unless Edmonton reads 06:00, so a future Bun or base image with stale data cannot ship silently. The alternative, keeping Node for the three processes, would have kept the old runtime for exactly the code that matters most. Bun does not report a tzdata version, so `tz_baseline.tzdata` reads `unknown` on Bun; `src/server/tz-guard.ts` still compares the offsets themselves, so a disagreement between processes is still refused.
 
 Two small differences in HTTP responses come from the engine, not from Waycheck code. Bun's `Response.json` sends `application/json;charset=utf-8` where Node sent `application/json`. A route that returns the JSON parser's own error message, such as `POST /api/bug-reports` with a broken body, now says `JSON Parse error: Unexpected EOF` instead of `Unexpected end of JSON input`. Every status code, redirect and other body was identical, and the magic-link sign-in, Console APIs, Excel workbook, outbox, Degraded Mode drill and clean shutdown behaved the same.
 
