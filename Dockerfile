@@ -1,6 +1,6 @@
 # One image for web, worker and watchdog: src/server/tz-guard.ts refuses to
 # start processes whose runtimes disagree about a time zone.
-ARG BUN_VERSION=1.4.4
+ARG BUN_VERSION=1.5.0
 FROM oven/bun:${BUN_VERSION}-slim AS base
 WORKDIR /app
 # Bun's built-in time zone data predates tzdata 2026e and reads America/Edmonton
