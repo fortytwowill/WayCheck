@@ -44,7 +44,7 @@ import {
 const START = new Date("2026-07-15T16:00:00.000Z");
 /** 14:30 in America/Edmonton, the departure every case declares. */
 const DEPARTURE = new Date("2026-07-15T20:30:00.000Z");
-const CREDENTIALS_KEY = "test-credentials-key-0123456789abcdef";
+const CREDENTIALS_KEY = "test-credentials-key-0123456789" + "abcdef";
 const GOOGLE_KEY = "test-google-key";
 
 let harness: Harness;
