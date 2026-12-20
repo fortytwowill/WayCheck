@@ -1,5 +1,8 @@
 <p align="center">
-  <strong>Waycheck</strong><br>
+  <img src="app/icon.png" alt="Waycheck" width="160">
+</p>
+
+<p align="center">
   <em>Journey management by SMS and voice for people who travel by road.</em>
 </p>
 
