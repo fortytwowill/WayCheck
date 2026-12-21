@@ -1,31 +1,39 @@
 /**
  * Waycheck's logo as inline SVG. Static: the app plays no autoplaying motion.
  *
- * Source of truth: `app/icon.png` (the same picture, lossless, at `public/icon.webp`). The
- * logo exists only as that picture, so these shapes were traced from it on its
- * own 512 x 512 pixel grid. The picture and this file must change together.
+ * Source of truth: this file. The shapes are drawn on a 512 x 512 grid: a road
+ * running to the horizon, and a check laid across its near end. The road's
+ * edge lines lean 70 degrees on their outer side and 75 on their inner side;
+ * the check's arms rise at 30 and 45 degrees.
  *
- * Two things differ from the picture on purpose. The pale one-pixel fringe on
- * its two left corners is left out: it is a leftover from cutting the icon out
- * of its background. And the left road edge runs 3 px underneath the check
- * where the two touch, so no dark hairline shows between them.
+ * The picture files are renders of this component, not separate drawings:
+ * `app/icon.png` and `public/icon.webp` (as drawn), `app/apple-icon.png` and
+ * the iOS launcher icon (on a full navy square), and the Android launcher
+ * icons under `mobile/`. Render every one after any shape or colour change.
+ * Never cut one out of another picture: that is what once left a white arc on
+ * the corners.
+ * shortcut: a one-off script renders them; add one under `scripts/` if the
+ * logo changes again.
+ *
+ * Each road edge line runs 3 px underneath the check where the two touch, so
+ * no dark hairline shows between them.
  */
 
 const NAVY = "#011034";
-const WHITE = "#FEFDFD";
+const WHITE = "#FFFFFF";
 const ORANGE = "#FE9703";
 
 const ROAD_EDGES =
-  "M124.6 363L128.5 361.3L148 311.5L146.3 307.6L177.1 228.9L201.7 167.4L220.8 119.8C224.7 109.9 231.7 90.4 236.1 81.9C238 78.3 240.6 75.3 243.1 72.2C236.4 72.2 228.7 70.9 222.3 73.3C217.6 75 213.3 78.5 210.3 82.5C207 87.1 204.6 92.6 201.9 97.6L181.9 134.3C158.8 176.6 136.7 219.5 114.9 262.5C108.7 274.7 95.5 300.2 92.3 312.4C91.3 315.9 90.9 319.8 91.1 323.4C91.2 327.4 92.3 331.6 94.2 335.1C97.8 341.8 112.1 355.1 118.5 359.6L124.6 363Z" +
-  "M273.5 72.2C276.7 76.1 279.7 80.1 281.8 84.8L292.2 111L311.3 157.8C324.6 191 338.6 224 351.4 257.3L384 225.3L327.2 121.4L312.2 94.1L306.6 83.4C305 80.8 302.6 78.2 300.2 76.3C292.4 70.5 282.6 72.2 273.5 72.2Z";
+  "M159.3 76.6A4 4 0 0 1 163.1 74L183.1 74A4 4 0 0 1 187 79L125.8 307.1L84.2 283.1Z" +
+  "M237.7 79A4 4 0 0 1 241.5 74L261.5 74A4 4 0 0 1 265.3 76.6L325.9 243.4L291 278.3Z";
 
 const LANE_DASHES =
-  "M250.8 93A2.1 2.1 0 0 1 252.9 91.2L263.5 91.2A2.1 2.1 0 0 1 265.6 93L268.7 115.3A2.1 2.1 0 0 1 266.7 117.7L249.7 117.7A2.1 2.1 0 0 1 247.6 115.3Z" +
-  "M244.6 140.4A2.4 2.4 0 0 1 247 138.3L269.3 138.3A2.4 2.4 0 0 1 271.7 140.4L276.4 176.4A2.4 2.4 0 0 1 274 179.1L242.2 179.1A2.4 2.4 0 0 1 239.8 176.3Z" +
-  "M235.5 212.2A3 3 0 0 1 238.5 209.6L277.7 209.6A3 3 0 0 1 280.6 212.2L289.7 280.7A3 3 0 0 1 286.7 284.1L229.5 284.1A3 3 0 0 1 226.5 280.7Z";
+  "M201.5 94.8A3 3 0 0 1 204.5 92L220.1 92A3 3 0 0 1 223.1 94.8L224.7 118.8A3 3 0 0 1 221.7 122L202.9 122A3 3 0 0 1 199.9 118.8Z" +
+  "M198.2 144.8A3 3 0 0 1 201.2 142L223.5 142A3 3 0 0 1 226.4 144.8L229.1 185.3A3 3 0 0 1 226.1 188.5L198.5 188.5A3 3 0 0 1 195.5 185.3Z" +
+  "M193 222.3A3 3 0 0 1 196 219.5L228.6 219.5A3 3 0 0 1 231.6 222.3L235.9 288.4A3 3 0 0 1 233 291.6L191.7 291.6A3 3 0 0 1 188.7 288.4Z";
 
 const CHECK =
-  "M251 369.4L220.2 339.8C213.3 333.1 198.3 317.5 191.6 312.4C188.4 309.9 184.7 307.7 180.8 306.3C169.6 302.2 157.6 303.6 146.6 307.7L124.7 363.1C134.3 364.9 143.2 363.2 151.2 365.2C156 366.4 160.5 369.2 164.5 372.3C171.1 377.4 204.8 413 212.6 421.5C217.4 426.6 235.5 446.7 239.5 449.6C243.6 452.4 249.1 453.8 254 452.7C256.7 452 259.6 450.6 261.8 448.8C266.2 445.1 273.2 435.9 277.4 431.3L304 401.3C346.1 353.4 388.8 306 430.4 257.6C436.2 250.8 475.2 207.2 476.7 204.2C478.1 201.5 478.3 198 476.5 195.5C474 191.9 468 192.3 464.1 192C458.6 191.6 453.1 190.8 447.6 190.9C431.2 191.5 421.4 200.4 410.3 211.1C356.3 263 303.7 316.3 251 369.4Z";
+  "M228.3 428.6A10 10 0 0 1 216.2 430.2L70.2 345.8A10 10 0 0 1 65.8 333.8L85.1 280.6L205.7 350.2A10 10 0 0 0 217.7 348.6L396.8 169.5A10 10 0 0 1 410.9 169.5L442 200.6A10 10 0 0 1 442 214.8Z";
 
 interface WaycheckLogoProps {
   /** `loading`: the full logo. `missing`: the check is gone and its dashed outline stands in its place. */
