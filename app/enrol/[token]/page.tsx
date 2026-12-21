@@ -122,7 +122,7 @@ export default async function EnrolPage({
         </Card>
         <Box ta="center">
           <Text size="xs" c="dimmed">
-            Journey management by SMS for people who travel by road.
+            Journey management by SMS or Prompted Call for people who travel by road.
           </Text>
         </Box>
       </Stack>

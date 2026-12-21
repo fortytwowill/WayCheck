@@ -1,6 +1,6 @@
 # Waycheck project instructions
 
-Journey management by SMS for people who travel by road. A Traveller declares a Journey, checks in while driving, and the Monitor is alerted when a Check-in or Arrival is missed.
+Journey management by SMS or Prompted Call for people who travel by road. A Traveller declares a Journey, checks in while driving, and the Monitor is alerted when a Check-in or an Arrival is missed. No app to install: everything the Traveller touches is a text message.
 
 ## Status
 

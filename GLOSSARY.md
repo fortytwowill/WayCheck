@@ -1,6 +1,6 @@
 # Waycheck
 
-Journey management for companies whose employees travel by road. A Traveller declares a Journey, checks in at a set frequency while on the road, and the company escalates when a Check-in is missed or Arrival is not reported.
+Journey management by SMS or Prompted Call for people who travel by road. A Traveller declares a Journey, checks in while driving, and the Monitor is alerted when a Check-in or an Arrival is missed. No app to install: everything the Traveller touches is a text message.
 
 ## Language
 
@@ -9,7 +9,7 @@ One road trip by one Traveller from a starting point to a destination, inside on
 _Avoid_: Trip, travel
 
 **Traveller**:
-The employee making the Journey and sending Check-ins.
+The person making the Journey and sending Check-ins.
 _Avoid_: Employee, driver, user
 
 **Enrolment**:
@@ -17,7 +17,7 @@ How a person becomes a Traveller, Monitor or Approver: an Admin invites them by 
 _Avoid_: Sign-up, registration
 
 **Monitor**:
-The person at the top of the company's Monitor list, who is notified when a Check-in or Arrival is missed, or an Incident is reported, and who then calls the Traveller. Set in company configuration by moving someone to the top.
+The person at the top of the Monitor list, who is alerted when a Check-in or an Arrival is missed, or an Incident is reported, and who then calls the Traveller. Set in company configuration by moving someone to the top.
 _Avoid_: Manager, supervisor, contact point
 
 **Route**:
