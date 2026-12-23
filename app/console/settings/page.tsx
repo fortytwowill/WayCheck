@@ -1,6 +1,6 @@
-import { Alert, Container } from "@mantine/core";
 import type { Metadata } from "next";
 
+import { ForbiddenView } from "@/components/forbidden-view";
 import { isAdmin } from "@/server/console/access";
 import { consolePageAccess } from "../page-access";
 import { SettingsView } from "./SettingsView";
@@ -20,12 +20,11 @@ export default async function SettingsPage() {
 
   if (!access.allowed || !isAdmin(access.role)) {
     return (
-      <Container size="sm" py="xl">
-        <Alert color="red" title="Admins only">
-          Settings hold this Company&apos;s credentials and contacts. Ask an
-          Admin for access.
-        </Alert>
-      </Container>
+      <ForbiddenView
+        title="Admins only"
+        message="Settings hold this Company's credentials and contacts. Ask an Admin for access."
+        boardLink={access.allowed}
+      />
     );
   }
 

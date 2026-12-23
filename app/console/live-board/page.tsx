@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 
-import { Alert, Container } from "@mantine/core";
-
+import { ForbiddenView } from "@/components/forbidden-view";
 import { canActOnJourneys, isAdmin } from "@/server/console/access";
 import { findCompanyById } from "@/server/db/repo/person";
 import { consolePageAccess } from "../page-access";
@@ -23,23 +22,20 @@ export default async function LiveBoardPage() {
 
   if (!access.allowed) {
     return (
-      <Container size="sm" py="xl">
-        <Alert color="red" title="Not allowed">
-          The Live Board is for Monitors, Approvers and Admins of their Company.
-          This account ({access.reason.replace("_", " ")}) cannot open it.
-        </Alert>
-      </Container>
+      <ForbiddenView
+        title="Not allowed"
+        message="The Live Board is for Monitors, Approvers and Admins of their Company. This account cannot open it."
+      />
     );
   }
 
   const company = await findCompanyById(db, access.companyId);
   if (!company) {
     return (
-      <Container size="sm" py="xl">
-        <Alert color="red" title="Not allowed">
-          The Company for this account could not be found.
-        </Alert>
-      </Container>
+      <ForbiddenView
+        title="Not allowed"
+        message="The Company for this account could not be found."
+      />
     );
   }
 
