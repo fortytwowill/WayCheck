@@ -27,6 +27,7 @@ import { WaycheckLogo } from "@/components/waycheck-logo";
 const PAGES: ReadonlyArray<{ file: string; hrefs: readonly string[] }> = [
   { file: "mobile/www/error.html", hrefs: ["__WAYCHECK_SERVER_URL__"] },
   { file: "mobile/www/index.html", hrefs: [] },
+  { file: "public/maintenance.html", hrefs: ["/"] },
 ];
 
 const logoPaths = [

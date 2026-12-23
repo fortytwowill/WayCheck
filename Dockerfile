@@ -15,10 +15,15 @@ RUN bun install --frozen-lockfile --production
 FROM deps AS build
 COPY . .
 ENV NODE_ENV=production
+# next.config.ts reads it at build, and again by `next start` below.
+ARG DEPLOYMENT_VERSION=""
+ENV DEPLOYMENT_VERSION=${DEPLOYMENT_VERSION}
 RUN bun run build && rm -rf .next/cache
 
 FROM base AS runtime
 ENV NODE_ENV=production
+ARG DEPLOYMENT_VERSION=""
+ENV DEPLOYMENT_VERSION=${DEPLOYMENT_VERSION}
 COPY --from=prod-deps --chown=bun:bun /app/node_modules ./node_modules
 COPY --from=build --chown=bun:bun /app/.next ./.next
 COPY --chown=bun:bun package.json tsconfig.json next.config.ts ./

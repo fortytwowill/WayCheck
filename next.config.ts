@@ -52,6 +52,14 @@ function devOrigins(): string[] | undefined {
 
 const origins = devOrigins();
 
+// A tab opened before a release reloads when the server's id differs from the one
+// it was built with. The id is the image tag; Next.js allows only letters,
+// digits, `-` and `_` in it.
+const deploymentId = process.env.DEPLOYMENT_VERSION?.replace(
+  /[^A-Za-z0-9_-]/g,
+  "-",
+);
+
 const nextConfig: NextConfig = {
   // The server bundle talks to Postgres through the `postgres` driver, which is
   // a native-ish socket client and must never be traced into the edge runtime.
@@ -62,6 +70,7 @@ const nextConfig: NextConfig = {
   // Next dev asset requests from another local origin. This setting does not
   // authenticate the app; dev tools still require their own session cookie.
   ...(origins ? { allowedDevOrigins: origins } : {}),
+  ...(deploymentId ? { deploymentId } : {}),
   typescript: {
     // `bun run typecheck` is the gate. Letting the build also fail on type errors
     // keeps a broken type from reaching a deploy if typecheck is skipped.
