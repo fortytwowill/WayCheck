@@ -12,6 +12,10 @@
  * icons under `mobile/`. Render every one after any shape or colour change,
  * then the README banner, which shows `app/icon.png`: its drawing is
  * `.github/assets/waycheck-banner.html`.
+ * The phone splash images under `mobile/` are renders too, and
+ * `mobile/www/index.html`, `mobile/www/error.html` and
+ * `public/maintenance.html` hold copies of the paths, kept in step by
+ * `tests/unit/static-pages.test.ts`.
  * Never cut one out of another picture: that is what once left a white arc on
  * the corners.
  * shortcut: a one-off script renders them; add one under `scripts/` if the

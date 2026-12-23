@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "description": "Capacitor shell so the persona testers can run Waycheck on Android emulators and iOS Simulators",
   "scripts": {
-    "sync": "cap sync"
+    "sync": "cap sync",
+    "capacitor:copy:after": "node scripts/inject-server-url.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",

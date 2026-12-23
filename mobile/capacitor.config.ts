@@ -21,7 +21,11 @@ function mobileServer(): CapacitorConfig["server"] | undefined {
   ) {
     throw new Error("WAYCHECK_MOBILE_SERVER_URL must be an HTTPS origin.");
   }
-  return { url: url.origin, allowNavigation: [url.hostname] };
+  return {
+    url: url.origin,
+    allowNavigation: [url.hostname],
+    errorPath: "error.html",
+  };
 }
 
 const server = mobileServer();
