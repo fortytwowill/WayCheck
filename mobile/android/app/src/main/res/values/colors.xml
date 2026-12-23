@@ -6,4 +6,5 @@
     <color name="colorPrimary">#1971C2</color>
     <color name="colorPrimaryDark">#1864AB</color>
     <color name="colorAccent">#228BE6</color>
+    <color name="splashBackground">#FFFFFF</color>
 </resources>
