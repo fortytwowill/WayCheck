@@ -2,13 +2,11 @@
 
 import {
   ActionIcon,
-  Alert,
   Badge,
   Button,
   Card,
   Container,
   Flex,
-  Group,
   Skeleton,
   SimpleGrid,
   Stack,
@@ -20,6 +18,8 @@ import {
 import { IconFileSpreadsheet, IconTimeline } from "@tabler/icons-react";
 import { useCallback, useEffect, useState } from "react";
 
+import { LoadFailed } from "@/components/load-failed";
+import { failureMessage, sendJson } from "@/components/send-json";
 import { clockDateTime } from "@/components/clock-time";
 import { ConsoleHeader } from "@/components/console-header";
 import { JourneyTimelineDialog } from "@/components/journey-timeline-dialog";
@@ -129,26 +129,23 @@ export function ReportsView({ canManage }: { readonly canManage: boolean }) {
           : { kind: "loading" },
       );
       void (async () => {
-        try {
-          const response = await fetch(`/api/console/reports?${query}`, {
-            cache: "no-store",
-          });
-          const body = (await response.json()) as ReportJson & {
-            error?: string;
-          };
-          if (!response.ok)
-            throw new Error(
-              body.error ?? `the Report answered ${String(response.status)}`,
-            );
-          if (!cancelled)
-            setState({ kind: "loaded", data: body, refreshing: false });
-        } catch (error: unknown) {
-          const message =
-            error instanceof Error
-              ? error.message
-              : "the Report could not load";
-          if (!cancelled) setState({ kind: "failed", message });
-        }
+        const sent = await sendJson<ReportJson & { error?: string }>(
+          `/api/console/reports?${query}`,
+          "GET",
+        );
+        if (cancelled) return;
+        setState(
+          sent.ok && sent.body
+            ? { kind: "loaded", data: sent.body, refreshing: false }
+            : {
+                kind: "failed",
+                message: failureMessage(
+                  sent.status,
+                  sent.body?.error,
+                  "The Report could not load.",
+                ),
+              },
+        );
       })();
     }, 0);
     return () => {
@@ -218,14 +215,11 @@ export function ReportsView({ canManage }: { readonly canManage: boolean }) {
         {state.kind === "loading" && <Skeleton height={160} />}
 
         {state.kind === "failed" && (
-          <Alert color="red" title="The Report could not load">
-            <Group gap="sm">
-              <Text size="sm">{state.message}</Text>
-              <Button size="compact-sm" variant="light" onClick={retry}>
-                Retry
-              </Button>
-            </Group>
-          </Alert>
+          <LoadFailed
+            title="The Report could not load"
+            message={state.message}
+            onRetry={retry}
+          />
         )}
 
         {state.kind === "loaded" && (

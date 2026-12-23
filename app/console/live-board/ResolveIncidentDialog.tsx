@@ -12,6 +12,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useState } from "react";
 
+import { failureMessage } from "@/components/send-json";
 import { CallButton } from "@/components/phone-link";
 import { formatPhone } from "@/server/domain/phone";
 import { MONITOR_NOTE_MAX_CHARS } from "@/server/config";
@@ -75,8 +76,11 @@ export function ResolveIncidentDialog({
         error?: string;
       };
       setError(
-        body.error ??
-          `The Incident could not be resolved (${String(response.status)}).`,
+        failureMessage(
+          response.status,
+          body.error,
+          "The Incident could not be resolved.",
+        ),
       );
     } catch {
       setError(

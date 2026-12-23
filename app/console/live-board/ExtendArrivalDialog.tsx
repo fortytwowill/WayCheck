@@ -13,6 +13,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useState } from "react";
 
+import { failureMessage } from "@/components/send-json";
 import { clockTime } from "@/components/clock-time";
 import { CallButton } from "@/components/phone-link";
 import { formatPhone } from "@/server/domain/phone";
@@ -88,8 +89,11 @@ export function ExtendArrivalDialog({
         error?: string;
       };
       setError(
-        body.error ??
-          `The time could not be added (${String(response.status)}).`,
+        failureMessage(
+          response.status,
+          body.error,
+          "The time could not be added.",
+        ),
       );
     } catch {
       setError(

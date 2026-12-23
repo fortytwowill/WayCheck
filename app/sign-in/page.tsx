@@ -15,7 +15,7 @@ import {
 import { createAuthClient } from "better-auth/react";
 import { magicLinkClient } from "better-auth/client/plugins";
 import NextImage from "next/image";
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -26,11 +26,20 @@ import { ThemeToggle } from "@/components/theme-toggle";
 
 const authClient = createAuthClient({ plugins: [magicLinkClient()] });
 
+// Never notifies: the address is fixed for the life of the page.
+const subscribeNever = () => () => {};
+
 export default function SignInPage() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set by the Console gate when it was reached through a failed sign-in link.
+  const linkFailed = useSyncExternalStore(
+    subscribeNever,
+    () => new URLSearchParams(window.location.search).get("link") === "failed",
+    () => false,
+  );
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -78,6 +87,17 @@ export default function SignInPage() {
             </Title>
           </Stack>
 
+          {linkFailed && !sent && (
+            <Alert
+              color="yellow"
+              title="That sign-in link did not work"
+              mb="sm"
+            >
+              A sign-in link works once and expires shortly. Enter your email to
+              get a new one.
+            </Alert>
+          )}
+
           {sent ? (
             <Stack gap="sm">
               <Alert color="green" title="Check your inbox">
@@ -122,7 +142,8 @@ export default function SignInPage() {
 
         <Box ta="center">
           <Text size="xs" c="dimmed">
-            Journey management by SMS or Prompted Call for people who travel by road.
+            Journey management by SMS or Prompted Call for people who travel by
+            road.
           </Text>
         </Box>
       </Stack>

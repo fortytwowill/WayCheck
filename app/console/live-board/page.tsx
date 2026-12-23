@@ -17,8 +17,15 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Live Board" };
 
-export default async function LiveBoardPage() {
-  const { db, access } = await consolePageAccess();
+export default async function LiveBoardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string | string[] }>;
+}) {
+  // Better Auth sends a used or expired sign-in link here with `?error=`.
+  const { db, access } = await consolePageAccess(
+    (await searchParams).error !== undefined,
+  );
 
   if (!access.allowed) {
     return (
