@@ -5,7 +5,10 @@ name: waycheck-prod
 
 x-app: &app
   image: waycheck:${WAYCHECK_TAG:?set WAYCHECK_TAG to the image tag}
-  build: .
+  build:
+    context: .
+    args:
+      DEPLOYMENT_VERSION: ${WAYCHECK_TAG:?set WAYCHECK_TAG to the image tag}
   restart: unless-stopped
   env_file: ${WAYCHECK_ENV_FILE:-.env.production}
   environment:
@@ -65,6 +68,8 @@ services:
     build:
       context: .
       target: build
+      args:
+        DEPLOYMENT_VERSION: ${WAYCHECK_TAG:?set WAYCHECK_TAG to the image tag}
     restart: "no"
     environment:
       DATABASE_URL: postgres://waycheck:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/waycheck
