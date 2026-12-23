@@ -49,7 +49,9 @@ beforeEach(async () => {
 
 afterAll(() => {
   delete globalForWeb.__waycheckWebLog;
-  process.env.DATABASE_URL = savedDatabaseUrl;
+  // Assigning undefined would store the string "undefined".
+  if (savedDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+  else process.env.DATABASE_URL = savedDatabaseUrl;
   resetConfigCache();
 });
 

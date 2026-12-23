@@ -35,7 +35,10 @@ let reportsInWindow = 0;
 export async function POST(request: Request): Promise<Response> {
   const { config, clock, log } = webContext();
   if (!originAllowed(request, config.publicBaseUrl)) {
-    return noStoreJson({ error: "This request did not come from Waycheck" }, 403);
+    return noStoreJson(
+      { error: "This request did not come from Waycheck" },
+      403,
+    );
   }
   // shortcut: trusts Content-Length, so a chunked body is still parsed before
   // zod refuses it, as on every other JSON route; cap the stream here if this
