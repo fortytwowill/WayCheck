@@ -39,11 +39,16 @@ const TEXT_PARTS: ReadonlySet<string> = new Set([
 /** Event parts that describe a request or a person. Never sent. */
 const DROPPED_PARTS: ReadonlySet<string> = new Set(["request", "user"]);
 
+/** Cuts every phone-like digit run in free text down to its last four digits. */
+export function maskPhoneRuns(text: string): string {
+  // Same shape as maskPhone in log.ts, which cannot be imported here: the
+  // logger imports this module.
+  return text.replace(PHONE_RUN, (run) => `***${run.slice(-4)}`);
+}
+
 function maskText(value: unknown): unknown {
   if (typeof value === "string") {
-    // Same shape as maskPhone in log.ts, which cannot be imported here: the
-    // logger imports this module.
-    return value.replace(PHONE_RUN, (run) => `***${run.slice(-4)}`);
+    return maskPhoneRuns(value);
   }
   if (Array.isArray(value)) {
     return value.map(maskText);

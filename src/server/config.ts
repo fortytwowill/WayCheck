@@ -333,6 +333,16 @@ export const BUG_REPORT_RATE_LIMIT_MAX = 5;
 export const BUG_REPORT_RATE_WINDOW_MIN = 10;
 export const BUG_REPORT_SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024;
 
+/**
+ * Browser crash reports: at most ten a minute for the whole web process, so a
+ * crash loop cannot flood the log or a Sentry quota.
+ */
+export const CLIENT_ERROR_RATE_LIMIT_MAX = 10;
+export const CLIENT_ERROR_RATE_WINDOW_SEC = 60;
+export const CLIENT_ERROR_MESSAGE_MAX = 500;
+export const CLIENT_ERROR_STACK_MAX = 4000;
+export const CLIENT_ERROR_BODY_MAX_BYTES = 16 * 1024;
+
 /** Defaults for email and the delivery wait. */
 const MAIL_DEFAULTS = {
   /**
