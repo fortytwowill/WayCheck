@@ -11,8 +11,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
-import { failureMessage, sendJson } from "@/components/send-json";
-import { saveSetting } from "@/components/send-json";
+import { failureMessage, saveSetting, sendJson } from "@/components/send-json";
 import { IconCircleCheckFilled, IconCircleXFilled } from "@tabler/icons-react";
 import { useCallback, useState } from "react";
 
