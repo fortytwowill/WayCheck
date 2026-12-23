@@ -1,9 +1,5 @@
 <p align="center">
-  <img src="app/icon.png" alt="Waycheck" width="160">
-</p>
-
-<p align="center">
-  <em>Journey management by SMS and voice for people who travel by road.</em>
+  <img src=".github/assets/waycheck-banner.jpg" alt="Waycheck: Journey management by SMS or Prompted Call, for people who travel by road. A Traveller leans on a pickup parked beside an empty prairie highway and texts a Check-in.">
 </p>
 
 <p align="center">
