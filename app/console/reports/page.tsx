@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 
-import { Alert, Container } from "@mantine/core";
-
+import { ForbiddenView } from "@/components/forbidden-view";
 import { isAdmin } from "@/server/console/access";
 
 import { consolePageAccess } from "../page-access";
@@ -22,12 +21,10 @@ export default async function ReportsPage() {
 
   if (!access.allowed) {
     return (
-      <Container size="sm" py="xl">
-        <Alert color="red" title="Not allowed">
-          Reports are for Monitors, Approvers and Admins of their Company. This
-          account ({access.reason.replace("_", " ")}) cannot open them.
-        </Alert>
-      </Container>
+      <ForbiddenView
+        title="Not allowed"
+        message="Reports are for Monitors, Approvers and Admins of their Company. This account cannot open them."
+      />
     );
   }
 

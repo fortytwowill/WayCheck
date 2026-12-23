@@ -1,6 +1,6 @@
-import { Alert, Container } from "@mantine/core";
 import type { Metadata } from "next";
 
+import { ForbiddenView } from "@/components/forbidden-view";
 import { isAdmin } from "@/server/console/access";
 import { consolePageAccess } from "../page-access";
 import { TravellersView } from "./TravellersView";
@@ -20,12 +20,10 @@ export default async function TravellersPage() {
 
   if (!access.allowed) {
     return (
-      <Container size="sm" py="xl">
-        <Alert color="red" title="Not allowed">
-          The Travellers page is for Monitors, Approvers and Admins of their
-          Company.
-        </Alert>
-      </Container>
+      <ForbiddenView
+        title="Not allowed"
+        message="The Travellers page is for Monitors, Approvers and Admins of their Company."
+      />
     );
   }
 
