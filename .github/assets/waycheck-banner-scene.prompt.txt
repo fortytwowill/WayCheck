@@ -1,0 +1,16 @@
+gpt-image-2 via omp generate_image on openai-codex OAuth, 2026-12-23. First attempt, used as generated.
+
+Use case: photorealistic-natural
+Asset type: background scene for a 2:1 website hero banner and GitHub social preview. A logo and headline are added later in code over the left half, so the image itself carries no text.
+Primary request: an editorial photograph of a traveller who has stopped at a roadside pull-out on an empty prairie highway and sends a check-in text from beside a parked pickup truck.
+
+Scene/backdrop: open prairie under a wide pale sky in soft daylight, with low hills far away. A straight two-lane highway, dry and empty, runs away to the horizon just left of the traveller. On the right, a gravel pull-out well clear of the road, where a navy pickup truck is parked. Pale grassland and off-white sky fill the left side.
+Subject: one woman in her thirties standing on the gravel beside the front of the truck, seen from the hips up in three-quarter view, looking down at a smartphone held in both hands. Navy work jacket, an orange high-visibility vest, hair tied back, no hat, no sunglasses. Calm, focused expression.
+Supporting detail: one orange traffic cone on the gravel behind the truck. The truck's doors are closed and its lights are off. A few fence posts along the road, small and out of focus.
+Style/medium: photorealistic documentary photograph, 50 mm lens at f/2.8, natural skin texture, real fabric wear, light road dust on the truck. No stock-photo gloss, no illustration.
+Composition/framing: wide landscape, full bleed, no frame, no rounded corners, no vignette. The traveller stands in the right quarter of the frame, centred about 82% of the way across, with the pickup truck behind and to the right of them. The left half of the frame is soft, pale, out-of-focus sky and grassland with no detail. Detail and colour build from left to right. The top eighth and the bottom eighth are spare margin that will be cropped: keep the head, the phone and both hands inside the middle of the height.
+Lighting/mood: soft bright overcast morning, cool tones, gentle contrast. Calm and unhurried.
+Color palette: cool navy and steel blue overall with an off-white sky and pale, muted grass. Orange is the only strong accent: the vest and the one traffic cone. No warm or sepia grade.
+Constraints: a safe roadside stop. The truck is parked with its engine off, completely off the road, and the traveller stands on the side away from the traffic lanes. Nobody is driving and nobody is inside the truck. The road is dry and empty: no other vehicles, no crash, no breakdown, no smoke. Hands are anatomically correct with five fingers. The phone is a plain dark slab seen from the back or the side, its screen not visible. The truck shows no licence plate and no maker's badge.
+Avoid: any text, letters, numbers, logos, brand marks, road signs, signage wording, watermarks, UI panels, borders. No readable licence plate, no check marks, no map pins, no road icon.
+Reminder: the traveller stands in the right quarter of the frame and the left half is empty pale sky and grassland.

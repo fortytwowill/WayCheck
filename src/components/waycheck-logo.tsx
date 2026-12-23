@@ -9,7 +9,9 @@
  * The picture files are renders of this component, not separate drawings:
  * `app/icon.png` and `public/icon.webp` (as drawn), `app/apple-icon.png` and
  * the iOS launcher icon (on a full navy square), and the Android launcher
- * icons under `mobile/`. Render every one after any shape or colour change.
+ * icons under `mobile/`. Render every one after any shape or colour change,
+ * then the README banner, which shows `app/icon.png`: its drawing is
+ * `.github/assets/waycheck-banner.html`.
  * Never cut one out of another picture: that is what once left a white arc on
  * the corners.
  * shortcut: a one-off script renders them; add one under `scripts/` if the
