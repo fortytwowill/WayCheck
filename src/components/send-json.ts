@@ -1,9 +1,54 @@
 import { notifications } from "@mantine/notifications";
+import { useSyncExternalStore } from "react";
 
 export interface Sent<T> {
   readonly ok: boolean;
+  /** The HTTP status, or `null` when there was no answer at all (offline, timed out). */
+  readonly status: number | null;
   /** The parsed JSON answer, or `null` when the answer was not JSON. */
   readonly body: T | null;
+}
+
+// Whether the last answer about the session was "you have none". Kept here, in
+// one place, so every Console page learns it from any request it makes.
+let signedOut = false;
+const listeners = new Set<() => void>();
+
+/** Records what one answer says about the session; other statuses say nothing. */
+export function noteSession(status: number): void {
+  const next =
+    status === 401 ? true : status >= 200 && status < 300 ? false : signedOut;
+  if (next === signedOut) return;
+  signedOut = next;
+  for (const listener of listeners) listener();
+}
+
+export function isSignedOut(): boolean {
+  return signedOut;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function useSignedOut(): boolean {
+  return useSyncExternalStore(subscribe, isSignedOut, () => false);
+}
+
+export const SIGNED_OUT_MESSAGE = "Signed out";
+
+/** The sentence for a failed request: no answer, no session, or the server's own. */
+export function failureMessage(
+  status: number | null,
+  error: string | undefined,
+  fallback: string,
+): string {
+  if (status === null) {
+    return "Waycheck could not be reached. Check your connection and try again.";
+  }
+  if (status === 401) return "You are signed out. Sign in again to continue.";
+  return error ?? fallback;
 }
 
 /**
@@ -21,15 +66,18 @@ export async function sendJson<T = { error?: string }>(
   try {
     response = await fetch(url, {
       method,
+      cache: "no-store",
       headers: { "Content-Type": "application/json" },
       ...(json === undefined ? {} : { body: JSON.stringify(json) }),
     });
   } catch {
     // No answer at all (offline, timed out): the caller shows its own sentence.
-    return { ok: false, body: null };
+    return { ok: false, status: null, body: null };
   }
+  noteSession(response.status);
   return {
     ok: response.ok,
+    status: response.status,
     body: (await response.json().catch(() => null)) as T | null,
   };
 }
@@ -43,13 +91,13 @@ export async function saveSetting(
   json: unknown,
   saved: string,
 ): Promise<boolean> {
-  const { ok, body } = await sendJson(url, "PUT", json);
+  const { ok, status, body } = await sendJson(url, "PUT", json);
   notifications.show(
     ok
       ? { color: "green", message: saved }
       : {
           color: "red",
-          message: body?.error ?? "The save failed.",
+          message: failureMessage(status, body?.error, "The save failed."),
           autoClose: false,
         },
   );

@@ -23,7 +23,8 @@ import { clockDateTime } from "@/components/clock-time";
 import { ConsoleHeader } from "@/components/console-header";
 import { PhoneDisclosure } from "@/components/phone-disclosure";
 import { PhoneLink } from "@/components/phone-link";
-import { sendJson } from "@/components/send-json";
+import { LoadFailed } from "@/components/load-failed";
+import { failureMessage, sendJson } from "@/components/send-json";
 import type { PersonRole } from "@/server/db/schema";
 import { formatPhone } from "@/server/domain/phone";
 
@@ -98,24 +99,29 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
   });
 
   const load = useCallback(async () => {
-    try {
-      const response = await fetch("/api/console/travellers", {
-        cache: "no-store",
-      });
-      if (!response.ok)
-        throw new Error(`the Travellers answered ${response.status}`);
-      setData((await response.json()) as TravellersJson);
+    const sent = await sendJson<TravellersJson & { error?: string }>(
+      "/api/console/travellers",
+      "GET",
+    );
+    if (sent.ok && sent.body) {
+      setData(sent.body);
       setFailed(null);
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "The Travellers could not load.";
+    } else {
+      const message = failureMessage(
+        sent.status,
+        sent.body?.error,
+        "The Travellers could not load.",
+      );
       setFailed(message);
-      notifications.show({ color: "red", message, autoClose: false });
-    } finally {
-      setLoading(false);
+      // One id, so a repeated Retry does not stack toasts.
+      notifications.show({
+        id: "travellers-load-failed",
+        color: "red",
+        message,
+        autoClose: false,
+      });
     }
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -127,7 +133,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
     event.preventDefault();
     setInviting(true);
     try {
-      const { ok, body } = await sendJson<Body>(
+      const { ok, status, body } = await sendJson<Body>(
         "/api/console/travellers",
         "POST",
         {
@@ -139,7 +145,11 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
       if (!ok) {
         notifications.show({
           color: "red",
-          message: body?.error ?? "The link was not sent.",
+          message: failureMessage(
+            status,
+            body?.error,
+            "The link was not sent.",
+          ),
           autoClose: false,
         });
         return;
@@ -161,7 +171,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
   };
 
   const resend = async (row: InvitedJson) => {
-    const { ok, body } = await sendJson<Body>(
+    const { ok, status, body } = await sendJson<Body>(
       "/api/console/travellers",
       "POST",
       {
@@ -180,7 +190,11 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
           }
         : {
             color: "red",
-            message: body?.error ?? "The link was not sent.",
+            message: failureMessage(
+              status,
+              body?.error,
+              "The link was not sent.",
+            ),
             autoClose: false,
           },
     );
@@ -188,7 +202,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
   };
 
   const cancel = async (row: InvitedJson) => {
-    const { ok, body } = await sendJson<Body>(
+    const { ok, status, body } = await sendJson<Body>(
       `/api/console/travellers/enrolments/${row.enrolmentId}`,
       "DELETE",
     );
@@ -196,7 +210,11 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
     if (!ok) {
       notifications.show({
         color: "red",
-        message: body?.error ?? "The invitation was not cancelled.",
+        message: failureMessage(
+          status,
+          body?.error,
+          "The invitation was not cancelled.",
+        ),
         autoClose: false,
       });
     }
@@ -204,7 +222,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
   };
 
   const decide = async (row: SubmittedJson, decision: "approve" | "reject") => {
-    const { ok, body } = await sendJson<Body>(
+    const { ok, status, body } = await sendJson<Body>(
       `/api/console/travellers/enrolments/${row.enrolmentId}`,
       "POST",
       {
@@ -214,7 +232,11 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
     if (!ok) {
       notifications.show({
         color: "red",
-        message: body?.error ?? "The decision was not saved.",
+        message: failureMessage(
+          status,
+          body?.error,
+          "The decision was not saved.",
+        ),
         autoClose: false,
       });
     } else if (decision === "approve") {
@@ -230,12 +252,14 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
   };
 
   const remove = async (who: TravellerJson) => {
-    const { ok, body } = await sendJson<Body>(
+    const { ok, status, body } = await sendJson<Body>(
       `/api/console/travellers/${who.personId}`,
       "DELETE",
     );
     if (!ok) {
-      setRemoveError(body?.error ?? "The Traveller was not removed.");
+      setRemoveError(
+        failureMessage(status, body?.error, "The Traveller was not removed."),
+      );
       return;
     }
     setRemoving(null);
@@ -250,9 +274,14 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
         <Stack gap="lg">
           {header}
           {failed ? (
-            <Alert color="red" title="Travellers could not load">
-              {failed}
-            </Alert>
+            <LoadFailed
+              title="Travellers could not load"
+              message={failed}
+              onRetry={() => {
+                setFailed(null);
+                void load();
+              }}
+            />
           ) : (
             <Text c="dimmed">Loading Travellers…</Text>
           )}

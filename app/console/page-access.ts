@@ -18,13 +18,16 @@ import { webContext } from "@/server/web-context";
  * refuses (no organization, no Console role) comes back as `allowed: false` for
  * the page to explain: a redirect would loop them back to a form that does not
  * bounce signed-in users.
+ *
+ * `linkFailed` says the visitor came from a sign-in link that did not work, so
+ * the sign-in page can explain why they are there.
  */
-export async function consolePageAccess() {
+export async function consolePageAccess(linkFailed = false) {
   const { db, clock } = webContext();
   const token = sessionTokenFromCookieHeader((await headers()).get("cookie"));
   const access = await resolveBoardAccess(db, token, clock.now());
   if (!access.allowed && needsSignIn(access)) {
-    redirect("/sign-in");
+    redirect(linkFailed ? "/sign-in?link=failed" : "/sign-in");
   }
   if (access.allowed) {
     setCompanyContext(access.companyId);

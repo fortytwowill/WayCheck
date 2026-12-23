@@ -13,6 +13,7 @@ import {
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 
+import { failureMessage, sendJson } from "@/components/send-json";
 import { clockTime } from "@/components/clock-time";
 import { RiskScoreBadge } from "./RiskScore";
 
@@ -65,26 +66,23 @@ export function RiskEvaluationDialog({
     let cancelled = false;
     const first = setTimeout(() => {
       void (async () => {
-        try {
-          const response = await fetch(
-            `/api/console/journeys/${journeyId}/risk`,
-            {
-              cache: "no-store",
-            },
-          );
-          if (!response.ok)
-            throw new Error(
-              `the evaluation answered ${String(response.status)}`,
-            );
-          const data = (await response.json()) as EvaluationJson;
-          if (!cancelled) setState({ kind: "loaded", data });
-        } catch (error: unknown) {
-          const message =
-            error instanceof Error
-              ? error.message
-              : "the evaluation could not load";
-          if (!cancelled) setState({ kind: "failed", message });
-        }
+        const sent = await sendJson<EvaluationJson & { error?: string }>(
+          `/api/console/journeys/${journeyId}/risk`,
+          "GET",
+        );
+        if (cancelled) return;
+        setState(
+          sent.ok && sent.body
+            ? { kind: "loaded", data: sent.body }
+            : {
+                kind: "failed",
+                message: failureMessage(
+                  sent.status,
+                  sent.body?.error,
+                  "The evaluation could not load.",
+                ),
+              },
+        );
       })();
     }, 0);
     return () => {

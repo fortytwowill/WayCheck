@@ -18,7 +18,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 
 import { PhoneDisclosure } from "@/components/phone-disclosure";
-import { sendJson } from "@/components/send-json";
+import { failureMessage, sendJson } from "@/components/send-json";
 
 import type { Ladder, ListEntryJson } from "./types";
 
@@ -95,12 +95,14 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
 
   const remove = useCallback(
     async (who: ListEntryJson) => {
-      const { ok, body } = await sendJson(
+      const { ok, status, body } = await sendJson(
         `/api/console/contacts?ladder=${ladder}&personId=${encodeURIComponent(who.personId)}`,
         "DELETE",
       );
       if (!ok) {
-        setRemoveError(body?.error ?? "The contact was not removed.");
+        setRemoveError(
+          failureMessage(status, body?.error, "The contact was not removed."),
+        );
         return;
       }
       setRemoving(null);
@@ -128,14 +130,22 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
           return row ? [{ ...row, position: position + 1 }] : [];
         }),
       });
-      const { ok, body } = await sendJson("/api/console/contacts", "PATCH", {
-        ladder,
-        order,
-      });
+      const { ok, status, body } = await sendJson(
+        "/api/console/contacts",
+        "PATCH",
+        {
+          ladder,
+          order,
+        },
+      );
       if (!ok) {
         notifications.show({
           color: "red",
-          message: body?.error ?? "The new order was not saved.",
+          message: failureMessage(
+            status,
+            body?.error,
+            "The new order was not saved.",
+          ),
           autoClose: false,
         });
         setOptimistic(null);

@@ -11,6 +11,7 @@ import {
   Text,
   Title,
 } from "@mantine/core";
+import { failureMessage, sendJson } from "@/components/send-json";
 import { saveSetting } from "@/components/send-json";
 import { IconCircleCheckFilled, IconCircleXFilled } from "@tabler/icons-react";
 import { useCallback, useState } from "react";
@@ -49,23 +50,21 @@ export function SourceTestButton({
     setBusy(true);
     setResult(null);
     try {
-      const response = await fetch("/api/console/settings/test", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source }),
-      });
-      const body = (await response.json().catch(() => null)) as {
+      const sent = await sendJson<{
         ok?: boolean;
         detail?: string;
         error?: string;
-      } | null;
+      }>("/api/console/settings/test", "POST", { source });
       setResult(
-        response.ok && body
-          ? { ok: body.ok === true, detail: body.detail ?? "" }
+        sent.ok && sent.body
+          ? { ok: sent.body.ok === true, detail: sent.body.detail ?? "" }
           : {
               ok: false,
-              detail:
-                body?.error ?? `The test answered ${String(response.status)}.`,
+              detail: failureMessage(
+                sent.status,
+                sent.body?.error,
+                "The test could not run.",
+              ),
             },
       );
     } finally {

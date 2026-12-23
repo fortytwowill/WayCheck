@@ -2,7 +2,6 @@
 
 import {
   ActionIcon,
-  Anchor,
   Badge,
   Button,
   Card,
@@ -24,6 +23,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { clockTime } from "@/components/clock-time";
+import { failureMessage, noteSession } from "@/components/send-json";
 import { PhoneDisclosure } from "@/components/phone-disclosure";
 import { CloseJourneyDialog } from "./CloseJourneyDialog";
 import { ExtendArrivalDialog } from "./ExtendArrivalDialog";
@@ -46,7 +46,6 @@ import {
 } from "@/server/config";
 import {
   attentionRank,
-  BOARD_SIGNED_OUT_MESSAGE,
   BOARD_STALE_MESSAGE,
   boardStatus,
   isBoardStale,
@@ -55,7 +54,6 @@ import {
   watchdogCountdown,
   watchdogRemaining,
 } from "@/server/domain/live-board";
-import Link from "next/link";
 
 const NEEDS_ATTENTION = "Needs attention";
 
@@ -141,7 +139,6 @@ export function LiveBoardView({
   const [board, setBoard] = useState<BoardJson | null>(null);
   const [lastSuccessAt, setLastSuccessAt] = useState<string | null>(null);
   const [lastRefreshFailed, setLastRefreshFailed] = useState(false);
-  const [signedOut, setSignedOut] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [action, setAction] = useState<{
     readonly kind: "timeline" | "extend" | "close" | "incident";
@@ -184,7 +181,7 @@ export function LiveBoardView({
         cache: "no-store",
         signal: AbortSignal.timeout(timeoutSec * 1000),
       });
-      if (response.status === 401) setSignedOut(true);
+      noteSession(response.status);
       if (!response.ok)
         throw new Error(`the board answered ${String(response.status)}`);
       const data = (await response.json()) as BoardJson;
@@ -192,7 +189,6 @@ export function LiveBoardView({
       setBoard(data);
       setLastSuccessAt(data.readAt);
       setLastRefreshFailed(false);
-      setSignedOut(false);
       receivedAtRef.current = performance.now();
       watchdogBaseRef.current = base;
       if (base === null || base > -2) reloadTriggeredRef.current = false;
@@ -259,8 +255,11 @@ export function LiveBoardView({
         };
         notifications.show({
           color: "red",
-          message:
-            body.error ?? `Could not acknowledge (${String(response.status)}).`,
+          message: failureMessage(
+            response.status,
+            body.error,
+            "Could not acknowledge.",
+          ),
           autoClose: false,
         });
         return;
@@ -299,8 +298,11 @@ export function LiveBoardView({
         };
         notifications.show({
           color: "red",
-          message:
-            body.error ?? `Could not acknowledge (${String(response.status)}).`,
+          message: failureMessage(
+            response.status,
+            body.error,
+            "Could not acknowledge.",
+          ),
           autoClose: false,
         });
         return;
@@ -412,16 +414,6 @@ export function LiveBoardView({
               <Text size="xs" c="red">
                 · {BOARD_STALE_MESSAGE}
               </Text>
-            )}
-            {signedOut && (
-              <>
-                <Text size="xs" c="red">
-                  · {BOARD_SIGNED_OUT_MESSAGE}
-                </Text>
-                <Anchor component={Link} href="/sign-in" size="xs">
-                  Sign in again
-                </Anchor>
-              </>
             )}
           </Group>
           <Group gap="xs" align="center">

@@ -33,9 +33,6 @@ export function monitorAlertLabel(purpose: string): string {
 export const BOARD_STALE_MESSAGE =
   "Data is stale, call your Travellers directly";
 
-/** Shown, with a sign-in link, when the board's session has ended. */
-export const BOARD_SIGNED_OUT_MESSAGE = "Signed out";
-
 /** Shown when a refresh asked the Watchdog to check and it did not answer in time. */
 export const WATCHDOG_NO_ANSWER_MESSAGE =
   "The Watchdog has not answered the check request yet. Its countdown shows when it last checked.";

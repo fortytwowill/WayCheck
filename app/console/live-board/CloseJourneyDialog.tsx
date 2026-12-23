@@ -12,6 +12,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useState } from "react";
 
+import { failureMessage } from "@/components/send-json";
 import { CallButton } from "@/components/phone-link";
 import { formatPhone } from "@/server/domain/phone";
 import { MONITOR_NOTE_MAX_CHARS } from "@/server/config";
@@ -62,8 +63,11 @@ export function CloseJourneyDialog({
         error?: string;
       };
       setError(
-        body.error ??
-          `The Journey could not be closed (${String(response.status)}).`,
+        failureMessage(
+          response.status,
+          body.error,
+          "The Journey could not be closed.",
+        ),
       );
     } catch {
       setError(

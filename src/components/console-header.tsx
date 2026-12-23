@@ -2,9 +2,12 @@
 
 import {
   ActionIcon,
+  Anchor,
   Button,
   Group,
   Menu,
+  Stack,
+  Text,
   Title,
   useMantineColorScheme,
 } from "@mantine/core";
@@ -13,6 +16,7 @@ import NextImage from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { SIGNED_OUT_MESSAGE, useSignedOut } from "@/components/send-json";
 import { SignOutButton, useSignOut } from "@/components/sign-out-button";
 import { THEME_OPTIONS, ThemeToggle } from "@/components/theme-toggle";
 
@@ -59,38 +63,51 @@ export function ConsoleHeader({ title, canManage }: ConsoleHeaderProps) {
   const pathname = usePathname();
   const pages = PAGES.filter((page) => canManage || !page.adminOnly);
 
+  const signedOut = useSignedOut();
   return (
-    <Group justify="space-between" align="center">
-      <Group gap="sm" align="center" wrap="nowrap">
-        <NextImage
-          src="/icon.webp"
-          alt="Waycheck"
-          width={36}
-          height={36}
-          loading="eager"
-        />
-        <Title order={1} size="h2" textWrap="nowrap">
-          {title}
-        </Title>
+    <Stack gap="xs">
+      <Group justify="space-between" align="center">
+        <Group gap="sm" align="center" wrap="nowrap">
+          <NextImage
+            src="/icon.webp"
+            alt="Waycheck"
+            width={36}
+            height={36}
+            loading="eager"
+          />
+          <Title order={1} size="h2" textWrap="nowrap">
+            {title}
+          </Title>
+        </Group>
+        <Group gap="sm" wrap="nowrap" ml="auto" visibleFrom="sm">
+          {pages.map((page) => (
+            <Button
+              key={page.href}
+              variant={page.href === pathname ? "filled" : "light"}
+              size="compact-sm"
+              component={Link}
+              href={page.href}
+              aria-current={page.href === pathname ? "page" : undefined}
+            >
+              {page.label}
+            </Button>
+          ))}
+          <SignOutButton />
+          <ThemeToggle />
+        </Group>
+        <PhoneMenu pages={pages} pathname={pathname} />
       </Group>
-      <Group gap="sm" wrap="nowrap" ml="auto" visibleFrom="sm">
-        {pages.map((page) => (
-          <Button
-            key={page.href}
-            variant={page.href === pathname ? "filled" : "light"}
-            size="compact-sm"
-            component={Link}
-            href={page.href}
-            aria-current={page.href === pathname ? "page" : undefined}
-          >
-            {page.label}
-          </Button>
-        ))}
-        <SignOutButton />
-        <ThemeToggle />
-      </Group>
-      <PhoneMenu pages={pages} pathname={pathname} />
-    </Group>
+      {signedOut && (
+        <Group gap="xs" role="status">
+          <Text size="sm" c="red">
+            {SIGNED_OUT_MESSAGE}
+          </Text>
+          <Anchor component={Link} href="/sign-in" size="sm">
+            Sign in again
+          </Anchor>
+        </Group>
+      )}
+    </Stack>
   );
 }
 

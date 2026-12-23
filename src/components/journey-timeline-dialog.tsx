@@ -12,6 +12,7 @@ import {
 } from "@mantine/core";
 import { useEffect, useState } from "react";
 
+import { failureMessage, sendJson } from "@/components/send-json";
 import { clockDateTime } from "./clock-time";
 import { PhoneLink } from "./phone-link";
 
@@ -78,21 +79,23 @@ export function JourneyTimelineDialog({
     let cancelled = false;
     const first = setTimeout(() => {
       void (async () => {
-        try {
-          const response = await fetch(`/api/console/journeys/${journeyId}`, {
-            cache: "no-store",
-          });
-          if (!response.ok)
-            throw new Error(`the timeline answered ${String(response.status)}`);
-          const data = (await response.json()) as JourneyJson;
-          if (!cancelled) setState({ kind: "loaded", data });
-        } catch (error: unknown) {
-          const message =
-            error instanceof Error
-              ? error.message
-              : "the timeline could not load";
-          if (!cancelled) setState({ kind: "failed", message });
-        }
+        const sent = await sendJson<JourneyJson & { error?: string }>(
+          `/api/console/journeys/${journeyId}`,
+          "GET",
+        );
+        if (cancelled) return;
+        setState(
+          sent.ok && sent.body
+            ? { kind: "loaded", data: sent.body }
+            : {
+                kind: "failed",
+                message: failureMessage(
+                  sent.status,
+                  sent.body?.error,
+                  "The timeline could not load.",
+                ),
+              },
+        );
       })();
     }, 0);
     return () => {

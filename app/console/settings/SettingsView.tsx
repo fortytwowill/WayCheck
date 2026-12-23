@@ -1,10 +1,12 @@
 "use client";
 
-import { Alert, Container, Stack, Text } from "@mantine/core";
+import { Container, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useCallback, useEffect, useState } from "react";
 
 import { ConsoleHeader } from "@/components/console-header";
+import { LoadFailed } from "@/components/load-failed";
+import { failureMessage, sendJson } from "@/components/send-json";
 
 import { ContactListCard } from "./ContactListCard";
 import { EmailCard } from "./EmailCard";
@@ -26,23 +28,30 @@ export function SettingsView() {
   const [data, setData] = useState<SettingsJson | null>(null);
 
   const load = useCallback(async () => {
-    try {
-      const response = await fetch("/api/console/settings", {
-        cache: "no-store",
-      });
-      if (!response.ok)
-        throw new Error(`the settings answered ${response.status}`);
-      setData((await response.json()) as SettingsJson);
+    const sent = await sendJson<SettingsJson & { error?: string }>(
+      "/api/console/settings",
+      "GET",
+    );
+    if (sent.ok && sent.body) {
+      setData(sent.body);
       setRefused(null);
-    } catch (error: unknown) {
-      const message =
-        error instanceof Error ? error.message : "The settings could not load.";
+    } else {
+      const message = failureMessage(
+        sent.status,
+        sent.body?.error,
+        "The settings could not load.",
+      );
       setRefused(message);
       // A failed reload after a save must not blank a page that already loaded.
-      notifications.show({ color: "red", message, autoClose: false });
-    } finally {
-      setLoading(false);
+      // One id, so a repeated Retry does not stack toasts.
+      notifications.show({
+        id: "settings-load-failed",
+        color: "red",
+        message,
+        autoClose: false,
+      });
     }
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -59,9 +68,14 @@ export function SettingsView() {
           {header}
           <Stack gap="lg" maw={760} w="100%" mx="auto">
             {refused ? (
-              <Alert color="red" title="Settings could not load">
-                {refused}
-              </Alert>
+              <LoadFailed
+                title="Settings could not load"
+                message={refused}
+                onRetry={() => {
+                  setRefused(null);
+                  void load();
+                }}
+              />
             ) : (
               <Text c="dimmed">Loading settings…</Text>
             )}
