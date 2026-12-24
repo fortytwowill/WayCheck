@@ -1,6 +1,6 @@
 name: CI
 
-# The three gates CLAUDE.md requires before work is called done, plus the
+# The three gates AGENTS.md requires before work is called done, plus the
 # coverage floor and a production build, run on every push and pull request so a
 # green working tree on one machine is not the only evidence. The integration
 # tests need a real Postgres, so one runs as a service.
@@ -74,7 +74,7 @@ jobs:
 
       - run: bun run test
 
-      # The 80% floor on src/server/domain from docs/BUILD-PLAN.md. vitest exits
+      # The 80% floor on src/server/domain from vitest.config.ts. vitest exits
       # non-zero when the threshold is missed, so this is the gate, not a report.
       - run: bunx vitest run --coverage
 

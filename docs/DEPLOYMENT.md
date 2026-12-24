@@ -1,7 +1,8 @@
 # Deployment
 
-Waycheck has never been deployed and is not yet safe for real travellers
-(`CLAUDE.md`). This is how the production stack is built and run when it is.
+Waycheck is not yet safe for real Travellers (`AGENTS.md`). Deployment status and what
+blocks launch are in `docs/planning/IMPLEMENTATION-PLAN.md`. This is how the production
+stack is built and run.
 One image runs `web`, `worker` and `watchdog` on Bun; Postgres runs beside them.
 Everything is driven by Kiri (`kiri compose …`), never Docker Desktop, Colima or
 OrbStack. Why Bun, and why the image carries its own time zone files:

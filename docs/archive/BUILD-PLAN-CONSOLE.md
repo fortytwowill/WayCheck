@@ -1,5 +1,7 @@
 # Build plan: the Console and the safety features
 
+Archived: historical record, not maintained. Current status: [implementation plan](../planning/IMPLEMENTATION-PLAN.md).
+
 Written 2026-11-07, after the Console's first slice landed. This file is the
 sequenced plan for everything between "the Live Board exists" and the SPEC's
 full promise. Each issue below is scoped to land in one working session with

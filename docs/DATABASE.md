@@ -1,15 +1,17 @@
 # Database
 
-Postgres 16 or newer. Drizzle ORM with the `postgres` driver and `drizzle-kit` migrations, the same style as iCTRL's `server/db/schema.ts`. Schema file: `src/server/db/schema.ts`.
+Reference for constraints, indexes, row-level security and the reasons behind them. The list of tables and fields, their owners and the access matrix are in `docs/planning/BACKEND-SCHEMA.md`. `src/server/db/schema.ts` is the source for both; the SQL below is abridged from it.
+
+PostgreSQL 19 (`docker-compose.yml`). Drizzle ORM with the `postgres` driver and `drizzle-kit` migrations, the same style as iCTRL's `server/db/schema.ts`.
 
 ## Conventions
 
 - Table and column names are `snake_case`. TypeScript fields are `camelCase`.
-- Domain table ids are `uuid` with `default gen_random_uuid()`. Better Auth tables use text ids and arrive later.
+- Domain table ids are `uuid` with `default gen_random_uuid()`. Better Auth tables (`auth_*`) use text ids.
 - All timestamps are `timestamptz`. Store UTC. The Company time zone is used only to parse and show times.
 - Phone numbers are stored in E.164 (`+14035550101`). Normalise on the way in, with one function in `src/server/domain/phone.ts`. That function is a documented shortcut: it accepts `+1` North American Numbering Plan numbers only, and moves to a full library when a Company outside the NANP enrols.
 - Every table has `created_at`. Mutable tables also have `updated_at`.
-- Foreign keys use `ON DELETE RESTRICT`. Nothing in the slice deletes rows.
+- Foreign keys between domain tables use `ON DELETE RESTRICT`. The exceptions are `company_credential` and `messaging_health` (cascade from `company`), the login tables (cascade from `auth_user` or `auth_organization`) and `bug_report.reporter_user_id` (set to null).
 - Enums are real Postgres enums. Adding a value is a migration.
 - A state column is changed only by the transition function (see `BACKEND.md`). Never update `state` anywhere else.
 - Migrations are generated, reviewed and committed. Never edit an applied migration. Never run `drizzle-kit push` against a shared database.
@@ -55,16 +57,23 @@ roles are denied by default once RLS is enabled.
 ## Enums
 
 ```sql
-CREATE TYPE person_role       AS ENUM ('traveller', 'monitor');
-CREATE TYPE consent_status    AS ENUM ('pending', 'granted', 'revoked');
-CREATE TYPE journey_state     AS ENUM ('declaring', 'ready', 'underway', 'arrived', 'cancelled', 'expired');
-CREATE TYPE declaration_step  AS ENUM ('start_point', 'destination', 'departure', 'arrival', 'hours_slept', 'physical_condition', 'mental_condition', 'weather', 'road_conditions', 'night_travel', 'phone_coverage', 'hands_free');
-CREATE TYPE road_condition     AS ENUM ('dry', 'wet', 'snow', 'ice', 'closure', 'other');   -- reply numbers 1 to 6
+CREATE TYPE person_role         AS ENUM ('traveller', 'monitor', 'approver');
+CREATE TYPE fallback_ladder     AS ENUM ('monitor', 'approver');
+CREATE TYPE consent_status      AS ENUM ('pending', 'granted', 'revoked');
+CREATE TYPE journey_state       AS ENUM ('declaring', 'ready', 'underway', 'arrived', 'cancelled', 'expired');
+CREATE TYPE declaration_step    AS ENUM ('start_point', 'destination', 'departure', 'route', 'hours_slept', 'physical_condition', 'mental_condition', 'weather', 'road_conditions', 'night_travel', 'phone_coverage', 'hands_free');
+CREATE TYPE weather_condition   AS ENUM ('clear', 'rain', 'snow', 'fog_or_smoke', 'ice', 'wind', 'other');  -- reply numbers 1 to 7
+CREATE TYPE road_condition      AS ENUM ('dry', 'wet', 'snow', 'ice', 'closure', 'other');                 -- reply numbers 1 to 6
+CREATE TYPE phone_coverage      AS ENUM ('yes', 'no', 'unsure');
 CREATE TYPE night_travel_answer AS ENUM ('yes', 'no', 'unsure');
-CREATE TYPE check_in_state    AS ENUM ('scheduled', 'prompted', 'confirmed', 'flagged', 'acknowledged', 'skipped');
-CREATE TYPE message_direction AS ENUM ('inbound', 'outbound');
-CREATE TYPE message_channel   AS ENUM ('sms', 'voice');
-CREATE TYPE message_status    AS ENUM ('pending', 'sending', 'sent', 'delivered', 'undelivered', 'failed', 'received');
+CREATE TYPE check_in_state      AS ENUM ('scheduled', 'prompted', 'confirmed', 'flagged', 'acknowledged', 'skipped');
+CREATE TYPE message_direction   AS ENUM ('inbound', 'outbound');
+CREATE TYPE message_channel     AS ENUM ('sms', 'voice');
+CREATE TYPE message_status      AS ENUM ('pending', 'sending', 'sent', 'delivered', 'undelivered', 'failed', 'cancelled', 'received');
+CREATE TYPE monitor_alert_stage AS ENUM ('sms', 'sms_retry', 'voice');
+CREATE TYPE approval_state      AS ENUM ('pending', 'approved', 'denied', 'withdrawn');
+CREATE TYPE enrolment_state     AS ENUM ('invited', 'submitted', 'approved', 'rejected', 'cancelled');
+CREATE TYPE incident_state      AS ENUM ('open', 'resolved');
 ```
 
 `sending` is the claim state: it marks a send genuinely in flight. A failed
@@ -84,6 +93,7 @@ CREATE TABLE company (
   name          text NOT NULL,
   time_zone     text NOT NULL,                 -- IANA, e.g. 'America/Edmonton'
   sms_number    text NOT NULL UNIQUE,          -- E.164 number that Travellers text and the Company sends from
+  monitor_ack_timeout_min integer NOT NULL DEFAULT 5,  -- 1 to 60
   created_at    timestamptz NOT NULL DEFAULT now()
 );
 
@@ -91,6 +101,7 @@ CREATE TABLE person (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id    uuid NOT NULL REFERENCES company(id),
   name          text NOT NULL,
+  email         text,                          -- null for rows enrolled before email was collected
   phone         text NOT NULL,                 -- E.164
   role          person_role NOT NULL,
   consent       consent_status NOT NULL DEFAULT 'pending',
@@ -115,7 +126,16 @@ CREATE TABLE journey (
   destination             text,
   planned_departure       timestamptz,
   expected_arrival        timestamptz,
+  route_offer             jsonb,                       -- up to three Routes, stored once (docs/adr/0014)
+  route_choice            smallint,                    -- 1 to 3
   hands_free              boolean,
+  declared_weather        weather_condition,
+  declared_weather_note   text,                        -- the Traveller's words after "other"
+  declared_road           road_condition,
+  declared_road_note      text,
+  night_travel            night_travel_answer,
+  phone_coverage          phone_coverage,
+  risk_score              integer,                     -- 0 to 16
   started_at              timestamptz,
   arrival_prompt_sent_at  timestamptz,
   arrival_alert_sent_at   timestamptz,
@@ -134,7 +154,7 @@ CREATE TABLE journey (
     CHECK (expected_arrival IS NULL OR planned_departure IS NULL OR expected_arrival > planned_departure),
   CONSTRAINT journey_close_reason_values
     CHECK (close_reason IS NULL OR close_reason IN
-      ('no_hands_free', 'traveller_cancelled', 'idle_timeout', 'not_started', 'arrived', 'bad_input', 'monitor_closed')),
+      ('no_hands_free', 'traveller_cancelled', 'idle_timeout', 'not_started', 'arrived', 'bad_input', 'monitor_closed', 'no_routes', 'approval_denied')),
   -- monitor_closed needs closed_by_user_id and close_note; no other reason may set closed_by_user_id
   CONSTRAINT journey_monitor_close_recorded CHECK (close_reason IS DISTINCT FROM 'monitor_closed' OR (closed_by_user_id IS NOT NULL AND close_note IS NOT NULL)),
   CONSTRAINT journey_closed_by_only_monitor_close CHECK (closed_by_user_id IS NULL OR close_reason = 'monitor_closed')
@@ -176,6 +196,8 @@ CREATE TABLE message_log (
   provider_sid  text,                                 -- Twilio SID, or a synthetic one from the simulator
   dedupe_key    text,                                 -- outbound idempotency key
   attempts      integer NOT NULL DEFAULT 0,
+  monitor_alert_id   integer,                         -- both or neither
+  monitor_alert_step integer,
   error         text,
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now()
@@ -259,7 +281,7 @@ its last person.
 ### tz_baseline
 
 What one process computed as a time-zone offset, so every other can check that
-it agrees. Added by the time-zone guard.
+it agrees.
 
 | Column                     | Type                 | Notes                                                              |
 | -------------------------- | -------------------- | ------------------------------------------------------------------ |
@@ -276,14 +298,13 @@ deliberate runtime upgrade.
 
 ### heartbeat
 
-Written by a long-running process on a timer, read by the Watchdog. Added by the
-Watchdog child issue.
+Written by a long-running process on a timer, read by the Watchdog.
 
-| Column       | Type                 | Notes                                                                                                                                       |
-| ------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `process`    | text PK              | `worker` and `watchdog`. A second worker replica writes its own row under its own name                                                      |
-| `beat_at`    | timestamptz NOT NULL | the last beat: every `WORKER_HEARTBEAT_SEC` for `worker`; the start of the last check for `watchdog`, from which the Live Board counts down |
-| `updated_at` | timestamptz NOT NULL |                                                                                                                                             |
+| Column | Type | Notes |
+| --- | --- | --- |
+| `process` | text PK | `worker` and `watchdog`. Every worker writes the same `worker` row, so a second replica can hide the first one's death |
+| `beat_at` | timestamptz NOT NULL | the last beat: every `WORKER_HEARTBEAT_SEC` for `worker`; the start of the last check for `watchdog`, from which the Live Board counts down |
+| `updated_at` | timestamptz NOT NULL | |
 
 The beat is written on a plain timer, never as a job. A job would prove only
 that the queue runs jobs, and the point of the beat is that this process wrote
@@ -292,7 +313,6 @@ it, so its absence means this process is gone.
 ### outage
 
 A period in Degraded Mode: both the current state and the record afterwards.
-Added by the Watchdog child issue.
 
 | Column                     | Type                 | Notes                                                                                        |
 | -------------------------- | -------------------- | -------------------------------------------------------------------------------------------- |
@@ -362,20 +382,22 @@ Indexes and checks:
 
 When `OPERATOR_EMAIL` is set the seed gives that address an Admin login to Test Co. `person.email` is nullable: older rows have none.
 
-These are fictional numbers. Running the seed twice leaves exactly one Company, three people and two list rows.
+The seed also creates an Approver on the `approver` ladder and Console logins for an Admin and the Monitor (`scripts/seed.ts`).
+
+These are fictional numbers. Running the seed twice creates nothing new.
 
 ## Job storage
 
-`pg-boss` creates and owns its own schema (`pgboss`) in the same database. Never write to it by hand. Check the current pg-boss docs for its Postgres version requirement when installing.
+`pg-boss` creates and owns its own schema (`pgboss`) in the same database. Never write to it by hand.
 
-## Later (not in the slice)
+## Other domain tables
 
-- Better Auth tables (`user`, `session`, `account`, `verification`, `organization`, `member`, `invitation`). `company` gains a unique `organization_id` linking it to a Better Auth organization.
-- `company_credentials` (encrypted Twilio, Google, weather keys), `company_settings` (thresholds, timings, tables), an audit log and a retention job.
-- `company_credential` no longer has `twilio_from_number` (migration 0027): texts and calls go from `company.sms_number`.
-- Built with the Risk Score: sleep and condition answers live in `declared_condition` (`journey_id` PK, `minutes_slept`, `physical_condition`, `mental_condition`, `retain_until`; no deletion job yet, the column records the deadline). `journey` holds `declared_weather` and `declared_weather_note`, `declared_road` and `declared_road_note`, `night_travel`, `phone_coverage` and `risk_score` (0–16, null for a Journey declared before the score counted only the Traveller's answers). The `*_note` columns hold the Traveller's words after "other". `company_credential` also holds the sealed Google Maps and road-condition keys, the DriveBC switch and the Company's Resend key and From (`docs/adr/0010`). `platform_setting` is one row (`id = 1`) holding `watchdog_interval_sec` (15–300) and `watchdog_check_requested_at`, set when a Monitor presses refresh or the operator saves an interval and cleared by the Watchdog when it wakes (`docs/BACKEND.md`, Watchdog).
-- Declared Weather and road answers are not sensitive and stay on `journey`.
-- `weather_condition` is `('clear', 'rain', 'snow', 'fog_or_smoke', 'ice', 'wind', 'other')`, ordered to match the numbers a Traveller replies with in `BACKEND.md`. `journey` no longer has `fetched_weather` or `weather_verified`: the outside sources never score (`docs/adr/0011`).
+- `declared_condition` holds the sensitive sleep and condition answers, one row per Journey, apart from `journey`. `retain_until` records the delete-by date. No job reads it yet.
+- Declared weather and road answers are not sensitive and stay on `journey`. The `*_note` columns hold the Traveller's words after "other". `risk_score` is null for a Journey declared before the score counted only the Traveller's answers. The outside sources never score (`docs/adr/0011`).
+- `company_credential` holds the sealed Twilio token, Google Maps key, road-condition keys and Resend key, plus the DriveBC switch and the Resend From address (`docs/adr/0010`). Texts and calls go from `company.sms_number`.
+- `platform_setting` is one row (`id = 1`) holding `watchdog_interval_sec` (15 to 300) and `watchdog_check_requested_at`, set when a Monitor presses refresh or the operator saves an interval and cleared by the Watchdog when it wakes (`docs/BACKEND.md`, Watchdog).
+- `monitor_alert` is one row per alert, with its current person, stage and acknowledgement. `origin_key` is unique in the Company, so the same event never opens two alerts.
+- `company.id` and `auth_organization.id` hold the same UUID, with no foreign key between them.
 
 ### arrival_extension
 
@@ -383,7 +405,7 @@ One row per Arrival Extension set from the Console, append-only, kept for the Re
 
 ### approval
 
-An Approver's sign-off on an Arrival Extension that raised the Risk Score above the threshold. One per extension (`arrival_extension_id` unique). `state` is `pending`, `approved`, `denied` or `withdrawn`, written only through `transitionApproval`. `asked_person_id` and `asked_position` say who is being asked now; `decided_by_person_id` and `decided_at` say who decided. `denial_cause` is `approver_no`, `timeout` or `no_approver`, set exactly when `state = 'denied'`.
+An Approver's sign-off on a departure that needs it, or on an Arrival Extension that raised the Risk Score above the threshold. One per extension (`arrival_extension_id` unique) and one departure Approval per Journey (`approval_departure_uniq`). `approval_subject` checks that a row is one or the other. `state` is `pending`, `approved`, `denied` or `withdrawn`, written only through `transitionApproval`. `asked_person_id` and `asked_position` say who is being asked now; `decided_by_person_id` and `decided_at` say who decided. `denial_cause` is `approver_no`, `timeout` or `no_approver`, set exactly when `state = 'denied'`.
 
 ### source_check
 
