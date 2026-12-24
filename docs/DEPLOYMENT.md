@@ -50,6 +50,9 @@ without that secret stores the IP as `unknown` rather than trusting the
 client-supplied address. Next.js does not expose the network peer address in a
 Route Handler, so it cannot safely derive the IP itself.
 
+No route reads a body over 4 MiB (`src/server/config.ts`), so the proxy can refuse
+anything larger.
+
 ## Build
 
 ```bash

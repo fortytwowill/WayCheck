@@ -8,3 +8,8 @@ export const NO_STORE = { "Cache-Control": "no-store" } as const;
 export function noStoreJson(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: NO_STORE });
 }
+
+/** The answer to a body over a route's size limit. */
+export function bodyTooLarge(): Response {
+  return noStoreJson({ error: "the request body is too large" }, 413);
+}

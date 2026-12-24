@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 
 import {
+  BUG_REPORT_BODY_MAX_BYTES,
   BUG_REPORT_RATE_LIMIT_MAX,
   BUG_REPORT_RATE_WINDOW_MIN,
   BUG_REPORT_SCREENSHOT_MAX_BYTES,
@@ -14,9 +15,10 @@ import {
   findSession,
   sessionTokenFromCookieHeader,
 } from "@/server/console/access";
+import { BodyTooLargeError, readBoundedJson } from "@/server/http-body";
 import { createMailer } from "@/server/mail/create-mailer";
 import { webContext } from "@/server/web-context";
-import { noStoreJson } from "@/server/web-response";
+import { bodyTooLarge, noStoreJson } from "@/server/web-response";
 
 /**
  * Stores a screenshot, route and user agent, at most five per trusted proxy IP
@@ -81,8 +83,11 @@ export async function POST(request: Request): Promise<Response> {
 
   let body: z.infer<typeof BugReportBody>;
   try {
-    body = BugReportBody.parse(await request.json());
+    body = BugReportBody.parse(
+      await readBoundedJson(request, BUG_REPORT_BODY_MAX_BYTES),
+    );
   } catch (error: unknown) {
+    if (error instanceof BodyTooLargeError) return bodyTooLarge();
     return Response.json(
       { error: error instanceof Error ? error.message : "invalid bug report" },
       { status: 400 },

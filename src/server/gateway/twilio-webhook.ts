@@ -5,7 +5,7 @@ import { openCredential } from "../crypto/credentials";
 import { setCompanyContext, type Database } from "../db/client";
 import { companyIdByMessageId } from "../db/repo/company-scope";
 import { findCredential } from "../db/repo/credential";
-import { BodyTooLargeError, readBoundedText } from "../http-body";
+import { BodyTooLargeError, readBoundedBody } from "../http-body";
 import type { Logger } from "../log";
 import type { WebContext } from "../web-context";
 import { isValidTwilioSignature } from "./twilio-signature";
@@ -88,23 +88,9 @@ async function readFormParams(
     );
   }
 
-  const advertised = request.headers.get("content-length");
-  if (
-    advertised !== null &&
-    /^\d+$/.test(advertised) &&
-    Number(advertised) > TWILIO_WEBHOOK_MAX_BYTES
-  ) {
-    try {
-      await request.body.cancel();
-    } catch {
-      // A failed cancel must not hide the size refusal.
-    }
-    return refuse(log, what, 413, "the request body exceeds the size limit");
-  }
-
   let raw: string;
   try {
-    raw = await readBoundedText(request.body, TWILIO_WEBHOOK_MAX_BYTES);
+    raw = await readBoundedBody(request, TWILIO_WEBHOOK_MAX_BYTES);
   } catch (error: unknown) {
     if (error instanceof BodyTooLargeError) {
       return refuse(log, what, 413, "the request body exceeds the size limit");

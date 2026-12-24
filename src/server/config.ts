@@ -219,6 +219,12 @@ export const SOURCE_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
 /** Largest Twilio webhook form body accepted before signature verification. */
 export const TWILIO_WEBHOOK_MAX_BYTES = 64 * 1024;
 
+/** Largest JSON body a Console route reads. The longest field is a 500 character note. */
+export const CONSOLE_JSON_MAX_BYTES = 256 * 1024;
+
+/** Largest body the public Enrolment form, the sign-in routes and the dev simulator read. */
+export const SMALL_FORM_MAX_BYTES = 16 * 1024;
+
 /**
  * A Watchdog check this many seconds past due is late: a cycle that texts every
  * Traveller in Degraded Mode can take this long.
@@ -332,6 +338,11 @@ const WATCHDOG_DEFAULTS = {
 export const BUG_REPORT_RATE_LIMIT_MAX = 5;
 export const BUG_REPORT_RATE_WINDOW_MIN = 10;
 export const BUG_REPORT_SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024;
+/**
+ * Largest bug report body. A screenshot at its cap is 2.7 MiB as base64; the
+ * rest leaves room for one that is slightly over to get its own message.
+ */
+export const BUG_REPORT_BODY_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
  * Browser crash reports: at most ten a minute for the whole web process, so a

@@ -40,16 +40,11 @@ export async function POST(request: Request): Promise<Response> {
       403,
     );
   }
-  // shortcut: trusts Content-Length, so a chunked body is still parsed before
-  // zod refuses it, as on every other JSON route; cap the stream here if this
-  // route is ever abused.
-  if (
-    Number(request.headers.get("content-length") ?? "0") >
-    CLIENT_ERROR_BODY_MAX_BYTES
-  ) {
-    return noStoreJson({ error: "the report is too large" }, 413);
-  }
-  const body = await readJson(request, ClientErrorBody);
+  const body = await readJson(
+    request,
+    ClientErrorBody,
+    CLIENT_ERROR_BODY_MAX_BYTES,
+  );
   if (body instanceof Response) return body;
 
   const nowMs = clock.now().getTime();

@@ -41,3 +41,37 @@ export async function readBoundedText(
     reader.releaseLock();
   }
 }
+
+/**
+ * A request's whole body as text, refused with `BodyTooLargeError` before it is
+ * read when its own `Content-Length` is over the limit, and while it is read
+ * when it declares none or a false one. Every route that takes a body reads it
+ * through here or `readBoundedJson`, never through `request.json()`.
+ */
+export async function readBoundedBody(
+  request: Request,
+  maxBytes: number,
+): Promise<string> {
+  const declared = request.headers.get("content-length");
+  if (
+    declared !== null &&
+    /^\d+$/.test(declared) &&
+    Number(declared) > maxBytes
+  ) {
+    try {
+      await request.body?.cancel();
+    } catch {
+      // A failed cancel must not hide the size refusal.
+    }
+    throw new BodyTooLargeError("The body exceeded the size limit.");
+  }
+  return readBoundedText(request.body, maxBytes);
+}
+
+/** A request's bounded body as JSON. Throws `SyntaxError` when it is not JSON. */
+export async function readBoundedJson(
+  request: Request,
+  maxBytes: number,
+): Promise<unknown> {
+  return JSON.parse(await readBoundedBody(request, maxBytes)) as unknown;
+}

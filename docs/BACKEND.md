@@ -37,6 +37,7 @@ src/server/
   web-context.ts       config, db, clock and logger for every route and page; no job queue behind it
   web-deps.ts          builds the Deps for the web process on top of web-context.ts
   web-response.ts      noStoreJson: every API answer is uncacheable
+  http-body.ts         reads a request body up to a byte limit
   outbox.ts            the outbox pair: queueText collects a pending row's send job, enqueueAll hands the jobs over after the commit
   tz-guard.ts          refuses to start when two processes disagree on an offset
   tracing.ts           env-gated OpenTelemetry spans (job, gateway, mailer, watchdog)
@@ -465,6 +466,7 @@ stays `ready`, so START works as soon as monitoring is back.
 - Throw typed errors (`InvalidTransitionError`, `ValidationError`). Never return `null` to mean failure.
 - A job that cannot finish throws. pg-boss retries it and records the failure.
 - Log with structured fields: `journeyId`, `checkInId`, `messageId`. Never log message bodies from Travellers at info level, and mask phone numbers to the last four digits and email addresses to the first character and domain. `log.ts` does the masking, inside error messages and other free text too, and drops the bound values of a failed query. `redact.ts` applies the same rules to Sentry events, trace exceptions and `message_log.error`.
+- Every route reads its body through `src/server/http-body.ts`, which stops at the route's limit in `config.ts` and answers 413. Never call `request.json()` or `request.formData()` in a route.
 - Health: `GET /api/health` returns 200 only if a trivial database query succeeds, and reports `heartbeatAgeSec` (null when the worker has never beaten) plus `heartbeatFresh` against `HEARTBEAT_STALE_SEC`. The endpoint reports; the Watchdog decides what to do about it.
 
 ## Known limits
