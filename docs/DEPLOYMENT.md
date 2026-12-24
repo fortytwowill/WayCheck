@@ -52,6 +52,12 @@ without that secret stores the IP as `unknown` rather than trusting the
 client-supplied address. Next.js does not expose the network peer address in a
 Route Handler, so it cannot safely derive the IP itself.
 
+`next.config.ts` sends the security headers with every answer: a Content Security
+Policy, `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy`,
+`Permissions-Policy` and `Strict-Transport-Security` (one year, this host only).
+The proxy must pass them through unchanged. A page that loads something from
+another origin needs that origin added to the policy first.
+
 No route reads a body over 4 MiB (`src/server/config.ts`), so the proxy can refuse
 anything larger.
 
