@@ -88,6 +88,12 @@ export interface EnqueueOptions {
   readonly startAfter?: Date;
   /** Drops a duplicate job with the same key, used for the one-per-row jobs. */
   readonly singletonKey?: string;
+  /**
+   * With `singletonKey`: at most one job per key in each window of this length;
+   * a call inside a taken window is deferred to the next, and further calls are
+   * dropped. Not for use inside a transaction, where a drop is an error.
+   */
+  readonly debounceSeconds?: number;
 }
 
 /**

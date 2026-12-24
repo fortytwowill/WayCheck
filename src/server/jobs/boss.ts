@@ -157,6 +157,12 @@ export async function startBoss(
       ...(jobOptions?.singletonKey
         ? { singletonKey: jobOptions.singletonKey }
         : {}),
+      ...(jobOptions?.debounceSeconds
+        ? {
+            singletonSeconds: jobOptions.debounceSeconds,
+            singletonNextSlot: true,
+          }
+        : {}),
       // The transaction-aware send: the job row commits with the state change.
       ...(tx ? { db: fromDrizzle(tx, sql) } : {}),
     });

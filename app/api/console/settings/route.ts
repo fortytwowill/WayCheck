@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { systemClock } from "@/server/clock";
 import {
+  MESSAGING_CHECK_DEBOUNCE_SEC,
   MONITOR_ACK_WAIT_MINUTES_DEFAULT,
   MONITOR_ACK_WAIT_MINUTES_MAX,
   MONITOR_ACK_WAIT_MINUTES_MIN,
@@ -135,7 +136,14 @@ export async function PUT(request: Request): Promise<Response> {
 
   // Checked now rather than at the next hour, so a corrected token clears START at once.
   const deps = await webDeps();
-  await deps.enqueue("messaging.check", { companyId: access.companyId });
+  await deps.enqueue(
+    "messaging.check",
+    { companyId: access.companyId },
+    {
+      singletonKey: access.companyId,
+      debounceSeconds: MESSAGING_CHECK_DEBOUNCE_SEC,
+    },
+  );
 
   return noStoreJson(
     {

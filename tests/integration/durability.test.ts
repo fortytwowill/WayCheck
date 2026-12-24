@@ -67,6 +67,39 @@ afterEach(async () => {
   await boss.stop();
 });
 
+describe("repeated settings saves", () => {
+  it("leave at most one check now and one queued per Company", async () => {
+    const other = crypto.randomUUID();
+    const saves = [...Array<string>(20).fill(fixture.company.id), other];
+
+    for (const companyId of saves) {
+      await boss.enqueue(
+        "messaging.check",
+        { companyId },
+        { singletonKey: companyId, debounceSeconds: 60 },
+      );
+    }
+
+    const rows = await harness.db.execute<{
+      company: string;
+      jobs: number;
+      deferred: number;
+    }>(
+      sql`select data->>'companyId' as company, count(*)::int as jobs,
+            count(*) filter (where start_after > now())::int as deferred
+          from pgboss.job where name = 'messaging.check' group by 1`,
+    );
+    const byCompany = new Map([...rows].map((row) => [row.company, row]));
+    const flooded = byCompany.get(fixture.company.id)!;
+    // One now and one later, so the last save is still checked. A third when
+    // the saves straddle the end of a window.
+    expect(flooded.jobs).toBeGreaterThanOrEqual(2);
+    expect(flooded.jobs).toBeLessThanOrEqual(3);
+    expect(flooded.deferred).toBeGreaterThanOrEqual(1);
+    expect(byCompany.get(other)?.jobs).toBe(1);
+  });
+});
+
 describe("a job outlives the worker that queued it", () => {
   it("runs exactly once after a stop and a restart", async () => {
     // One inbound text, so a real `message.send` job is waiting in the database.
