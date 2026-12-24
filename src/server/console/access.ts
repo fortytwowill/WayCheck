@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 
 import type { Executor } from "../db/client";
 import { consoleMembershipForUser } from "../db/repo/company-scope";
+import { hashSessionToken } from "../crypto/session-token";
 import { authSession, authUser } from "../db/schema";
 
 /**
@@ -66,7 +67,8 @@ export function sessionTokenFromCookieHeader(
     const [name, ...rest] = part.trim().split("=");
     if (name === "better-auth.session_token") {
       // The cookie carries `<token>.<hmac-signature>`, URL-encoded. The
-      // database stores the bare token, so decode and strip the signature.
+      // database stores a hash of the bare token, so decode and strip the
+      // signature.
       try {
         return decodeURIComponent(rest.join("=")).split(".")[0];
       } catch {
@@ -86,12 +88,13 @@ export async function findSession(
     const [session] = await exec
       .select({ userId: authSession.userId, expiresAt: authSession.expiresAt })
       .from(authSession)
-      .where(eq(authSession.token, sessionToken))
+      .where(eq(authSession.token, hashSessionToken(sessionToken)))
       .limit(1);
     return session;
   } catch (error: unknown) {
-    // The query error carries its bound value, here a live credential, and
-    // Next.js prints an uncaught error itself. Only the driver's reason goes on.
+    // The query error carries its bound value, here the hash of a live
+    // credential, and Next.js prints an uncaught error itself. Only the
+    // driver's reason goes on.
     throw new Error("The session lookup failed.", {
       cause: error instanceof Error ? error.cause : undefined,
     });

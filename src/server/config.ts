@@ -383,6 +383,12 @@ export const SIGN_IN_RATE_LIMIT_MAX = 10;
 export const SIGN_IN_SHARED_RATE_LIMIT_MAX = 60;
 export const SIGN_IN_RATE_WINDOW_SEC = 60;
 
+/**
+ * Keys derived for sealed Company credentials that one process keeps in memory.
+ * A Company has at most six sealed values.
+ */
+export const DERIVED_KEYS_KEPT_MAX = 256;
+
 /** Defaults for email and the delivery wait. */
 const MAIL_DEFAULTS = {
   /**

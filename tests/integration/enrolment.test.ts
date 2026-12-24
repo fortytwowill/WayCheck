@@ -17,7 +17,6 @@ import { createDeclaring } from "@/server/db/repo/journey";
 import {
   authMember,
   authOrganization,
-  authSession,
   authUser,
   company,
   enrolment,
@@ -44,6 +43,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
+import { insertSession } from "./support/session";
 
 /**
  * card:
@@ -106,7 +106,7 @@ async function addUser(id: string, role: string, token: string): Promise<void> {
     role,
     createdAt: now,
   });
-  await harness.db.insert(authSession).values({
+  await insertSession(harness.db, {
     id: `session-${id}`,
     token,
     expiresAt: new Date(now.getTime() + 60 * 60_000),
@@ -844,7 +844,7 @@ describe("inviting a Monitor or an Approver", () => {
       .select()
       .from(authUser)
       .where(eq(authUser.email, email));
-    await harness.db.insert(authSession).values({
+    await insertSession(harness.db, {
       id: `session-${token}`,
       token,
       expiresAt: new Date(now.getTime() + 60 * 60_000),

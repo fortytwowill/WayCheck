@@ -5,7 +5,6 @@ import { resetConfigCache } from "@/server/config";
 import {
   authMember,
   authOrganization,
-  authSession,
   authUser,
   checkIn,
   journey,
@@ -22,6 +21,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
+import { insertSession } from "./support/session";
 
 /**
  * card:
@@ -92,7 +92,7 @@ async function enrol(
       createdAt: now,
     });
   }
-  await harness.db.insert(authSession).values({
+  await insertSession(harness.db, {
     id: `session-${userId}`,
     token,
     expiresAt: new Date(Date.now() + 60 * 60_000),

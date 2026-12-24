@@ -26,7 +26,7 @@ app container gets it through `env_file`.
 | `WAYCHECK_TAG`                                                        | image tag to build or run, for example the commit hash                                                                           |
 | `POSTGRES_PASSWORD`                                                   | database password; `DATABASE_URL` is built from it                                                                               |
 | `BETTER_AUTH_SECRET`                                                  | at least 32 characters (`openssl rand -hex 32`)                                                                                  |
-| `WAYCHECK_CREDENTIALS_KEY`                                            | at least 16 characters. Changing it makes every stored Company credential unreadable                                             |
+| `WAYCHECK_CREDENTIALS_KEY`                                            | at least 16 characters; generate with `openssl rand -base64 32`. Changing it makes every stored Company credential unreadable    |
 | `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go. To sign in, this address needs a Console user like anybody else                                    |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Resend: `smtp.resend.com`, `465`, `true`, `resend`, the API key (ADR 0009)                                                       |
 | `MAIL_FROM`                                                           | sender address on a domain verified in Resend                                                                                    |
@@ -198,6 +198,11 @@ $P --profile migrate run --rm migrate
 $P up -d web worker watchdog
 ```
 
+Between the migration and the start of the new `web`, a migration that changes how
+sessions are stored (`0039_hash_session_tokens`) makes the old `web` ask for a
+sign-in. Cookies keep working once the new one runs; somebody who signed in during
+those moments signs in once more. Stop `web` before migrating to avoid it.
+
 ## Rollback
 
 Set `WAYCHECK_TAG` back to the previous tag, then:
@@ -212,9 +217,15 @@ between were additive. Otherwise restore the dump taken before the migration.
 
 Changes an image from before them does not know:
 
-- A Company key saved since sealed values were bound to their Company (`v2:`) does
-  not open on an older image, so that Company's texts would fail. Enter the key
-  again in Settings after such a rollback. Keys not saved since still open.
+- A Company key is stored in the format of the image that saved it. An image from
+  before the `v3:` format cannot open a `v3:` value, and one from before `v2:`
+  opens neither, so that Company's texts would fail. Enter the key again in
+  Settings after such a rollback. Keys not saved since the update still open.
+- Sessions are looked up by the token's hash since migration
+  `0039_hash_session_tokens`. An older image does not find them, so everybody signs
+  in again after such a rollback. The sessions it creates hold the token itself:
+  before going forward again, run that file's one statement once more, which
+  converts them and leaves the others alone.
 
 Rolling the source back from Bun to Node and pnpm before the change is committed:
 the two `git show`/`rm` loops in the plan that introduced Bun restore every file

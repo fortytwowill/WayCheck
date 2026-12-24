@@ -70,7 +70,7 @@ PostgreSQL 19 holds everything, including the job queue. The schema is `src/serv
 
 ## Login and roles
 
-- **Console:** Better Auth with an emailed magic link. No password, no single sign-on, no sign-up (`src/server/auth.ts`). An email address may ask for 3 links in 5 minutes and a client address for 10 a minute; the limits live in the `web` process. Only the magic-link plugin is loaded; Waycheck writes the organization and member rows itself.
+- **Console:** Better Auth with an emailed magic link. No password, no single sign-on, no sign-up (`src/server/auth.ts`). An email address may ask for 3 links in 5 minutes and a client address for 10 a minute; the limits live in the `web` process. Only the magic-link plugin is loaded; Waycheck writes the organization and member rows itself. Session and link tokens are stored only as hashes. The Better Auth endpoints that list sessions or end a chosen one need the stored token back, so they are switched off; signing out and ending every session work.
 - **Link and session lifetimes:** Better Auth defaults. The repository does not set them.
 - **Roles:** `admin`, `monitor`, `approver`, checked on the server on every request (`src/server/console/access.ts`). One role per person per Company. A person in several Companies is served from the first one, so approving them in a second is refused.
 - **Traveller:** no login. The enrolled phone number is the identity.
@@ -132,7 +132,7 @@ Setting names and defaults are in `.env.example` and [`docs/BACKEND.md`](../BACK
 
 Rules that protect it:
 
-- Secrets come from the environment and are validated at startup. Company keys are sealed with `WAYCHECK_CREDENTIALS_KEY` (`src/server/crypto/credentials.ts`).
+- Secrets come from the environment and are validated at startup. Company keys are sealed with AES-256-GCM under a key that scrypt derives from `WAYCHECK_CREDENTIALS_KEY` and a salt per value (`src/server/crypto/credentials.ts`).
 - Logs mask phone numbers to the last four digits and email addresses to the first character and domain (`src/server/log.ts`).
 - Unknown senders are logged and get no reply.
 - Condition answers carry a delete-by date 365 days after they are given. The daily `conditions.purge` job deletes them.

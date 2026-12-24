@@ -1153,7 +1153,7 @@ export const authSession = pgTable(
   {
     id: text("id").primaryKey(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    /** The cookie value the role gate looks up. */
+    /** SHA-256 of the token in the cookie (`src/server/crypto/session-token.ts`), never the token. */
     token: text("token").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
@@ -1372,8 +1372,9 @@ export const allTables = [
 /**
  * Per-Company messaging credentials (`docs/adr/0001`): the Company supplies its
  * own Twilio account, stored encrypted at rest and never rendered back after
- * saving. The auth token is sealed with AES-256-GCM under
- * `WAYCHECK_CREDENTIALS_KEY` before it touches this table.
+ * saving. Every secret is sealed with AES-256-GCM under a key derived from
+ * `WAYCHECK_CREDENTIALS_KEY` before it touches this table
+ * (`src/server/crypto/credentials.ts`).
  */
 export const companyCredential = pgTable(
   "company_credential",

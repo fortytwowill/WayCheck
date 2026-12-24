@@ -8,7 +8,6 @@ import { saveSourceCheck } from "@/server/db/repo/source-check";
 import {
   authMember,
   authOrganization,
-  authSession,
   authUser,
   company,
   journey,
@@ -25,6 +24,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
+import { insertSession } from "./support/session";
 
 /**
  * card:
@@ -147,7 +147,7 @@ async function enrol(role: string, token: string): Promise<void> {
     role,
     createdAt: now,
   });
-  await harness.db.insert(authSession).values({
+  await insertSession(harness.db, {
     id: `session-${userId}`,
     token,
     // Expiry is checked against the real clock, so it is relative to it.
