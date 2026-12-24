@@ -135,7 +135,7 @@ Rules that protect it:
 - Secrets come from the environment and are validated at startup. Company keys are sealed with `WAYCHECK_CREDENTIALS_KEY` (`src/server/crypto/credentials.ts`).
 - Logs mask phone numbers to the last four digits (`src/server/log.ts`).
 - Unknown senders are logged and get no reply.
-- Condition answers carry a delete-by date 365 days after they are given. No job deletes them yet.
+- Condition answers carry a delete-by date 365 days after they are given. The daily `conditions.purge` job deletes them.
 
 ## Choices, reasons and what was rejected
 

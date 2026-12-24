@@ -293,6 +293,9 @@ export const MESSAGE_SWEEP_CRON = "* * * * *";
 /** The messaging health check runs at the top of every hour. Not editable per Company. */
 export const MESSAGING_CHECK_CRON = "0 * * * *";
 
+/** Declared answers past their delete-by date are deleted once a day, at 09:20 UTC: night across Canada. */
+export const CONDITIONS_PURGE_CRON = "20 9 * * *";
+
 /** Defaults for the overridable timings. Minutes. */
 const DEFAULTS = {
   // Amended from 10 by the spec decision recorded on issue #2: a driver needs

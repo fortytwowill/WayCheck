@@ -294,11 +294,10 @@ Anyone who can open a page other than sign-in can create a bug report. Nobody ca
 - Signing out deletes the session.
 - `company_credential` and `messaging_health` would be deleted with their Company, but nothing deletes a Company.
 - Sessions, accounts and memberships are deleted with their `auth_user`; `bug_report.reporter_user_id` becomes empty.
-- `declared_condition.retain_until` records when the sensitive answers should be deleted. **No job deletes them yet.**
+- `declared_condition.retain_until` records when the sensitive answers should be deleted. The daily `conditions.purge` job deletes the row; the Journey stays.
 
 ## Open questions
 
-- When should the retention job run, and should it delete the row or blank its values?
 - How long should messages, bug reports, screenshots and finished Journeys be kept? Not decided.
 - How does a person ask for their data to be deleted, given that rows are kept for Reports?
 - How is a Company closed and its data removed?

@@ -18,6 +18,8 @@ const journeyId = z.object({ journeyId: z.uuid() });
 export const QUEUE_PAYLOADS = {
   "message.send": z.object({ messageId: z.uuid() }),
   "message.sweep": z.object({}),
+  /** Deletes the sleep and condition answers past `retain_until`, for every Company. */
+  "conditions.purge": z.object({}),
   /**
    * Checks, one delivery wait after a send, whether an alert was confirmed
    * delivered. `SPEC.md` Reliability 1 and 2.

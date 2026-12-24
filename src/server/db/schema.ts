@@ -401,8 +401,8 @@ export const journey = pgTable(
 
 /**
  * Sleep and condition answers are sensitive, so they live apart from the
- * Journey with a delete-by date. The retention runner is a later issue; the
- * column records the deadline.
+ * Journey with a delete-by date. The daily
+ * `conditions.purge` job deletes the rows past `retain_until`.
  */
 export const declaredCondition = pgTable(
   "declared_condition",

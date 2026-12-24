@@ -392,7 +392,7 @@ These are fictional numbers. Running the seed twice creates nothing new.
 
 ## Other domain tables
 
-- `declared_condition` holds the sensitive sleep and condition answers, one row per Journey, apart from `journey`. `retain_until` records the delete-by date. No job reads it yet.
+- `declared_condition` holds the sensitive sleep and condition answers, one row per Journey, apart from `journey`. `retain_until` records the delete-by date, and the daily `conditions.purge` job deletes the rows past it.
 - Declared weather and road answers are not sensitive and stay on `journey`. The `*_note` columns hold the Traveller's words after "other". `risk_score` is null for a Journey declared before the score counted only the Traveller's answers. The outside sources never score (`docs/adr/0011`).
 - `company_credential` holds the sealed Twilio token, Google Maps key, road-condition keys and Resend key, plus the DriveBC switch and the Resend From address (`docs/adr/0010`). A sealed value starts with `v2:` and is bound to its `company_id`, so it does not open in another Company's row. A value with no version was stored before that; it still opens, and saving that key again in Settings writes the current format (`src/server/crypto/credentials.ts`). Texts and calls go from `company.sms_number`.
 - `platform_setting` is one row (`id = 1`) holding `watchdog_interval_sec` (15 to 300) and `watchdog_check_requested_at`, set when a Monitor presses refresh or the operator saves an interval and cleared by the Watchdog when it wakes (`docs/BACKEND.md`, Watchdog).

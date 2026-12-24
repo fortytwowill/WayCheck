@@ -3,6 +3,7 @@ import { PgBoss, fromDrizzle } from "pg-boss";
 import postgres from "postgres";
 
 import {
+  CONDITIONS_PURGE_CRON,
   JOB_RETRY_DELAY_SECONDS,
   JOB_RETRY_LIMIT,
   MESSAGE_SWEEP_CRON,
@@ -133,6 +134,7 @@ export async function startBoss(
 
   await boss.schedule("message.sweep", MESSAGE_SWEEP_CRON, {});
   await boss.schedule("messaging.check", MESSAGING_CHECK_CRON, {});
+  await boss.schedule("conditions.purge", CONDITIONS_PURGE_CRON, {});
 
   const enqueue: Enqueue = async (queue, payload, jobOptions, tx) => {
     const id = await boss.send(queue, payload as object, {

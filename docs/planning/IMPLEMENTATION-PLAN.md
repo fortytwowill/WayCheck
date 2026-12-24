@@ -44,7 +44,7 @@ The whole product loop exists in code and is tested against a fake gateway: decl
 | `STOP`, `STATUS` | Not started | No handling in `src/server/domain/reply.ts` |
 | Editable Check-in Frequency | Not started | Fixed at 60 minutes in `src/server/domain/schedule.ts` |
 | CSV output | Not started | None in `src/` or `app/` |
-| Retention job | Not started | `retain_until` is written and never read |
+| Retention job for the condition answers | Done | `src/server/jobs/handlers/conditions-purge.ts`, `tests/integration/conditions-purge.test.ts` |
 | Production deployment | Not started | `docs/DEPLOYMENT.md` |
 
 ### Before the first real Traveller
@@ -194,7 +194,6 @@ Coverage must stay at 80% of lines or more on `src/server/domain` (`vitest.confi
 
 **What is left:**
 
-- The retention job for `declared_condition`. Accept: expired answers are gone, and Reports still open.
 - A second worker replica with its own heartbeat. All workers write the row named `worker`, so one can hide another's death (`src/server/db/repo/watchdog.ts`).
 - Browser end-to-end tests. View tests cover error pages and links only.
 - A measured load target. `docs/adr/0012-bun-runtime-and-package-manager.md` has laptop measurements, not a target.
