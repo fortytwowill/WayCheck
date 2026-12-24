@@ -52,6 +52,23 @@ describe("createLogger", () => {
     expect((record?.journey as LogFields).id).toBe("j-1");
   });
 
+  // protects: invariant 7, an email address in a log line does not name a person
+  // fails_when: the whole address is written under `email`, or under the `to`
+  //   of an email
+  // no_claim: covers the listed field names only
+  it("masks email addresses to the first character and domain", () => {
+    const { logger, records } = capture();
+
+    logger.info("sign-in link emailed", { email: "morgan@example.com" });
+    logger.info("email sent", { to: "ada1234@example.com" });
+    logger.info("invited", { row: { invitedEmail: "not-an-address" } });
+
+    const [link, mail, invited] = records();
+    expect(link?.email).toBe("m***@example.com");
+    expect(mail?.to).toBe("a***@example.com");
+    expect((invited?.row as LogFields).invitedEmail).toBe("***");
+  });
+
   // protects: invariant 7, a secret never reaches a log line
   // fails_when: a token or connection string is echoed, even partly
   // no_claim: covers only the listed secret field names, not arbitrary ones

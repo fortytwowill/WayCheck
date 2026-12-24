@@ -31,7 +31,8 @@ Reference for the modules, state machines, jobs and webhooks. Read `DATABASE.md`
 src/server/
   config.ts            zod-validated env + named constants
   clock.ts             Clock interface, SystemClock, FixedClock for tests; the one MS_PER_* and addMinutes
-  log.ts               logger; masks phone numbers to last four digits
+  log.ts               logger; masks phone numbers and email addresses
+  redact.ts            masking for free text
   deps.ts              everything a flow or a job reaches the outside world through
   web-context.ts       config, db, clock and logger for every route and page; no job queue behind it
   web-deps.ts          builds the Deps for the web process on top of web-context.ts
@@ -463,7 +464,7 @@ stays `ready`, so START works as soon as monitoring is back.
 
 - Throw typed errors (`InvalidTransitionError`, `ValidationError`). Never return `null` to mean failure.
 - A job that cannot finish throws. pg-boss retries it and records the failure.
-- Log with structured fields: `journeyId`, `checkInId`, `messageId`. Never log message bodies from Travellers at info level, and mask phone numbers.
+- Log with structured fields: `journeyId`, `checkInId`, `messageId`. Never log message bodies from Travellers at info level, and mask phone numbers to the last four digits and email addresses to the first character and domain. `log.ts` does the masking.
 - Health: `GET /api/health` returns 200 only if a trivial database query succeeds, and reports `heartbeatAgeSec` (null when the worker has never beaten) plus `heartbeatFresh` against `HEARTBEAT_STALE_SEC`. The endpoint reports; the Watchdog decides what to do about it.
 
 ## Known limits

@@ -4,8 +4,8 @@
  * buys nothing at that size while adding a transport to configure in both the
  * Next.js and the worker process.
  *
- * Safety invariant 7: never log a secret, and mask phone numbers to the last
- * four digits. Masking happens here so no caller has to remember it.
+ * Safety invariant 7: never log a secret, mask phone numbers to the last four
+ * digits and email addresses to the first character and domain. Masking happens here so no caller has to remember it.
  *
  * This is the only module allowed to write to the console; an eslint rule
  * enforces that everywhere else.
@@ -15,6 +15,7 @@
  */
 
 import { reportError } from "./error-reporting";
+import { maskEmail } from "./redact";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -36,6 +37,14 @@ const PHONE_FIELDS: ReadonlySet<string> = new Set([
   "to",
   "travellerPhone",
   "monitorPhone",
+]);
+
+/** Field names whose values are email addresses, masked the same way. */
+const EMAIL_FIELDS: ReadonlySet<string> = new Set([
+  "email",
+  "userEmail",
+  "invitedEmail",
+  "operatorEmail",
 ]);
 
 /**
@@ -74,8 +83,12 @@ function redactValue(key: string, value: unknown): unknown {
   if (SECRET_FIELDS.has(key)) {
     return REDACTED;
   }
-  if (PHONE_FIELDS.has(key) && typeof value === "string") {
-    return maskPhone(value);
+  if (typeof value === "string") {
+    if (EMAIL_FIELDS.has(key)) return maskEmail(value);
+    // `to` and `from` name a phone number on a text and an address on an email.
+    if (PHONE_FIELDS.has(key)) {
+      return value.includes("@") ? maskEmail(value) : maskPhone(value);
+    }
   }
   if (value instanceof Error) {
     return { name: value.name, message: value.message, stack: value.stack };
