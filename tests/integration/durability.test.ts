@@ -80,13 +80,23 @@ describe("repeated settings saves", () => {
       );
     }
 
-    const rows = await harness.db.execute<{ company: string; jobs: number }>(
-      sql`select data->>'companyId' as company, count(*)::int as jobs
+    const rows = await harness.db.execute<{
+      company: string;
+      jobs: number;
+      deferred: number;
+    }>(
+      sql`select data->>'companyId' as company, count(*)::int as jobs,
+            count(*) filter (where start_after > now())::int as deferred
           from pgboss.job where name = 'messaging.check' group by 1`,
     );
-    const jobs = new Map([...rows].map((row) => [row.company, row.jobs]));
-    expect(jobs.get(fixture.company.id)).toBeLessThanOrEqual(2);
-    expect(jobs.get(other)).toBe(1);
+    const byCompany = new Map([...rows].map((row) => [row.company, row]));
+    const flooded = byCompany.get(fixture.company.id)!;
+    // One now and one later, so the last save is still checked. A third when
+    // the saves straddle the end of a window.
+    expect(flooded.jobs).toBeGreaterThanOrEqual(2);
+    expect(flooded.jobs).toBeLessThanOrEqual(3);
+    expect(flooded.deferred).toBeGreaterThanOrEqual(1);
+    expect(byCompany.get(other)?.jobs).toBe(1);
   });
 });
 
