@@ -1,8 +1,12 @@
 import { POST as authPost } from "../../app/api/auth/[...all]/route";
+import { inspect } from "node:util";
+
+import { DrizzleQueryError } from "drizzle-orm";
 import { z } from "zod";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { resetConfigCache } from "@/server/config";
+import { resolveBoardAccess } from "@/server/console/access";
 import { recordBeat, WATCHDOG_PROCESS } from "@/server/db/repo/watchdog";
 import {
   authMember,
@@ -324,6 +328,29 @@ describe("the Live Board role gate", () => {
     expect(body.rows.map((row) => row.travellerName)).toEqual([
       "Taylor Traveller",
     ]);
+  });
+});
+
+describe("a session lookup that fails", () => {
+  // protects: the session token bound to the failed query is not in the error,
+  //   which Next.js prints itself when nothing catches it
+  // fails_when: the thrown error or anything on it holds the token, or the
+  //   database's own reason is lost
+  // no_claim: the failure is made up here; no database goes down
+  it("throws the driver's reason without the token", async () => {
+    const driver = new Error("connection refused");
+    const failing = {
+      select: () => {
+        throw new DrizzleQueryError("select 1", ["live-token"], driver);
+      },
+    } as unknown as Harness["db"];
+
+    const thrown = await resolveBoardAccess(failing, "live-token", now).catch(
+      (error: unknown) => error,
+    );
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).cause).toBe(driver);
+    expect(inspect(thrown)).not.toContain("live-token");
   });
 });
 

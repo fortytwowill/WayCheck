@@ -63,6 +63,15 @@ export function createAuth(config: Config, mailer: Mailer, log: Logger) {
         verification: schema.authVerification,
       },
     }),
+    // Its default logger writes straight to the console, past the redaction.
+    // `level` is left unset on purpose: naming one makes Better Auth log every
+    // refused request as an error too.
+    logger: {
+      log: (level, message, ...details) => {
+        const error = details.find((detail) => detail instanceof Error);
+        log[level](`auth: ${message}`, error ? { error } : {});
+      },
+    },
     emailVerification: {
       // The magic link itself proves control of the inbox; asking for a second
       // verified email would double the round trip for no gain.

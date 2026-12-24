@@ -464,7 +464,7 @@ stays `ready`, so START works as soon as monitoring is back.
 
 - Throw typed errors (`InvalidTransitionError`, `ValidationError`). Never return `null` to mean failure.
 - A job that cannot finish throws. pg-boss retries it and records the failure.
-- Log with structured fields: `journeyId`, `checkInId`, `messageId`. Never log message bodies from Travellers at info level, and mask phone numbers to the last four digits and email addresses to the first character and domain. `log.ts` does the masking.
+- Log with structured fields: `journeyId`, `checkInId`, `messageId`. Never log message bodies from Travellers at info level, and mask phone numbers to the last four digits and email addresses to the first character and domain. `log.ts` does the masking, inside error messages and other free text too, and drops the bound values of a failed query. `redact.ts` applies the same rules to Sentry events, trace exceptions and `message_log.error`.
 - Health: `GET /api/health` returns 200 only if a trivial database query succeeds, and reports `heartbeatAgeSec` (null when the worker has never beaten) plus `heartbeatFresh` against `HEARTBEAT_STALE_SEC`. The endpoint reports; the Watchdog decides what to do about it.
 
 ## Known limits

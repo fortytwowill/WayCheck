@@ -15,7 +15,7 @@
  */
 
 import { reportError } from "./error-reporting";
-import { maskEmail } from "./redact";
+import { maskEmail, redactError, redactText } from "./redact";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -89,11 +89,18 @@ function redactValue(key: string, value: unknown): unknown {
     if (PHONE_FIELDS.has(key)) {
       return value.includes("@") ? maskEmail(value) : maskPhone(value);
     }
+    return redactText(value);
   }
   if (value instanceof Error) {
-    return { name: value.name, message: value.message, stack: value.stack };
+    return redactError(value);
   }
-  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+  if (Array.isArray(value)) {
+    return value.map((item) => redactValue(key, item));
+  }
+  if (value instanceof Date) {
+    return value;
+  }
+  if (value !== null && typeof value === "object") {
     return redactFields(value as LogFields);
   }
   return value;
@@ -153,7 +160,7 @@ export function createLogger(
       JSON.stringify({
         time: options.now().toISOString(),
         level,
-        msg: message,
+        msg: redactText(message),
         ...redacted,
       }),
     );

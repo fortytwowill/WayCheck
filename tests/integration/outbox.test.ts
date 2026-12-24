@@ -9,7 +9,10 @@ import {
 import { messageLog, type MessageLog } from "@/server/db/schema";
 import { runMessageSend } from "@/server/jobs/handlers/message-send";
 import { runMessageSweep } from "@/server/jobs/handlers/message-sweep";
-import type { MessageGateway } from "@/server/gateway/message-gateway";
+import {
+  SendFailedError,
+  type MessageGateway,
+} from "@/server/gateway/message-gateway";
 
 import {
   createHarness,
@@ -182,6 +185,33 @@ describe("sending a queued message", () => {
     const errors = harness.logs.filter((record) => record.level === "error");
     expect(errors).toHaveLength(1);
     expect(errors[0]?.messageId).toBe(row.id);
+  });
+
+  // protects: invariant 7, the stored and logged reason of a failed send does not
+  //   carry the number the provider quotes
+  // fails_when: `message_log.error` or a log line holds the full number, or the reason is lost
+  // no_claim: the refusal is made up here; Twilio's own wording is not exercised
+  it("stores and logs a refusal with the quoted number masked", async () => {
+    const row = await queuePrompt();
+    const refusing = {
+      sendSms: async () => {
+        throw new SendFailedError("The 'To' number +14035550101 is not valid");
+      },
+    } as unknown as MessageGateway;
+
+    await expect(
+      runMessageSend(
+        { ...harness.deps, gateway: refusing },
+        { messageId: row.id },
+      ),
+    ).rejects.toThrow(SendFailedError);
+
+    const [stored] = await harness.db
+      .select()
+      .from(messageLog)
+      .where(eq(messageLog.id, row.id));
+    expect(stored?.error).toBe("The 'To' number ***0101 is not valid");
+    expect(JSON.stringify(harness.logs)).not.toContain("4035550101");
   });
 
   it("refuses to send a failed row again", async () => {

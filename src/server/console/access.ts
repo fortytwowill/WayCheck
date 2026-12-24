@@ -81,12 +81,20 @@ export async function findSession(
   exec: Executor,
   sessionToken: string,
 ): Promise<{ readonly userId: string; readonly expiresAt: Date } | undefined> {
-  const [session] = await exec
-    .select({ userId: authSession.userId, expiresAt: authSession.expiresAt })
-    .from(authSession)
-    .where(eq(authSession.token, sessionToken))
-    .limit(1);
-  return session;
+  try {
+    const [session] = await exec
+      .select({ userId: authSession.userId, expiresAt: authSession.expiresAt })
+      .from(authSession)
+      .where(eq(authSession.token, sessionToken))
+      .limit(1);
+    return session;
+  } catch (error: unknown) {
+    // The query error carries its bound value, here a live credential, and
+    // Next.js prints an uncaught error itself. Only the driver's reason goes on.
+    throw new Error("The session lookup failed.", {
+      cause: error instanceof Error ? error.cause : undefined,
+    });
+  }
 }
 
 export async function resolveBoardAccess(

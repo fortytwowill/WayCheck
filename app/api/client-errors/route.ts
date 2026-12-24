@@ -8,7 +8,7 @@ import {
   CLIENT_ERROR_STACK_MAX,
 } from "@/server/config";
 import { originAllowed, readJson } from "@/server/console/api";
-import { maskPhoneRuns } from "@/server/error-reporting";
+import { redactText } from "@/server/redact";
 import { webContext } from "@/server/web-context";
 import { NO_STORE, noStoreJson } from "@/server/web-response";
 
@@ -69,8 +69,8 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   log.error("web: a page crashed in the browser", {
-    clientMessage: maskPhoneRuns(body.message),
-    ...(body.stack ? { clientStack: maskPhoneRuns(body.stack) } : {}),
+    clientMessage: redactText(body.message),
+    ...(body.stack ? { clientStack: redactText(body.stack) } : {}),
     scope: body.scope,
     userAgent: request.headers.get("user-agent"),
   });

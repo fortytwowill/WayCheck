@@ -6,6 +6,7 @@ import type { Database } from "../db/client";
 import type { CompanyCredential } from "../db/schema";
 import { findCredential } from "../db/repo/credential";
 import type { Logger } from "../log";
+import { redactReason } from "../redact";
 import { withSpan } from "../tracing";
 import {
   SendFailedError,
@@ -120,8 +121,10 @@ export class TwilioGateway implements MessageGateway {
       } catch (error: unknown) {
         // Thrown, never returned: a failed send has to reach the retry path and
         // must never be mistaken for a delivered text (invariant 1).
-        const reason = error instanceof Error ? error.message : String(error);
-        throw new SendFailedError(`Twilio refused the message: ${reason}`);
+        // Twilio quotes the number it refused, and this text is stored and logged.
+        throw new SendFailedError(
+          `Twilio refused the message: ${redactReason(error)}`,
+        );
       }
     });
   }
@@ -152,8 +155,9 @@ export class TwilioGateway implements MessageGateway {
 
         return { providerSid: call.sid };
       } catch (error: unknown) {
-        const reason = error instanceof Error ? error.message : String(error);
-        throw new SendFailedError(`Twilio refused the call: ${reason}`);
+        throw new SendFailedError(
+          `Twilio refused the call: ${redactReason(error)}`,
+        );
       }
     });
   }
@@ -185,7 +189,7 @@ export class TwilioGateway implements MessageGateway {
     } catch (error: unknown) {
       return {
         kind: "failed",
-        reason: error instanceof Error ? error.message : String(error),
+        reason: redactReason(error),
       };
     }
   }

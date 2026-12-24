@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from "drizzle-orm";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import * as http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -106,6 +107,30 @@ describe("error reporting", () => {
     const body = events()[0] ?? "";
     expect(body).toContain("***0101");
     expect(body).not.toContain("4035550101");
+  });
+
+  // protects: invariant 7 for telemetry, a failed query's bound values and
+  //   email addresses never leave the process
+  // fails_when: a session token bound to a failed lookup arrives at Sentry
+  // no_claim: does not prove every library error; Drizzle's class is used here
+  it("drops bound query values and masks addresses before sending", async () => {
+    await startCollector();
+    start();
+    reportError(
+      new DrizzleQueryError(
+        "select 1 where token = $1",
+        ["live-session-value"],
+        new Error("no route to morgan@example.com"),
+      ),
+      { note: "x" },
+    );
+    await stopErrorReporting(2000);
+
+    const body = events()[0] ?? "";
+    expect(body).toContain("select 1 where token");
+    expect(body).toContain("no route to m***@example.com");
+    expect(body).not.toContain("live-session-value");
+    expect(body).not.toContain("morgan@");
   });
 
   // protects: request data and user data are dropped from every event
