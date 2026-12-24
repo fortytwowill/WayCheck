@@ -63,7 +63,7 @@ const envSchema = z.object({
    */
   DEADMAN_URL: z.url({ error: "must be an absolute http(s) URL" }).optional(),
   /**
-   * Which gateway sends texts. `fake` prints them. Defaults to `fake` whatever
+   * Which gateway sends texts. `fake` only logs them. Defaults to `fake` whatever
    * `NODE_ENV` says: sending for real is an explicit act, not a side effect of
    * deploying (invariant 5).
    */

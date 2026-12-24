@@ -24,7 +24,7 @@ import {
  *
  * It is never selected by default. `src/server/gateway/create-gateway.ts`
  * returns `FakeGateway` unless `SMS_PROVIDER=twilio` is set deliberately, so a
- * misconfigured process prints texts rather than sending them.
+ * misconfigured process logs texts rather than sending them.
  *
  * Each send uses the sending Company's own Twilio account, read from
  * `company_credential` on every send (`docs/adr/0001`). Nothing is cached, so a

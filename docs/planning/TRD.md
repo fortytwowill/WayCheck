@@ -106,7 +106,7 @@ Production refuses to start without `BUG_REPORT_PROXY_SECRET`, or with `DEV_TOOL
 | Saskatchewan Highway Hotline | Road events near the Route | Each Company | Optional |
 | Manitoba 511 | Road events near the Route | Each Company | Optional |
 | DriveBC (Open511) | Road events near the Route | No key, a switch per Company | Optional |
-| SMTP, meant for Resend | Sign-in links, Undelivered Alerts, Degraded Mode, messaging health and bug-report email | Platform operator, environment | Required for real email; without `SMTP_HOST` mail is written to the log |
+| SMTP, meant for Resend | Sign-in links, Undelivered Alerts, Degraded Mode, messaging health and bug-report email | Platform operator, environment | Required for real email; without `SMTP_HOST` mail is not sent and the log says so, with the text only in development |
 | Resend, Company key | Invitations, welcome email and the Settings test email | Each Company | Optional; the operator's SMTP is used otherwise |
 | Dead-man URL | An outside service that notices when the Watchdog's pings stop | Platform operator, `DEADMAN_URL` | Optional; the Watchdog warns when it is unset |
 | Sentry | Error reports | Platform operator, `SENTRY_DSN` | Optional |

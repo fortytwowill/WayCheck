@@ -5,16 +5,20 @@ import type { Mailer, SendMailInput } from "./mailer";
  * The mailer for a deployment with no SMTP settings, and the recorder tests use.
  *
  * It does not pretend to succeed quietly. Every message is written at `warn`,
- * because the only email Waycheck sends is an Undelivered Alert or an outage
- * notice: a message that exists because somebody could not be reached. One that
- * goes nowhere has to be visible in the log (invariant 1).
+ * because an email that goes nowhere has to be visible in the log (invariant 1).
+ *
+ * The text can hold a sign-in link, an Enrolment link or a Traveller's name and
+ * number, so it is written only with `showText`, which a development process
+ * turns on to sign in without Mailpit.
  */
 export class LogMailer implements Mailer {
   readonly #log: Logger;
+  readonly #showText: boolean;
   readonly #sent: SendMailInput[] = [];
 
-  constructor(options: { readonly log: Logger }) {
+  constructor(options: { readonly log: Logger; readonly showText?: boolean }) {
     this.#log = options.log;
+    this.#showText = options.showText ?? false;
   }
 
   /** Every message handed to it, oldest first. Read by tests. */
@@ -29,7 +33,8 @@ export class LogMailer implements Mailer {
       {
         to: input.to,
         subject: input.subject,
-        text: input.text,
+        textLength: input.text.length,
+        ...(this.#showText ? { text: input.text } : {}),
       },
     );
   }
