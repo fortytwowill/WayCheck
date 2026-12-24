@@ -9,6 +9,7 @@ import { journey, messageLog, monitorAlert } from "@/server/db/schema";
 import type { Deps } from "@/server/deps";
 import { handleInbound } from "@/server/inbound/handle-inbound";
 import { startBoss, type BossHandle } from "@/server/jobs/boss";
+import { runMessageSweep } from "@/server/jobs/handlers/message-sweep";
 import { createRegistry } from "@/server/jobs/registry";
 import { handleAlertDeliveryReceipt } from "@/server/monitor-alerts";
 
@@ -65,6 +66,45 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await boss.stop();
+});
+
+describe("the sweep and a queue that is behind", () => {
+  it("adds no second job for a row whose job is still waiting", async () => {
+    const row = await insertOutbound(
+      harness.db,
+      {
+        companyId: fixture.company.id,
+        personId: fixture.traveller.id,
+        purpose: "idle_help",
+        body: "Text START to begin.",
+        dedupeKey: "idle_help:backlog",
+      },
+      harness.clock.now(),
+    );
+    await boss.enqueue("message.send", { messageId: row!.id });
+    harness.clock.advanceMinutes(5);
+    const jobs = async () => {
+      const rows = await harness.db.execute<{ n: number }>(
+        sql`select count(*)::int as n from pgboss.job where name = 'message.send'`,
+      );
+      return rows[0]?.n;
+    };
+
+    await runMessageSweep(workerDeps());
+    await runMessageSweep(workerDeps());
+    expect(await jobs()).toBe(1);
+
+    // A job that ran and failed waits out a backoff: the sweep does not.
+    await harness.db.execute(sql`update pgboss.job set state = 'retry'`);
+    await runMessageSweep(workerDeps());
+    await runMessageSweep(workerDeps());
+    expect(await jobs()).toBe(2);
+
+    // A lost job is what the sweep is for.
+    await purgeJobs();
+    await runMessageSweep(workerDeps());
+    expect(await jobs()).toBe(1);
+  });
 });
 
 describe("repeated settings saves", () => {
