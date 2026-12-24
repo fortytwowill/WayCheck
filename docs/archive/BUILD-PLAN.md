@@ -1,5 +1,7 @@
 # Build plan: thin slice
 
+Archived: historical record, not maintained. Current status: [implementation plan](../planning/IMPLEMENTATION-PLAN.md).
+
 Written in the `/spec` issue format so it can be filed as the first GitHub issue under `fortytwowill/Waycheck` (private until launch). Not filed yet. Filing waits for the quality gate and your confirmation.
 
 ## Context

@@ -1,8 +1,8 @@
 # Waycheck spec (v1)
 
-Terms are defined in `GLOSSARY.md`. Decisions with lasting cost are in `docs/adr/`. The first build is the thin slice in `docs/BUILD-PLAN.md`; agent rules are in `CLAUDE.md`.
+Terms are defined in `GLOSSARY.md`. Decisions with lasting cost are in `docs/adr/`. The product summary is `docs/planning/PRD.md`; agent rules are in `AGENTS.md`.
 
-**Not yet built** — the following SPEC items are planned, not shipped; see `docs/BUILD-PLAN-CONSOLE.md` for the order: STOP (§ Journey lifecycle 1), STATUS (§ Reliability 6), the company-editable Check-in Frequency table with risk tightening (§ 7), and CSV report output (§ Reports; the Excel workbook is the part that shipped).
+This file is the detailed behaviour contract: what Waycheck must do. It does not say what is built. Build status is in `docs/planning/IMPLEMENTATION-PLAN.md`, and places where the code differs from this contract are listed in `docs/planning/README.md`. Code and test comments cite these section names and the Reliability numbers, so do not rename or renumber them.
 
 ## Scope
 
@@ -54,7 +54,7 @@ Any of Admin, Monitor and Approver runs a Report for their Company. A "Period" b
 
 ## Roles and auth
 
-Better Auth with the organization plugin. A Company is an organisation. Roles are Admin, Monitor and Approver, and one person may hold several. Login is by email magic link, with single sign-on later. Travellers have no web login and live as records with a mobile number. Multi-role is supported by Better Auth 1.7.15: a member's roles are stored comma-separated and set with a string or array.
+Better Auth with the organization plugin. A Company is an organisation. Roles are Admin, Monitor and Approver, and one person may hold several. Login is by email magic link, with single sign-on later. Travellers have no web login and live as records with a mobile number.
 
 ## UI
 
@@ -66,7 +66,7 @@ Better Auth with the organization plugin. A Company is an organisation. Roles ar
 
 ## Stack
 
-TypeScript, Next.js, Postgres with durable scheduled jobs for every timer, at least two worker replicas, a separate Watchdog process, Better Auth, Mantine v9, Twilio, Docker Compose. Puter.js was rejected.
+The stack, versions and reasons are in `docs/planning/TRD.md`. Two requirements belong to this contract: every timer is a durable scheduled job in Postgres, and at least two worker replicas run beside a separate Watchdog process.
 
 ## Reliability: no silent failure
 
@@ -91,4 +91,4 @@ Configurable per Company: D, the heartbeat and grace periods, the health-check i
 
 ## Open assumptions
 
-- v1 ships SMS first and Voice Confirmation second. Safeguards 2 and 4 depend on voice, so voice moves into v1 for Monitor and Approver alerts, and Travellers' Voice Confirmation follows.
+None recorded here. Open questions are listed at the end of each file in `docs/planning/`.

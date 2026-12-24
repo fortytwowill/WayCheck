@@ -4,16 +4,16 @@ Tools that help while building and are switched off or deleted when the applicat
 
 ## Inventory
 
-| Tool           | Purpose                                                                                                     | Start                                                             | Where                                                                                                 | Off switch                                                                                                                          |
-| -------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Mailpit        | Catches all outgoing email: the Undelivered Alert to the operator, magic-link sign-in and bug reports       | `bun run dev:tools`                                               | inbox `http://127.0.0.1:8025`, SMTP `127.0.0.1:1025` (ports follow `MAILPIT_UI_PORT` and `SMTP_PORT`) | stop the `dev-tools` profile; set real SMTP settings                                                                                |
-| Dev console    | In-app page: send texts as the Traveller or Monitor, read every text Waycheck "sent", see Journeys and jobs | `bun run dev` with `DEV_TOOLS_ENABLED=true` and `DEV_TOOLS_TOKEN` | `http://localhost:3000/dev/unlock`, then `/dev`                                                       | `DEV_TOOLS_ENABLED=false`, or delete `src/dev/` and `app/dev/`                                                                      |
-| Simulator      | Same as the console's send form, from the terminal                                                          | `bun run sim --from +14035550101 --body START`                    | terminal                                                                                              | delete `scripts/sim.ts`                                                                                                             |
-| Drizzle Studio | Browse and edit tables                                                                                      | `bun run db:studio`                                               | `https://local.drizzle.studio`                                                                        | do not run it                                                                                                                       |
-| Test database  | Throwaway Postgres on port 5433 for vitest                                                                  | `kiri compose up -d db-test`                                      | `127.0.0.1:5433`                                                                                      | needed by tests, keep                                                                                                               |
-| Tunnel         | Public HTTPS URL to the local web server for Twilio webhooks                                                | `kiri compose --profile tunnel up -d tunnel`                      | URL in `kiri compose logs tunnel`                                                                     | stop it. Needed now that `POST /api/sms` and `POST /api/sms/status` exist, whenever a real Twilio number is pointed at this machine |
+| Tool | Purpose | Start | Where | Off switch |
+| --- | --- | --- | --- | --- |
+| Mailpit | Catches all outgoing email: the Undelivered Alert to the operator, magic-link sign-in and bug reports | `bun run dev:tools` | inbox `http://127.0.0.1:8025`, SMTP `127.0.0.1:1025` (ports follow `MAILPIT_UI_PORT` and `SMTP_PORT`) | stop the `dev-tools` profile; set real SMTP settings |
+| Dev console | In-app page: send texts as the Traveller or Monitor, read every text Waycheck "sent", see Journeys and jobs | `bun run dev` with `DEV_TOOLS_ENABLED=true` and `DEV_TOOLS_TOKEN` | `http://localhost:3000/dev/unlock`, then `/dev` | `DEV_TOOLS_ENABLED=false`, or delete `src/dev/` and `app/dev/` |
+| Simulator | Same as the console's send form, from the terminal | `bun run sim --from +14035550101 --body START` | terminal | delete `scripts/sim.ts` |
+| Drizzle Studio | Browse and edit tables | `bun run db:studio` | `https://local.drizzle.studio` | do not run it |
+| Test database | Throwaway Postgres on port 5433 for vitest | `kiri compose up -d db-test` | `127.0.0.1:5433` | needed by tests, keep |
+| Tunnel | Public HTTPS URL to the local web server for Twilio webhooks | `kiri compose --profile tunnel up -d tunnel` | URL in `kiri compose logs tunnel` | stop it. Needed whenever a real Twilio number is pointed at this machine |
 
-New scripts: `bun run dev:tools` runs `kiri compose --profile dev-tools up -d`. `bun run db:studio` runs `drizzle-kit studio`.
+`bun run dev:tools` runs `kiri compose --profile dev-tools up -d`. `bun run db:studio` runs `drizzle-kit studio`.
 
 ## Three layers of off switch
 
@@ -38,9 +38,9 @@ The console is read-only apart from Simulate. It never edits state by hand, so i
 
 ## Email in development
 
-Waycheck sends email already: the `message.confirm` job emails the Undelivered Alert to the operator when every channel for every person on the ladder has failed. The addresses for sign-in and bug reports arrive with the console and Better Auth issues.
+Waycheck sends email already: the `message.confirm` job emails the Undelivered Alert to the operator and the Company's Admins when every channel for every person on the ladder has failed. Sign-in links, Enrolment, Degraded Mode, messaging-check and bug-report mail go out the same way.
 
-```
+```text
 SMTP_HOST=127.0.0.1
 SMTP_PORT=1025   # also the host port Mailpit publishes; MAILPIT_UI_PORT=8025 is its inbox
 SMTP_SECURE=false
@@ -60,7 +60,7 @@ interface Mailer {
 }
 ```
 
-`createMailer` chooses the implementation: `SmtpMailer` when `SMTP_HOST` is set and `LogMailer` otherwise. `LogMailer` writes the whole message through the logger at `warn` rather than dropping it, so an Undelivered Alert is never lost to a missing setting. In development the SMTP implementation points at Mailpit. In production it points at Resend's SMTP endpoint through the same settings, with `SMTP_USER=resend` and the Resend API key as `SMTP_PASSWORD`, by `docs/adr/0009-resend-over-smtp-for-email.md`. Mailpit needs no credentials. Production SMTP credentials are secrets and come from the environment. `OPERATOR_EMAIL` names the one address that receives an Undelivered Alert until Better Auth gives an Admin an identity.
+`createMailer` chooses the implementation: `SmtpMailer` when `SMTP_HOST` is set and `LogMailer` otherwise. `LogMailer` writes the whole message through the logger at `warn` rather than dropping it, so an Undelivered Alert is never lost to a missing setting. In development the SMTP implementation points at Mailpit. In production it points at Resend's SMTP endpoint through the same settings, with `SMTP_USER=resend` and the Resend API key as `SMTP_PASSWORD`, by `docs/adr/0009-resend-over-smtp-for-email.md`. Mailpit needs no credentials. Production SMTP credentials are secrets and come from the environment. `OPERATOR_EMAIL` names the platform operator, who receives an Undelivered Alert beside the Company's Admins.
 
 ## Hygiene
 
@@ -80,6 +80,6 @@ When the application is done:
 5. Remove the `SMTP_*` development values from `.env.example` and point `Mailer` at the real provider.
 6. Run `bun run typecheck`, `bun run lint` and `bun run test`. All must pass with no reference left to `src/dev`.
 
-## Later tools (not in the slice)
+## Tools that do not exist yet
 
-Added by their own issues, behind the same profile and flag: a mock Google Maps and weather server for offline Route and Risk Score tests, a stub dead-man endpoint for the Watchdog, Playwright for console end-to-end tests, and Twilio test credentials once an account exists.
+Add each by its own issue, behind the same profile and flag: a mock Google Maps and weather server for offline Route and Risk Score tests, a stub dead-man endpoint for the Watchdog, Playwright for console end-to-end tests, and Twilio test credentials once an account exists.
