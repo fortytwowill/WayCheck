@@ -124,6 +124,8 @@ Steps, in one transaction:
 2. Insert the inbound `message_log` row. For an unknown person the row keeps the SID and the time, and its `body` is empty. A unique violation on `provider_sid` returns `duplicate`.
 3. Classify the reply (below) and run the matching transition for the person's role and current state.
 4. Insert any outbound `message_log` rows as `pending`, with dedupe keys.
+
+A reply to an inbound text is not queued while 30 texts to that phone, or 60 of the Company's, are still unsent, so one backlog cannot push the shared queue into Degraded Mode. Incident and missed-arrival replies ignore the Company figure. Alerts and texts sent by jobs are never held back.
 5. Commit, then enqueue a `message.send` job per pending row.
 
 A Monitor's `ACK <id>` acknowledges the alert with that number, only when the sender is the person the alert is currently with (`src/server/inbound/monitor-ack-flow.ts`). Any other Monitor text is logged and ignored. An Approver's text is read as an answer to an Approval they were asked about (`src/server/inbound/approver-flow.ts`). Every request carries the Approval's `reference`, and `YES <reference>` or `NO <reference>` decides that one. A bare `YES` or `NO` decides only when exactly one is waiting; with more, nothing is decided and the reply lists them with their numbers.

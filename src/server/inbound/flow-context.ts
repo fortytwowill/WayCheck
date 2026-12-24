@@ -2,7 +2,7 @@ import type { Executor } from "../db/client";
 import type { Company, Person } from "../db/schema";
 import type { Deps } from "../deps";
 import type { PendingJob } from "../jobs/queues";
-import { queueText } from "../outbox";
+import { queueReply } from "../outbox";
 
 /**
  * What both halves of the inbound router share: the declaration flow and the
@@ -35,7 +35,7 @@ export async function reply(
   body: string,
   journeyId?: string,
 ): Promise<void> {
-  await queueText(
+  await queueReply(
     ctx.exec,
     ctx.jobs,
     {
@@ -47,5 +47,6 @@ export async function reply(
       dedupeKey: `${purpose}:${ctx.inboundId}`,
     },
     ctx.now,
+    ctx.deps.log,
   );
 }

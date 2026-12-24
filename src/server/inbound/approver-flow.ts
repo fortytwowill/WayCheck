@@ -18,7 +18,7 @@ import {
 } from "../domain/messages";
 import { parseApprovalAnswer } from "../domain/reply";
 import type { PendingJob } from "../jobs/queues";
-import { queueText } from "../outbox";
+import { queueReply } from "../outbox";
 
 interface ApproverText {
   readonly deps: Deps;
@@ -68,7 +68,7 @@ export async function routeApproverText(
   const subject = await approvalSubject(exec, pending);
   const ctx = { exec, jobs, now, config: deps.config, log: deps.log };
   const send = (purpose: string, body: string, dedupeKey: string) =>
-    queueText(
+    queueReply(
       exec,
       jobs,
       {
@@ -80,6 +80,7 @@ export async function routeApproverText(
         dedupeKey,
       },
       now,
+      deps.log,
     );
 
   if (decision) {
@@ -125,7 +126,7 @@ async function askWhichApproval(
       zone: company.timeZone,
     });
   }
-  await queueText(
+  await queueReply(
     exec,
     jobs,
     {
@@ -136,6 +137,7 @@ async function askWhichApproval(
       dedupeKey: `approval_reprompt:${input.inboundId}`,
     },
     now,
+    input.deps.log,
   );
 }
 

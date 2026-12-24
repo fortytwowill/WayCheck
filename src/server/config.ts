@@ -276,6 +276,16 @@ export const RESEND_SMTP_USER = "resend";
  */
 export const SWEEP_PENDING_MIN_AGE_MIN = 1;
 
+/**
+ * Unsent texts at which an inbound text stops being answered, for one phone and
+ * for one Company. One send worker clears about 30 a minute, and a job five
+ * minutes late opens Degraded Mode for every Company. A whole declaration is
+ * about 15 replies, so 30 is never met while texts go out. Alerts are never
+ * held back.
+ */
+export const REPLY_BACKLOG_MAX_PER_PERSON = 30;
+export const REPLY_BACKLOG_MAX_PER_COMPANY = 60;
+
 /** How often the Live Board refreshes itself. `SPEC.md`: every 15 seconds. */
 export const BOARD_REFRESH_SEC = 15;
 
