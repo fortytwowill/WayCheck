@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-import { RECEIPT_SID_RETRIES, RECEIPT_SID_RETRY_MS } from "@/server/config";
+import {
+  RECEIPT_SID_RETRIES,
+  RECEIPT_SID_RETRY_MS,
+  STATUS_CALLBACK_COMPANY_PARAM,
+} from "@/server/config";
+import { listCompanyIds } from "@/server/db/repo/company-scope";
 import {
   findCompanyIdByProviderSid,
   recordDeliveryReceipt,
@@ -12,7 +17,10 @@ import {
   mapProviderStatus,
   type DeliveryStatus,
 } from "@/server/domain/delivery";
-import { verifyTwilioWebhook } from "@/server/gateway/twilio-webhook";
+import {
+  verifyTwilioWebhook,
+  type CompanyOfRequest,
+} from "@/server/gateway/twilio-webhook";
 import { handleAlertDeliveryReceipt } from "@/server/monitor-alerts";
 import { webContext } from "@/server/web-context";
 import { enqueueWebJob } from "@/server/web-deps";
@@ -85,21 +93,32 @@ function readReceipt(
 }
 
 /**
- * The Company whose send this SID names. The provider can report on a send before
- * the worker has written the SID it was given, so an unknown one is looked up a
- * few times more. Twilio does not repeat a refused receipt by default, and losing
- * an `undelivered` one would hold the next rung back for the whole delivery wait.
+ * The Company named on the callback URL, if there is one by that id. The id only
+ * picks whose token checks the signature, which covers the whole URL. A send
+ * whose URL names no Company is looked up by its SID, once.
  */
-async function companyOfReceipt(
-  db: Database,
-  sid: string,
-): Promise<string | undefined> {
-  let companyId = await findCompanyIdByProviderSid(db, sid);
-  for (let tries = 0; !companyId && tries < RECEIPT_SID_RETRIES; tries += 1) {
+function companyOfReceipt(db: Database): CompanyOfRequest {
+  return async (params, query) => {
+    const named = query.get(STATUS_CALLBACK_COMPANY_PARAM);
+    if (named !== null) {
+      return (await listCompanyIds(db)).find((id) => id === named);
+    }
+    const sid = params.MessageSid ?? params.CallSid;
+    return sid ? findCompanyIdByProviderSid(db, sid) : undefined;
+  };
+}
+
+/**
+ * The provider can report on a send before the worker has written the SID it was
+ * given, so a verified receipt for an unknown one waits a moment. Twilio does not
+ * repeat a receipt by default, and losing an `undelivered` one would hold the
+ * next rung back for the whole delivery wait.
+ */
+async function waitForRecordedSend(db: Database, sid: string): Promise<void> {
+  for (let tries = 0; tries < RECEIPT_SID_RETRIES; tries += 1) {
+    if (await findCompanyIdByProviderSid(db, sid)) return;
     await new Promise((resolve) => setTimeout(resolve, RECEIPT_SID_RETRY_MS));
-    companyId = await findCompanyIdByProviderSid(db, sid);
   }
-  return companyId;
 }
 
 export async function POST(request: Request): Promise<Response> {
@@ -110,12 +129,7 @@ export async function POST(request: Request): Promise<Response> {
     context,
     "/api/sms/status",
     "delivery receipt",
-    (params) => {
-      const sid = params.MessageSid ?? params.CallSid;
-      return sid
-        ? companyOfReceipt(context.db, sid)
-        : Promise.resolve(undefined);
-    },
+    companyOfReceipt(context.db),
   );
   if (verified instanceof Response) return verified;
   const { params } = verified;
@@ -145,6 +159,8 @@ export async function POST(request: Request): Promise<Response> {
     });
     return new Response(null, { status: 204 });
   }
+
+  await waitForRecordedSend(context.db, receipt.providerSid);
 
   const now = context.clock.now();
   const error = receipt.errorCode ? `Twilio error ${receipt.errorCode}` : null;

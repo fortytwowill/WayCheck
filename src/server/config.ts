@@ -225,6 +225,9 @@ export const SOURCE_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
 export const RECEIPT_SID_RETRIES = 4;
 export const RECEIPT_SID_RETRY_MS = 250;
 
+/** Names the sending Company on the status callback URL Twilio is given. */
+export const STATUS_CALLBACK_COMPANY_PARAM = "companyId";
+
 /** Largest Twilio webhook form body accepted before signature verification. */
 export const TWILIO_WEBHOOK_MAX_BYTES = 64 * 1024;
 
