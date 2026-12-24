@@ -115,9 +115,10 @@ function companyOfReceipt(db: Database): CompanyOfRequest {
  * next rung back for the whole delivery wait.
  */
 async function waitForRecordedSend(db: Database, sid: string): Promise<void> {
-  for (let tries = 0; tries < RECEIPT_SID_RETRIES; tries += 1) {
-    if (await findCompanyIdByProviderSid(db, sid)) return;
+  let recorded = await findCompanyIdByProviderSid(db, sid);
+  for (let tries = 0; !recorded && tries < RECEIPT_SID_RETRIES; tries += 1) {
     await new Promise((resolve) => setTimeout(resolve, RECEIPT_SID_RETRY_MS));
+    recorded = await findCompanyIdByProviderSid(db, sid);
   }
 }
 
