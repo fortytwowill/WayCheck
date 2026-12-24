@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import twilio from "twilio";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   ConfigError,
@@ -689,6 +689,84 @@ describe("delivery receipts", () => {
     expect(await statusOf(id)).toBe("sent");
   });
 
+  /** The callback URL a send is given: it names the sending Company. */
+  const callbackFor = (companyId: string) =>
+    `${RECEIPT_URL}?companyId=${companyId}`;
+
+  const postTo = (
+    url: string,
+    params: Readonly<Record<string, string>>,
+    signature = sign(url, params),
+  ) => receipt(request(url, params, signature));
+
+  // protects: a request waits for a send to be recorded only after its signature is checked
+  // fails_when: an unverified receipt for an unknown SID is held before it is refused
+  // no_claim: does not measure response time
+  it.each(["named", "unnamed"])(
+    "refuses an unverified receipt without waiting, on a URL with the Company %s",
+    async (kind) => {
+      const url =
+        kind === "named" ? callbackFor(fixture.company.id) : RECEIPT_URL;
+      const timers = vi.spyOn(globalThis, "setTimeout");
+
+      const response = await postTo(
+        url,
+        { MessageSid: "SM-unknown", MessageStatus: "delivered" },
+        "not-a-signature",
+      );
+
+      expect(response.status).toBe(403);
+      expect(
+        timers.mock.calls.filter(([, ms]) => ms === RECEIPT_SID_RETRY_MS),
+      ).toHaveLength(0);
+      timers.mockRestore();
+    },
+  );
+
+  it("records a receipt posted to the URL that names its Company", async () => {
+    const id = await sentRow();
+
+    const response = await postTo(callbackFor(fixture.company.id), {
+      MessageSid: PROVIDER_SID,
+      MessageStatus: "delivered",
+    });
+
+    expect(response.status).toBe(204);
+    expect(await statusOf(id)).toBe("delivered");
+  });
+
+  it("refuses a URL naming a Company that does not exist", async () => {
+    const id = await sentRow();
+
+    const response = await postTo(callbackFor(crypto.randomUUID()), {
+      MessageSid: PROVIDER_SID,
+      MessageStatus: "delivered",
+    });
+
+    expect(response.status).toBe(403);
+    expect(await statusOf(id)).toBe("sent");
+  });
+
+  it("does not let one Company's receipt move another Company's row", async () => {
+    const id = await sentRow();
+    const [other] = await harness.db
+      .insert(company)
+      .values({
+        name: "Other Company",
+        smsNumber: "+14035550999",
+        timeZone: "America/Edmonton",
+      })
+      .returning();
+    await saveTwilioAccount(other!.id, AUTH_TOKEN);
+
+    await postTo(callbackFor(other!.id), {
+      MessageSid: PROVIDER_SID,
+      MessageStatus: "delivered",
+    });
+
+    expect(await statusOf(id)).toBe("sent");
+  });
+
   // protects: a receipt that overtakes the record of its own send is still applied
   // fails_when: it is refused because the provider SID is written a moment later
   // no_claim: does not cover a send recorded after the wait ends; the delivery wait then treats the alert as unconfirmed
@@ -699,7 +777,7 @@ describe("delivery receipts", () => {
       .set({ status: "sending", providerSid: null })
       .where(eq(messageLog.id, id));
 
-    const answering = post({
+    const answering = postTo(callbackFor(fixture.company.id), {
       MessageSid: PROVIDER_SID,
       MessageStatus: "undelivered",
     });

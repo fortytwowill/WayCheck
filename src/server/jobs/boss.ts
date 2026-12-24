@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
-import { PgBoss, fromDrizzle } from "pg-boss";
 import postgres from "postgres";
+import { PgBoss, fromDrizzle } from "pg-boss";
 
 import {
   CONDITIONS_PURGE_CRON,
@@ -87,24 +87,36 @@ export interface StartBossOptions {
   readonly log: Logger;
 }
 
-/** Gives `waycheck_app` access to pg-boss's schema after pg-boss creates it. */
-async function grantBossToApp(connectionString: string): Promise<void> {
-  const admin = postgres(connectionString, { max: 1, onnotice: () => {} });
+/**
+ * Installs or upgrades pg-boss's schema as the database owner and gives
+ * `waycheck_app` access to it. Run by `bun run db:migrate`.
+ */
+export async function installBoss(ownerUrl: string): Promise<void> {
+  const boss = new PgBoss({
+    connectionString: ownerUrl,
+    supervise: false,
+    schedule: false,
+  });
+  await boss.start();
+  await boss.stop();
+
+  const owner = postgres(ownerUrl, { max: 1, onnotice: () => {} });
   try {
-    await admin`grant usage on schema pgboss to "waycheck_app"`;
-    await admin`grant select, insert, update, delete on all tables in schema pgboss to "waycheck_app"`;
-    await admin`grant usage, select on all sequences in schema pgboss to "waycheck_app"`;
-    await admin`grant execute on all functions in schema pgboss to "waycheck_app"`;
-    await admin`alter default privileges in schema pgboss grant select, insert, update, delete on tables to "waycheck_app"`;
-    await admin`alter default privileges in schema pgboss grant usage, select on sequences to "waycheck_app"`;
-    await admin`alter default privileges in schema pgboss grant execute on functions to "waycheck_app"`;
+    await owner`grant usage on schema pgboss to "waycheck_app"`;
+    await owner`grant select, insert, update, delete on all tables in schema pgboss to "waycheck_app"`;
+    await owner`grant usage, select on all sequences in schema pgboss to "waycheck_app"`;
+    await owner`grant execute on all functions in schema pgboss to "waycheck_app"`;
+    await owner`alter default privileges in schema pgboss grant select, insert, update, delete on tables to "waycheck_app"`;
+    await owner`alter default privileges in schema pgboss grant usage, select on sequences to "waycheck_app"`;
+    await owner`alter default privileges in schema pgboss grant execute on functions to "waycheck_app"`;
   } finally {
-    await admin.end({ timeout: 5 });
+    await owner.end({ timeout: 5 });
   }
 }
 
 /**
- * Connects, migrates pg-boss's own schema and declares every queue.
+ * Connects and declares every queue. `bun run db:migrate` installs pg-boss's schema
+ * as the database owner: the app's login cannot create it.
  *
  * Queues are created on every start because `createQueue` is idempotent and a
  * fresh database would otherwise reject the first `send`. A queue that is
@@ -113,7 +125,11 @@ async function grantBossToApp(connectionString: string): Promise<void> {
 export async function startBoss(
   options: StartBossOptions,
 ): Promise<BossHandle> {
-  const boss = new PgBoss(options.connectionString);
+  const boss = new PgBoss({
+    connectionString: options.connectionString,
+    migrate: false,
+    createSchema: false,
+  });
 
   // Invariant 1: a job runner that fails quietly would stop every alert without
   // anyone noticing, so its errors go to the logger rather than nowhere.
@@ -122,7 +138,6 @@ export async function startBoss(
   });
 
   await boss.start();
-  await grantBossToApp(options.connectionString);
 
   for (const queue of QUEUE_NAMES) {
     await boss.createQueue(queue, {
@@ -141,6 +156,12 @@ export async function startBoss(
       ...(jobOptions?.startAfter ? { startAfter: jobOptions.startAfter } : {}),
       ...(jobOptions?.singletonKey
         ? { singletonKey: jobOptions.singletonKey }
+        : {}),
+      ...(jobOptions?.debounceSeconds
+        ? {
+            singletonSeconds: jobOptions.debounceSeconds,
+            singletonNextSlot: true,
+          }
         : {}),
       // The transaction-aware send: the job row commits with the state change.
       ...(tx ? { db: fromDrizzle(tx, sql) } : {}),

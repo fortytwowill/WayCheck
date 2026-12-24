@@ -281,6 +281,20 @@
       "when": 1798120338092,
       "tag": "0039_hash_session_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798140915608,
+      "tag": "0040_company_time_zones",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798145159152,
+      "tag": "0041_tighten_app_grants",
+      "breakpoints": true
     }
   ]
 }

@@ -12,7 +12,7 @@ import { assertLocalDatabaseTarget } from "./src/server/db/target";
  * exists, and importing the app config would pull in validation it does not need.
  */
 assertLocalDatabaseTarget("db:migrate");
-const url = process.env.DATABASE_URL;
+const url = process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
 
 if (!url) {
   throw new Error(

@@ -55,9 +55,12 @@ const APPROVER = {
 
 async function main(): Promise<void> {
   assertLocalDatabaseTarget("seed");
-  const url = process.env.DATABASE_URL;
+  // The owner: seeding writes rows Row-Level Security would refuse.
+  const url = process.env.MIGRATION_DATABASE_URL;
   if (!url) {
-    throw new Error("DATABASE_URL is required. Copy .env.example to .env.");
+    throw new Error(
+      "MIGRATION_DATABASE_URL is required. Copy .env.example to .env.",
+    );
   }
 
   const { db, close } = getDb(url, { role: "owner" });

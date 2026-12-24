@@ -48,7 +48,7 @@ export async function assertTimeZoneAgreement(
   const tzdata = runtimeTzdata();
 
   const zones = await db.execute<{ zone: string }>(
-    sql`select distinct time_zone as zone from company order by time_zone`,
+    sql`select zone from app.company_time_zones() as zone order by zone`,
   );
 
   if (zones.length === 0) {

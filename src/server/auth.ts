@@ -9,6 +9,7 @@ import { MS_PER_SECOND, systemClock, type Clock } from "./clock";
 import {
   SIGN_IN_LINK_TTL_SEC,
   SIGN_IN_LINKS_PER_EMAIL_MAX,
+  SIGN_IN_LINKS_PER_EMAIL_TOTAL_MAX,
   SIGN_IN_RATE_LIMIT_MAX,
   SIGN_IN_RATE_WINDOW_SEC,
   SIGN_IN_SHARED_RATE_LIMIT_MAX,
@@ -97,9 +98,14 @@ export function createAuth(
   clock: Clock = systemClock,
 ) {
   const { db } = getDb(config.databaseUrl);
-  const linksPerEmail = createRateLimiter({
+  const windowMs = SIGN_IN_LINK_TTL_SEC * MS_PER_SECOND;
+  const linksPerClient = createRateLimiter({
     max: SIGN_IN_LINKS_PER_EMAIL_MAX,
-    windowMs: SIGN_IN_LINK_TTL_SEC * MS_PER_SECOND,
+    windowMs,
+  });
+  const linksPerEmail = createRateLimiter({
+    max: SIGN_IN_LINKS_PER_EMAIL_TOTAL_MAX,
+    windowMs,
   });
 
   const emailLink = async (email: string, url: string): Promise<void> => {
@@ -161,7 +167,16 @@ export function createAuth(
         const email: unknown = (ctx.body as { email?: unknown } | undefined)
           ?.email;
         if (typeof email !== "string") return;
-        if (!linksPerEmail.take(email.toLowerCase(), clock.now())) {
+        const address = email.toLowerCase();
+        // Without a vouched-for client address, everybody is one client.
+        const client = ctx.headers?.get(AUTH_CLIENT_IP_HEADER) ?? "";
+        const now = clock.now();
+        // In this order: a request over its client's share does not count
+        // towards the total.
+        if (
+          !linksPerClient.take(`${client} ${address}`, now) ||
+          !linksPerEmail.take(address, now)
+        ) {
           throw new APIError("TOO_MANY_REQUESTS", {
             message:
               "Too many sign-in links were requested for this address. Use the newest one, or try again in a few minutes.",
