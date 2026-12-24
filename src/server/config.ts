@@ -218,6 +218,13 @@ export const SOURCE_PROBE_TIMEOUT_MS = 10_000;
 /** Largest response body the shared outside-source fetch will read. */
 export const SOURCE_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
 
+/**
+ * A receipt can arrive before the worker has recorded the SID of the send it is
+ * about. The route looks again this many times, this far apart, before refusing it.
+ */
+export const RECEIPT_SID_RETRIES = 4;
+export const RECEIPT_SID_RETRY_MS = 250;
+
 /** Largest Twilio webhook form body accepted before signature verification. */
 export const TWILIO_WEBHOOK_MAX_BYTES = 64 * 1024;
 

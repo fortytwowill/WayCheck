@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   ConfigError,
   loadConfig,
+  RECEIPT_SID_RETRY_MS,
   resetConfigCache,
   TWILIO_WEBHOOK_MAX_BYTES,
 } from "@/server/config";
@@ -686,6 +687,30 @@ describe("delivery receipts", () => {
     await post({ MessageSid: PROVIDER_SID, MessageStatus: "completed" });
 
     expect(await statusOf(id)).toBe("sent");
+  });
+
+  // protects: a receipt that overtakes the record of its own send is still applied
+  // fails_when: it is refused because the provider SID is written a moment later
+  // no_claim: does not cover a send recorded after the wait ends; the delivery wait then treats the alert as unconfirmed
+  it("waits a moment for a SID that is being recorded", async () => {
+    const id = await sentRow();
+    await harness.db
+      .update(messageLog)
+      .set({ status: "sending", providerSid: null })
+      .where(eq(messageLog.id, id));
+
+    const answering = post({
+      MessageSid: PROVIDER_SID,
+      MessageStatus: "undelivered",
+    });
+    await new Promise((resolve) => setTimeout(resolve, RECEIPT_SID_RETRY_MS));
+    await harness.db
+      .update(messageLog)
+      .set({ status: "sent", providerSid: PROVIDER_SID })
+      .where(eq(messageLog.id, id));
+
+    expect((await answering).status).toBe(204);
+    expect(await statusOf(id)).toBe("undelivered");
   });
 
   // protects: a receipt for a SID Waycheck never sent is refused, so a forged receipt cannot move a row it does not belong to
