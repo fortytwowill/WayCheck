@@ -117,7 +117,7 @@ function handleInbound(deps: Deps, msg: InboundText): Promise<InboundResult>;
 Steps, in one transaction:
 
 1. Look up the Company by `to` (`company.sms_number`), then the person by `from`. Unknown company or person: log at info with masked number, return `unknown_sender`, send nothing.
-2. Insert the inbound `message_log` row. A unique violation on `provider_sid` returns `duplicate`.
+2. Insert the inbound `message_log` row. For an unknown person the row keeps the SID and the time, and its `body` is empty. A unique violation on `provider_sid` returns `duplicate`.
 3. Classify the reply (below) and run the matching transition for the person's role and current state.
 4. Insert any outbound `message_log` rows as `pending`, with dedupe keys.
 5. Commit, then enqueue a `message.send` job per pending row.

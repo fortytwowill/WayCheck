@@ -12,7 +12,7 @@ This file owns the screens and the steps people take, on both surfaces: the Trav
 | Enrolled Traveller | Texts `JOURNEY` to the Company's number |
 | Monitor or Approver | A text or call from Waycheck, or the Console after sign-in |
 | Admin | `/`, which redirects to `/console/live-board`, then to `/sign-in` when signed out |
-| Unknown phone number | The text is logged. No reply is sent |
+| Unknown phone number | That a text came is recorded, without its words. No reply is sent |
 
 ## Screens
 

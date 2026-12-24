@@ -41,7 +41,7 @@ export interface DevMessage {
   readonly status: MessageStatus;
   readonly attempts: number;
   readonly error: string | null;
-  /** Null for an unknown sender, whose text is logged and ignored. */
+  /** Null for an unknown sender, whose text is recorded with an empty body and ignored. */
   readonly person: string | null;
 }
 

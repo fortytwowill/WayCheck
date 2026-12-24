@@ -749,7 +749,7 @@ export const messageLog = pgTable(
     companyId: uuid("company_id")
       .notNull()
       .references(() => company.id, { onDelete: "restrict" }),
-    /** Null for an unknown sender, whose text is logged and ignored. */
+    /** Null for an unknown sender, whose text is recorded with an empty body and ignored. */
     personId: uuid("person_id").references(() => person.id, {
       onDelete: "restrict",
     }),

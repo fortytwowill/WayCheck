@@ -74,6 +74,30 @@ describe("a sender Waycheck does not know", () => {
     expect(printed).toContain("***0999");
   });
 
+  // protects: a stranger's text leaves a record without its words, and the record still stops a redelivery
+  // fails_when: the words are stored, no row is written, or the same provider SID makes a second row
+  // no_claim: does not cover rows written before this rule, or the provider's own records
+  it("is recorded without the words, once per provider SID", async () => {
+    const stranger = "+14035550999";
+    await inbound(stranger, "a private message", "SMSTRANGER");
+    const again = await inbound(stranger, "a private message", "SMSTRANGER");
+
+    expect(again).toEqual({ handled: false, reason: "duplicate" });
+    const rows = await harness.db.select().from(messageLog);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      companyId: fixture.company.id,
+      personId: null,
+      direction: "inbound",
+      status: "received",
+      providerSid: "SMSTRANGER",
+      body: "",
+    });
+    expect(rows[0]?.createdAt.toISOString()).toBe(START.toISOString());
+    expect(JSON.stringify(harness.logs)).not.toContain("a private message");
+    expect(harness.enqueued).toHaveLength(0);
+  });
+
   it("is logged, so a wrong number is visible rather than silent", async () => {
     await inbound("+14035550999", "JOURNEY");
     expect(harness.logs.some((record) => record.level === "info")).toBe(true);

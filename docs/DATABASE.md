@@ -185,7 +185,7 @@ CREATE TABLE check_in (
 CREATE TABLE message_log (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id    uuid NOT NULL REFERENCES company(id),
-  person_id     uuid REFERENCES person(id),           -- null for unknown senders
+  person_id     uuid REFERENCES person(id),           -- null for unknown senders, whose body is stored empty
   journey_id    uuid REFERENCES journey(id),
   direction     message_direction NOT NULL,
   channel       message_channel NOT NULL DEFAULT 'sms',  -- every row written before voice existed was a text
