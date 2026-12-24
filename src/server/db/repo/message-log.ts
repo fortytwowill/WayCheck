@@ -441,6 +441,27 @@ export async function recordDeliveryReceipt(
  */
 const SWEEP_BATCH_LIMIT = 500;
 
+/** Unsent texts of one Company, and how many of them go to one person. */
+export async function countPendingTexts(
+  exec: Executor,
+  companyId: string,
+  personId: string,
+): Promise<{ readonly company: number; readonly person: number }> {
+  const [row] = await exec
+    .select({
+      company: sql<number>`count(*)::int`,
+      person: sql<number>`count(*) filter (where ${messageLog.personId} = ${personId})::int`,
+    })
+    .from(messageLog)
+    .where(
+      and(
+        eq(messageLog.companyId, companyId),
+        eq(messageLog.status, "pending"),
+      ),
+    );
+  return row ?? { company: 0, person: 0 };
+}
+
 /**
  * Pending rows queued at or before `cutoff` with no send job still waiting, for
  * the sweep to enqueue. A waiting job will send its row; a second one only

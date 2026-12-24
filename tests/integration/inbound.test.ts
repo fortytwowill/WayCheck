@@ -58,6 +58,39 @@ async function outboundRows() {
     .where(eq(messageLog.direction, "outbound"));
 }
 
+describe("texts that are still waiting to be sent", () => {
+  async function backlog(personId: string, count: number) {
+    await harness.db.insert(messageLog).values(
+      Array.from({ length: count }, (_, i) => ({
+        companyId: fixture.company.id,
+        personId,
+        direction: "outbound" as const,
+        purpose: "idle_help",
+        body: "waiting",
+        status: "pending" as const,
+        dedupeKey: `backlog:${personId}:${String(i)}`,
+        createdAt: START,
+      })),
+    );
+  }
+
+  it("stops answering one phone once thirty replies to it are unsent", async () => {
+    for (let i = 0; i < 35; i += 1) {
+      await inbound(fixture.traveller.phone, "hello");
+    }
+
+    expect(harness.enqueued).toHaveLength(30);
+  });
+
+  it("stops answering every phone of a Company with sixty unsent texts", async () => {
+    await backlog(fixture.monitor.id, 60);
+
+    await inbound(fixture.traveller.phone, "hello");
+
+    expect(harness.enqueued).toHaveLength(0);
+  });
+});
+
 describe("a sender Waycheck does not know", () => {
   it("gets no reply, and the number never reaches a log line in full", async () => {
     const stranger = "+14035550999";

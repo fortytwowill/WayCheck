@@ -450,6 +450,32 @@ describe("arrival", () => {
   });
 });
 
+describe("a Company with too many unsent texts", () => {
+  it("still alerts the Monitor and answers an Incident, but no idle chatter", async () => {
+    await startJourney();
+    await harness.db.insert(messageLog).values(
+      Array.from({ length: 60 }, (_, i) => ({
+        companyId: fixture.company.id,
+        personId: fixture.monitor.id,
+        direction: "outbound" as const,
+        purpose: "idle_help",
+        body: "waiting",
+        status: "pending" as const,
+        dedupeKey: `backlog:${String(i)}`,
+        createdAt: harness.clock.now(),
+      })),
+    );
+
+    const before = harness.enqueued.length;
+    await text("hello there");
+    expect(harness.enqueued).toHaveLength(before);
+
+    await text("INCIDENT");
+    expect(await outbound("monitor_alert_incident")).toHaveLength(1);
+    expect(await outbound("incident_type_question")).toHaveLength(1);
+  });
+});
+
 describe("inbound texts and their Journey", () => {
   // protects: a Journey's timeline can show the Traveller's own words, from JOURNEY onwards
   // fails_when: an inbound row keeps a null journey_id after the Traveller has a Journey
