@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { getDb } from "@/server/db/client";
 import { company, tzBaseline } from "@/server/db/schema";
 import { TZ_PROBE_INSTANT, zoneOffsetMinutes } from "@/server/domain/tz";
 import {
@@ -11,6 +12,7 @@ import {
 import {
   createHarness,
   seedFixture,
+  testDbUrl,
   truncateAll,
   type Fixture,
   type Harness,
@@ -64,6 +66,16 @@ describe("the first process to start", () => {
     expect(row?.probeOffsetMin).toBe(zoneOffsetMinutes(ZONE));
     expect(row?.recordedBy).toBe("worker");
     expect(row?.tzdata).toBe(process.versions.tz ?? "unknown");
+  });
+
+  it("sees the Company zones on the app role, under row-level security", async () => {
+    await assertTimeZoneAgreement({
+      db: getDb(testDbUrl()).db,
+      log: harness.log,
+      process: "worker",
+    });
+
+    expect((await baselineFor(ZONE))?.recordedBy).toBe("worker");
   });
 
   it("records nothing when no Company is enrolled", async () => {
