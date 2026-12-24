@@ -72,6 +72,9 @@ export function createAuth(config: Config, mailer: Mailer, log: Logger) {
         log[level](`auth: ${message}`, error ? { error } : {});
       },
     },
+    // Without this the router prints an unexpected error to the console itself.
+    // The route logs it instead (`app/api/auth/[...all]/route.ts`).
+    onAPIError: { throw: true },
     emailVerification: {
       // The magic link itself proves control of the inbox; asking for a second
       // verified email would double the round trip for no gain.

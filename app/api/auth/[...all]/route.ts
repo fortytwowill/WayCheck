@@ -14,17 +14,26 @@ import { bodyTooLarge, noStoreJson } from "@/server/web-response";
  * data collection must not need either.
  */
 
-function authForRequest() {
+async function handle(request: Request): Promise<Response> {
   const config = getConfig();
   const log = createLogger(
     { level: config.logLevel, now: () => systemClock.now() },
     { process: "auth" },
   );
-  return getAuth(config, log);
+  try {
+    const response = await getAuth(config, log).handler(request);
+    if (response.status >= 500) {
+      log.error("auth: a request failed", { status: response.status });
+    }
+    return response;
+  } catch (error: unknown) {
+    log.error("auth: a request failed", { error });
+    return noStoreJson({ message: "Something went wrong. Try again." }, 500);
+  }
 }
 
 export async function GET(request: Request): Promise<Response> {
-  return authForRequest().handler(request);
+  return handle(request);
 }
 
 /** Better Auth reads the whole body itself, so it is given one already bounded. */
@@ -45,5 +54,5 @@ export async function POST(request: Request): Promise<Response> {
     if (error instanceof BodyTooLargeError) return bodyTooLarge();
     return noStoreJson({ error: "the request body could not be read" }, 400);
   }
-  return authForRequest().handler(bounded);
+  return handle(bounded);
 }
