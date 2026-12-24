@@ -27,6 +27,7 @@ import {
   createHarness,
   seedFixture,
   truncateAll,
+  ownerTestDbUrl,
   testDbUrl,
   type Fixture,
   type Harness,
@@ -59,7 +60,7 @@ const OTHER_TOKEN = "b".repeat(64);
 
 const BASE_ENV = {
   NODE_ENV: "development",
-  DATABASE_URL: "postgres://waycheck:waycheck@localhost:5434/waycheck",
+  DATABASE_URL: "postgres://waycheck_app:waycheck_app@localhost:5434/waycheck",
 } as const;
 
 function configWith(overrides: Readonly<Record<string, string>>): Config {
@@ -197,6 +198,7 @@ describe("assertDevTools", () => {
 describe("dev routes", () => {
   const saved = {
     url: process.env.DATABASE_URL,
+    ownerUrl: process.env.MIGRATION_DATABASE_URL,
     flag: process.env.DEV_TOOLS_ENABLED,
     token: process.env.DEV_TOOLS_TOKEN,
   };
@@ -205,6 +207,7 @@ describe("dev routes", () => {
     // The route reads the process config, so the environment is set and the
     // cache cleared, the same way a restart would change it.
     process.env.DATABASE_URL = testDbUrl();
+    process.env.MIGRATION_DATABASE_URL = ownerTestDbUrl();
     process.env.DEV_TOOLS_ENABLED = flag;
     if (token === undefined) {
       delete process.env.DEV_TOOLS_TOKEN;
@@ -222,6 +225,7 @@ describe("dev routes", () => {
 
   afterAll(() => {
     process.env.DATABASE_URL = saved.url;
+    process.env.MIGRATION_DATABASE_URL = saved.ownerUrl;
     process.env.DEV_TOOLS_ENABLED = saved.flag;
     if (saved.token === undefined) {
       delete process.env.DEV_TOOLS_TOKEN;

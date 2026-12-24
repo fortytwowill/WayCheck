@@ -36,8 +36,19 @@ export function testDbUrl(): string {
   return url;
 }
 
+/** The owner of the test database: setup and assertions that look across Companies. */
+export function ownerTestDbUrl(): string {
+  const url = process.env.MIGRATION_DATABASE_URL_TEST;
+  if (!url) {
+    throw new Error(
+      "MIGRATION_DATABASE_URL_TEST is not set. See .env.example.",
+    );
+  }
+  return url;
+}
+
 export function testDb(): Database {
-  return getDb(testDbUrl(), { role: "owner" }).db;
+  return getDb(ownerTestDbUrl(), { role: "owner" }).db;
 }
 
 /** Empties every table. Called in beforeEach so no test depends on order. */

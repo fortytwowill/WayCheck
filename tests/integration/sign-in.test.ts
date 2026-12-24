@@ -17,12 +17,13 @@ import {
 /**
  * card:
  *   protects: only an existing Console user is emailed a sign-in link, the answer
- *     does not say who that is, and links are limited per email address and per
- *     client address
+ *     does not say who that is, and links are limited per email address, per
+ *     client and in total, and requests per client address
  *   fails_when: a stranger's address is emailed or becomes a user, the answer or
- *     the limit differs between a user and a stranger, one address is sent more
- *     than three links in five minutes, or a client picks its own rate limit
- *     by sending a header
+ *     the limit differs between a user and a stranger, one client gets more than
+ *     three links for an address or all clients more than ten in five minutes,
+ *     one client's requests use up another's, or a client picks its own rate
+ *     limit by sending a header
  *   no_claim: no email leaves; response times are not measured
  */
 
@@ -56,12 +57,7 @@ beforeEach(async () => {
     createdAt: START,
     updatedAt: START,
   });
-  auth = createAuth(
-    harness.config,
-    harness.mailer,
-    harness.log,
-    harness.clock,
-  );
+  auth = createAuth(harness.config, harness.mailer, harness.log, harness.clock);
   globalForAuth.__waycheckAuth = auth;
 });
 
@@ -162,18 +158,33 @@ describe("asking for a sign-in link", () => {
 
 describe("sign-in limits", () => {
   it.each([USER, "stranger@example.com"])(
-    "stops the fourth link for %s in five minutes, from any client address",
+    "stops one client's fourth link for %s in five minutes, and no other's",
     async (email) => {
       const statuses: number[] = [];
-      for (let host = 1; host <= 4; host += 1) {
+      for (let i = 1; i <= 9; i += 1) {
         // A capital letter does not make it another address.
-        const spelled = host % 2 === 0 ? email.toUpperCase() : email;
-        statuses.push((await ask(spelled, host)).status);
+        const spelled = i % 2 === 0 ? email.toUpperCase() : email;
+        statuses.push((await ask(spelled, 1)).status);
       }
-      expect(statuses).toEqual([200, 200, 200, 429]);
+      expect(statuses).toEqual([200, 200, 200, ...Array(6).fill(429)]);
+      expect((await ask(email, 2)).status).toBe(200);
 
       harness.clock.advanceMinutes(5);
-      expect((await ask(email, 5)).status).toBe(200);
+      expect((await ask(email, 1)).status).toBe(200);
+    },
+  );
+
+  it.each([USER, "stranger@example.com"])(
+    "stops the eleventh link for %s in five minutes, over all clients",
+    async (email) => {
+      const statuses: number[] = [];
+      for (let host = 1; host <= 11; host += 1) {
+        statuses.push((await ask(email, host)).status);
+      }
+      expect(statuses).toEqual([...Array(10).fill(200), 429]);
+
+      harness.clock.advanceMinutes(5);
+      expect((await ask(email, 12)).status).toBe(200);
     },
   );
 

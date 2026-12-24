@@ -19,8 +19,10 @@ steps:
     environment:
       CI: "true"
       NODE_ENV: test
-      DATABASE_URL: postgres://waycheck:waycheck@postgres:5432/waycheck_test
-      DATABASE_URL_TEST: postgres://waycheck:waycheck@postgres:5432/waycheck_test
+      DATABASE_URL: postgres://waycheck_app:waycheck_app@postgres:5432/waycheck_test
+      MIGRATION_DATABASE_URL: postgres://waycheck:waycheck@postgres:5432/waycheck_test
+      DATABASE_URL_TEST: postgres://waycheck_app:waycheck_app@postgres:5432/waycheck_test
+      MIGRATION_DATABASE_URL_TEST: postgres://waycheck:waycheck@postgres:5432/waycheck_test
       DEV_TOOLS_ENABLED: "false"
     commands:
       - npm install -g bun@1.5.0

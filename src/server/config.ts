@@ -36,6 +36,9 @@ const envSchema = z.object({
     .string({ error: "is required" })
     .min(1, { error: "is required" }),
   DATABASE_URL_TEST: z.string().min(1).optional(),
+  /** The database owner, for migrations and owner tools. The app never needs it in production. */
+  MIGRATION_DATABASE_URL: z.string().min(1).optional(),
+  MIGRATION_DATABASE_URL_TEST: z.string().min(1).optional(),
   DEV_TOOLS_ENABLED: z
     .enum(["true", "false"], { error: 'must be "true" or "false"' })
     .optional(),
@@ -225,6 +228,9 @@ export const SOURCE_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
 export const RECEIPT_SID_RETRIES = 4;
 export const RECEIPT_SID_RETRY_MS = 250;
 
+/** Names the sending Company on the status callback URL Twilio is given. */
+export const STATUS_CALLBACK_COMPANY_PARAM = "companyId";
+
 /** Largest Twilio webhook form body accepted before signature verification. */
 export const TWILIO_WEBHOOK_MAX_BYTES = 64 * 1024;
 
@@ -377,10 +383,16 @@ export const CLIENT_ERROR_BODY_MAX_BYTES = 16 * 1024;
 /** How long an emailed sign-in link works. */
 export const SIGN_IN_LINK_TTL_SEC = 5 * 60;
 /**
- * Sign-in links one address may ask for while the first is still alive. An
- * address over the limit therefore always has a working link in its inbox.
+ * Sign-in links one client may ask for one email address while the first is
+ * still alive. A client over the limit therefore always has a working link in
+ * that inbox.
  */
 export const SIGN_IN_LINKS_PER_EMAIL_MAX = 3;
+/**
+ * The same for all clients together, which caps the mail one inbox gets. Higher,
+ * so that one client's share never uses it up.
+ */
+export const SIGN_IN_LINKS_PER_EMAIL_TOTAL_MAX = 10;
 /** Sign-in requests a minute from one address the trusted proxy names. */
 export const SIGN_IN_RATE_LIMIT_MAX = 10;
 /**
@@ -415,6 +427,7 @@ export interface Config {
   readonly logLevel: "debug" | "info" | "warn" | "error";
   readonly databaseUrl: string;
   readonly databaseUrlTest: string | undefined;
+  readonly migrationDatabaseUrl: string | undefined;
   readonly devToolsEnabled: boolean;
   readonly devToolsToken: string | undefined;
   readonly checkInReplyWindowMin: number;
@@ -457,6 +470,11 @@ export class ConfigError extends Error {
  */
 export type RawEnv = Readonly<Record<string, string | undefined>>;
 
+/** The user a connection string signs in as; empty when it cannot be read. */
+function databaseUser(url: string): string {
+  return URL.canParse(url) ? decodeURIComponent(new URL(url).username) : "";
+}
+
 /**
  * Validates an environment and returns the config. Exported so a test can feed
  * it an environment without touching `process.env`.
@@ -479,6 +497,16 @@ export function loadConfig(env: RawEnv): Config {
   if (nodeEnv === "production" && devToolsEnabled) {
     throw new ConfigError(
       "DEV_TOOLS_ENABLED must be false when NODE_ENV=production. Development tools never reach production.",
+    );
+  }
+
+  // Row-Level Security does not limit a superuser: production signs in as the app's own role.
+  if (
+    nodeEnv === "production" &&
+    databaseUser(value.DATABASE_URL) !== "waycheck_app"
+  ) {
+    throw new ConfigError(
+      "DATABASE_URL must use the waycheck_app login when NODE_ENV=production. Give the owner to the migrate step only, as MIGRATION_DATABASE_URL.",
     );
   }
 
@@ -526,6 +554,7 @@ export function loadConfig(env: RawEnv): Config {
     logLevel: value.LOG_LEVEL ?? "info",
     databaseUrl: value.DATABASE_URL,
     databaseUrlTest: value.DATABASE_URL_TEST,
+    migrationDatabaseUrl: value.MIGRATION_DATABASE_URL,
     devToolsEnabled,
     devToolsToken: value.DEV_TOOLS_TOKEN,
     checkInReplyWindowMin:
