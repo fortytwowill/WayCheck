@@ -1,8 +1,7 @@
-import { timingSafeEqual } from "node:crypto";
-
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 
+import { clientAddress } from "@/server/client-ip";
 import {
   BUG_REPORT_BODY_MAX_BYTES,
   BUG_REPORT_RATE_LIMIT_MAX,
@@ -58,28 +57,17 @@ async function sessionUserId(
 
 export async function POST(request: Request): Promise<Response> {
   const { config, db, clock, log } = webContext();
-  const ip = config.bugReportProxySecret
-    ? request.headers.get("x-real-ip")?.trim()
-    : "unknown";
-  if (config.bugReportProxySecret) {
-    const expectedSecret = Buffer.from(config.bugReportProxySecret);
-    const providedSecret = Buffer.from(
-      request.headers.get("x-waycheck-proxy-secret") ?? "",
-    );
-    if (
-      expectedSecret.length !== providedSecret.length ||
-      !timingSafeEqual(expectedSecret, providedSecret)
-    ) {
-      return Response.json({ error: "untrusted proxy" }, { status: 403 });
-    }
+  const address = clientAddress(request, config.bugReportProxySecret);
+  if (address.kind === "untrusted") {
+    return Response.json({ error: "untrusted proxy" }, { status: 403 });
   }
-
-  if (!ip) {
+  if (address.kind === "missing") {
     return Response.json(
       { error: "trusted proxy did not provide a client address" },
       { status: 503 },
     );
   }
+  const ip = address.kind === "trusted" ? address.ip : "unknown";
 
   let body: z.infer<typeof BugReportBody>;
   try {

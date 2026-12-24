@@ -37,6 +37,8 @@ src/server/
   web-context.ts       config, db, clock and logger for every route and page; no job queue behind it
   web-deps.ts          builds the Deps for the web process on top of web-context.ts
   web-response.ts      noStoreJson: every API answer is uncacheable
+  client-ip.ts         the address the trusted proxy vouches for
+  rate-limit.ts        request limits kept in the web process
   http-body.ts         reads a request body up to a byte limit
   outbox.ts            the outbox pair: queueText collects a pending row's send job, enqueueAll hands the jobs over after the commit
   tz-guard.ts          refuses to start when two processes disagree on an offset

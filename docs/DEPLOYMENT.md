@@ -41,11 +41,13 @@ and cannot be overridden by the env file. The web service publishes port 3000 on
 `127.0.0.1` only (`WEB_PORT` changes host port); whatever terminates HTTPS on
 the host forwards to it. Generate `BUG_REPORT_PROXY_SECRET` with
 `openssl rand -hex 32` and configure that same value in the web environment
-and the HTTPS proxy's secret store. For every bug-report request, the proxy
+and the HTTPS proxy's secret store. For every request under `/api/`, the proxy
 must overwrite `X-Real-IP` with the connecting client's address and overwrite
 `X-Waycheck-Proxy-Secret` with the shared secret; never pass either
-client-supplied header through. Production rejects missing or incorrect proxy
-secrets and refuses to start without the configured secret. Local development
+client-supplied header through. Production rejects bug reports with a missing or
+incorrect proxy secret and refuses to start without the configured secret. Crash
+reports and sign-in requests are accepted without the two headers, but then every
+visitor shares one rate limit instead of having their own. Local development
 without that secret stores the IP as `unknown` rather than trusting the
 client-supplied address. Next.js does not expose the network peer address in a
 Route Handler, so it cannot safely derive the IP itself.

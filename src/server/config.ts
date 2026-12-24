@@ -91,7 +91,7 @@ const envSchema = z.object({
     .url({ error: "must be an absolute http(s) URL" })
     .optional(),
   /**
-   * Shared secret set only by the trusted HTTPS proxy on bug-report requests.
+   * Shared secret set only by the trusted HTTPS proxy on /api/ requests.
    * Required in production so client-supplied X-Real-IP cannot set the bucket.
    */
   BUG_REPORT_PROXY_SECRET: z.string().min(32).optional(),
@@ -345,10 +345,11 @@ export const BUG_REPORT_SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024;
 export const BUG_REPORT_BODY_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
- * Browser crash reports: at most ten a minute for the whole web process, so a
- * crash loop cannot flood the log or a Sentry quota.
+ * Browser crash reports: at most ten a minute from one address, and sixty for the
+ * whole web process, so a crash loop cannot flood the log or a Sentry quota.
  */
 export const CLIENT_ERROR_RATE_LIMIT_MAX = 10;
+export const CLIENT_ERROR_PROCESS_LIMIT_MAX = 60;
 export const CLIENT_ERROR_RATE_WINDOW_SEC = 60;
 export const CLIENT_ERROR_MESSAGE_MAX = 500;
 export const CLIENT_ERROR_STACK_MAX = 4000;

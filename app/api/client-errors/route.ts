@@ -1,13 +1,16 @@
 import { z } from "zod";
 
+import { trustedClientIp } from "@/server/client-ip";
 import {
   CLIENT_ERROR_BODY_MAX_BYTES,
   CLIENT_ERROR_MESSAGE_MAX,
+  CLIENT_ERROR_PROCESS_LIMIT_MAX,
   CLIENT_ERROR_RATE_LIMIT_MAX,
   CLIENT_ERROR_RATE_WINDOW_SEC,
   CLIENT_ERROR_STACK_MAX,
 } from "@/server/config";
 import { originAllowed, readJson } from "@/server/console/api";
+import { createRateLimiter } from "@/server/rate-limit";
 import { redactText } from "@/server/redact";
 import { webContext } from "@/server/web-context";
 import { NO_STORE, noStoreJson } from "@/server/web-response";
@@ -28,9 +31,21 @@ const ClientErrorBody = z.object({
   scope: z.enum(["page", "app"]),
 });
 
-// One rate window for the whole process, not per caller.
-let windowStartMs = 0;
-let reportsInWindow = 0;
+const windowMs = CLIENT_ERROR_RATE_WINDOW_SEC * 1000;
+
+// Each address the trusted proxy names has its own window, so one caller cannot
+// use up everybody's. Requests without such an address share one.
+const perCaller = createRateLimiter({
+  max: CLIENT_ERROR_RATE_LIMIT_MAX,
+  windowMs,
+});
+/** The ceiling on what all callers together write to the log. */
+const wholeProcess = createRateLimiter({
+  max: CLIENT_ERROR_PROCESS_LIMIT_MAX,
+  windowMs,
+});
+/** A dropped report leaves a record, once per window. */
+const dropNotice = createRateLimiter({ max: 1, windowMs });
 
 export async function POST(request: Request): Promise<Response> {
   const { config, clock, log } = webContext();
@@ -47,15 +62,11 @@ export async function POST(request: Request): Promise<Response> {
   );
   if (body instanceof Response) return body;
 
-  const nowMs = clock.now().getTime();
-  if (nowMs - windowStartMs >= CLIENT_ERROR_RATE_WINDOW_SEC * 1000) {
-    windowStartMs = nowMs;
-    reportsInWindow = 0;
-  }
-  reportsInWindow += 1;
-  if (reportsInWindow > CLIENT_ERROR_RATE_LIMIT_MAX) {
-    // A dropped report leaves a record, once per window.
-    if (reportsInWindow === CLIENT_ERROR_RATE_LIMIT_MAX + 1) {
+  const now = clock.now();
+  const caller =
+    trustedClientIp(request, config.bugReportProxySecret) ?? "unknown";
+  if (!perCaller.take(caller, now) || !wholeProcess.take("all", now)) {
+    if (dropNotice.take("all", now)) {
       log.warn(
         "web: browser crash reports are over the limit; the rest of this minute is dropped",
       );
