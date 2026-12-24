@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { estimatedDurationSec } from "@/server/domain/route";
+import {
+  distanceToPathKm,
+  estimatedDurationSec,
+} from "@/server/domain/route";
 import {
   distanceToSegmentKm,
   googleWeatherCondition,
@@ -343,8 +346,8 @@ describe("511 Alberta (one vendor API with Saskatchewan and Manitoba)", () => {
     Description: "No coordinates",
   };
 
-  it("keeps an event on the Route and drops one beyond it, skipping an item with no position", () => {
-    const { feed, events } = parseIbiEvents(
+  it("keeps an event on the Route and drops one beyond it, skipping an item with no position", async () => {
+    const { feed, events } = await parseIbiEvents(
       200,
       JSON.stringify([parade, redDeer, noPosition]),
       "road_alberta",
@@ -364,8 +367,8 @@ describe("511 Alberta (one vendor API with Saskatchewan and Manitoba)", () => {
     });
   });
 
-  it("falls back to the event type when there is no description", () => {
-    const { events } = parseIbiEvents(
+  it("falls back to the event type when there is no description", async () => {
+    const { events } = await parseIbiEvents(
       200,
       JSON.stringify([{ ...parade, Description: undefined }]),
       "road_alberta",
@@ -374,9 +377,9 @@ describe("511 Alberta (one vendor API with Saskatchewan and Manitoba)", () => {
     expect(events[0]?.description).toBe("specialEvents");
   });
 
-  it("reads a refused key and any other non-answer as a failed feed with no events", () => {
+  it("reads a refused key and any other non-answer as a failed feed with no events", async () => {
     expect(
-      parseIbiEvents(
+      await parseIbiEvents(
         400,
         "<Error><Message>Invalid Key</Message></Error>",
         "road_alberta",
@@ -391,8 +394,14 @@ describe("511 Alberta (one vendor API with Saskatchewan and Manitoba)", () => {
       events: [],
     });
     expect(
-      parseIbiEvents(200, "<html>maintenance</html>", "road_manitoba", PATH)
-        .feed,
+      (
+        await parseIbiEvents(
+          200,
+          "<html>maintenance</html>",
+          "road_manitoba",
+          PATH,
+        )
+      ).feed,
     ).toEqual({
       source: "road_manitoba",
       ok: false,
@@ -402,7 +411,7 @@ describe("511 Alberta (one vendor API with Saskatchewan and Manitoba)", () => {
 });
 
 describe("DriveBC (Open511)", () => {
-  it("drops the recorded Kitwanga road event, far from a Calgary to Banff Route", () => {
+  it("drops the recorded Kitwanga road event, far from a Calgary to Banff Route", async () => {
     const kitwanga = {
       headline: "Road closure",
       description: "Rockslide near Kitwanga",
@@ -418,7 +427,7 @@ describe("DriveBC (Open511)", () => {
       },
     };
 
-    const { feed, events } = parseOpen511Events(
+    const { feed, events } = await parseOpen511Events(
       200,
       { events: [kitwanga] },
       PATH,
@@ -432,14 +441,14 @@ describe("DriveBC (Open511)", () => {
     expect(events).toEqual([]);
   });
 
-  it("keeps a Point near the Route, naming the road and falling back to the headline", () => {
+  it("keeps a Point near the Route, naming the road and falling back to the headline", async () => {
     const nearby = {
       headline: "Construction",
       roads: [{ name: "Highway 1" }],
       geography: { type: "Point", coordinates: [-114.0866, 51.0255] },
     };
 
-    const { events } = parseOpen511Events(200, { events: [nearby] }, PATH);
+    const { events } = await parseOpen511Events(200, { events: [nearby] }, PATH);
 
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
@@ -449,7 +458,7 @@ describe("DriveBC (Open511)", () => {
     });
   });
 
-  it("finds the nearest vertex in a generated large LineString without a variadic limit", () => {
+  it("finds the nearest vertex in a generated large LineString without a variadic limit", async () => {
     const coordinates: unknown[] = [];
     for (let index = 0; index < 150_000; index += 1) {
       coordinates.push([-120 + index * 0.00005, 50 + index * 0.00001]);
@@ -461,7 +470,7 @@ describe("DriveBC (Open511)", () => {
       geography: { type: "LineString", coordinates },
     };
 
-    const { feed, events } = parseOpen511Events(200, { events: [large] }, PATH);
+    const { feed, events } = await parseOpen511Events(200, { events: [large] }, PATH);
 
     expect(feed).toMatchObject({ ok: true });
     expect(events).toHaveLength(1);
@@ -473,7 +482,47 @@ describe("DriveBC (Open511)", () => {
     expect(events[0]?.distanceKm).toBe(0);
   });
 
-  it("skips mixed invalid positions and unknown geometry types", () => {
+  // protects: a large feed answer along a detailed Route leaves the process answering its heartbeat
+  // fails_when: reading it holds the event loop for a second or more, or the distance changes
+  // no_claim: does not bound the total time, or JSON parsing of the body
+  it("lets other work run while it reads a large answer", async () => {
+    const path = Array.from({ length: 3000 }, (_, index) => ({
+      lat: 51 + index * 0.0004,
+      lng: -114 - Math.sin(index / 50) * 0.05,
+    }));
+    const events = Array.from({ length: 400 }, (_, event) => ({
+      headline: `Event ${String(event)}`,
+      roads: [{ name: "Highway 2" }],
+      geography: {
+        type: "LineString",
+        coordinates: Array.from({ length: 85 }, (_, index) => [
+          -114.2 + index * 0.0001,
+          51 + event * 0.003,
+        ]),
+      },
+    }));
+    let longestMs = 0;
+    let last = performance.now();
+    const timer = setInterval(() => {
+      const now = performance.now();
+      longestMs = Math.max(longestMs, now - last);
+      last = now;
+    }, 5);
+    const read = await parseOpen511Events(200, { events }, path);
+    longestMs = Math.max(longestMs, performance.now() - last);
+    clearInterval(timer);
+
+    expect(longestMs).toBeLessThan(1000);
+    expect(read.events).toHaveLength(400);
+    const nearest = Math.min(
+      ...events[200]!.geography.coordinates.map(([lng, lat]) =>
+        distanceToPathKm({ lat: lat!, lng: lng! }, path),
+      ),
+    );
+    expect(read.events[200]?.distanceKm).toBeCloseTo(nearest, 9);
+  });
+
+  it("skips mixed invalid positions and unknown geometry types", async () => {
     const mixed = {
       headline: "Mixed geometry",
       roads: [{ name: "Highway 1" }],
@@ -497,7 +546,7 @@ describe("DriveBC (Open511)", () => {
       geography: { type: "Polygon", coordinates: [[[-115.3441, 51.0891]]] },
     };
 
-    const { events } = parseOpen511Events(
+    const { events } = await parseOpen511Events(
       200,
       { events: [mixed, wrongType] },
       PATH,
@@ -508,8 +557,8 @@ describe("DriveBC (Open511)", () => {
     expect(events[0]?.distanceKm).toBeLessThan(25);
   });
 
-  it("reports a feed that did not answer as failed", () => {
-    expect(parseOpen511Events(503, {}, PATH).feed.detail).toBe(
+  it("reports a feed that did not answer as failed", async () => {
+    expect((await parseOpen511Events(503, {}, PATH)).feed.detail).toBe(
       "DriveBC answered HTTP 503.",
     );
   });

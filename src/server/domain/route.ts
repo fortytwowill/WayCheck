@@ -6,7 +6,12 @@ import {
   MAX_ROUTE_OPTIONS,
 } from "../config";
 import { formatLocalDate } from "./parse-time";
-import { distanceToSegmentKm, type LatLng } from "./source-check";
+import {
+  distanceToSegmentKm,
+  KM_PER_DEGREE_LAT,
+  kmPerDegreeLng,
+  type LatLng,
+} from "./source-check";
 
 /**
  * The Routes Google offers for a Journey, and the rules that turn one into the
@@ -107,17 +112,82 @@ export function decodePolyline(encoded: string): LatLng[] {
   return points;
 }
 
+/** Segments measured together or passed over together by `indexPath`. */
+const PATH_CHUNK_SEGMENTS = 32;
+
+/** A run of a path's segments with the box they lie in. */
+interface PathChunk {
+  readonly first: number;
+  readonly end: number;
+  readonly south: number;
+  readonly north: number;
+  readonly west: number;
+  readonly east: number;
+  /** The narrowest degree of longitude in the run, so a box distance is never too long. */
+  readonly kmPerDegreeLng: number;
+}
+
+function chunkOf(path: readonly LatLng[], first: number): PathChunk {
+  const end = Math.min(first + PATH_CHUNK_SEGMENTS, path.length - 1);
+  let [south, north, west, east] = [Infinity, -Infinity, Infinity, -Infinity];
+  let narrowest = Infinity;
+  for (let i = first; i <= end; i += 1) {
+    const at = path[i];
+    if (!at) continue;
+    south = Math.min(south, at.lat);
+    north = Math.max(north, at.lat);
+    west = Math.min(west, at.lng);
+    east = Math.max(east, at.lng);
+    const next = i < end ? path[i + 1] : undefined;
+    if (next)
+      narrowest = Math.min(narrowest, Math.abs(kmPerDegreeLng(at, next)));
+  }
+  return { first, end, south, north, west, east, kmPerDegreeLng: narrowest };
+}
+
+/** No part of the run is closer to the point than this. */
+function boxDistanceKm(p: LatLng, box: PathChunk): number {
+  const lat = Math.max(0, box.south - p.lat, p.lat - box.north);
+  const lng = Math.max(0, box.west - p.lng, p.lng - box.east);
+  return Math.hypot(lat * KM_PER_DEGREE_LAT, lng * box.kmPerDegreeLng);
+}
+
+/**
+ * Prepares a path for many distance questions. The answer is the distance in
+ * kilometres to the nearest part of the path, or Infinity when that is more than
+ * `withinKm`. Runs of segments that cannot be nearer than the best so far are
+ * passed over, which is what keeps a large feed along a detailed Route quick.
+ */
+export function indexPath(
+  path: readonly LatLng[],
+): (p: LatLng, withinKm: number) => number {
+  // A one-point path is one segment of no length.
+  const points = path.length === 1 ? [...path, ...path] : path;
+  const chunks: PathChunk[] = [];
+  for (let i = 0; i < points.length - 1; i += PATH_CHUNK_SEGMENTS)
+    chunks.push(chunkOf(points, i));
+
+  return (p, withinKm) => {
+    let limit = withinKm;
+    let nearest = Number.POSITIVE_INFINITY;
+    for (const chunk of chunks) {
+      if (boxDistanceKm(p, chunk) > limit) continue;
+      for (let i = chunk.first; i < chunk.end; i += 1) {
+        const from = points[i];
+        const to = points[i + 1];
+        if (!from || !to) continue;
+        const distanceKm = distanceToSegmentKm(p, from, to);
+        if (distanceKm <= limit) {
+          nearest = distanceKm;
+          limit = distanceKm;
+        }
+      }
+    }
+    return nearest;
+  };
+}
+
 /** How far a point is from the nearest part of a path, in kilometres. */
 export function distanceToPathKm(p: LatLng, path: readonly LatLng[]): number {
-  const only = path[0];
-  if (only && path.length === 1) return distanceToSegmentKm(p, only, only);
-
-  let nearest = Number.POSITIVE_INFINITY;
-  for (let i = 1; i < path.length; i += 1) {
-    const from = path[i - 1];
-    const to = path[i];
-    if (from && to)
-      nearest = Math.min(nearest, distanceToSegmentKm(p, from, to));
-  }
-  return nearest;
+  return indexPath(path)(p, Number.POSITIVE_INFINITY);
 }

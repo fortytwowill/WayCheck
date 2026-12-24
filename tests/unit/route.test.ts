@@ -3,11 +3,15 @@ import { describe, expect, it } from "vitest";
 import {
   decodePolyline,
   distanceToPathKm,
+  indexPath,
   estimatedDurationSec,
   routeFit,
   type RouteOption,
 } from "@/server/domain/route";
-import type { LatLng } from "@/server/domain/source-check";
+import {
+  distanceToSegmentKm,
+  type LatLng,
+} from "@/server/domain/source-check";
 
 /**
  * card:
@@ -98,6 +102,33 @@ describe("distanceToPathKm", () => {
 
   it("measures a one-point path to that point", () => {
     expect(distanceToPathKm(calgary, [calgary])).toBe(0);
+  });
+
+  // protects: the lookup used for road events gives the same distance as measuring every segment
+  // fails_when: a part of the path that holds the nearest spot is passed over, or a point past the limit is measured
+  // no_claim: does not cover paths across the 180th meridian
+  it("finds the same distance as measuring every segment, up to the limit", () => {
+    const path = Array.from({ length: 500 }, (_, index) => ({
+      lat: 49 + index * 0.02,
+      lng: -120 + Math.sin(index / 7) * 3,
+    }));
+    const nearest = indexPath(path);
+    for (let index = 0; index < 400; index += 1) {
+      const point = {
+        lat: 48 + ((index * 37) % 120) / 10,
+        lng: -126 + ((index * 53) % 120) / 10,
+      };
+      const plain = Math.min(
+        ...path
+          .slice(1)
+          .map((to, at) => distanceToSegmentKm(point, path[at]!, to)),
+      );
+      const limited = nearest(point, 25);
+      if (plain <= 25) expect(limited).toBeCloseTo(plain, 9);
+      else expect(limited).toBe(Number.POSITIVE_INFINITY);
+    }
+    expect(indexPath([])(calgary, 25)).toBe(Number.POSITIVE_INFINITY);
+    expect(indexPath([calgary])(calgary, 25)).toBe(0);
   });
 
   it("is infinitely far from a path with no points, so nothing counts as on it", () => {
