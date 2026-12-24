@@ -142,7 +142,11 @@ async function savedAuthToken(
     return undefined;
   }
   try {
-    return openCredential(context.config, credential.twilioAuthTokenEncrypted);
+    return openCredential(
+      context.config,
+      companyId,
+      credential.twilioAuthTokenEncrypted,
+    );
   } catch (error: unknown) {
     context.log.error(
       `${what} rejected: the saved Twilio token could not be opened`,

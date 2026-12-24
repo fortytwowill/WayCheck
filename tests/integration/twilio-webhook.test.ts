@@ -135,7 +135,11 @@ async function saveTwilioAccount(
     companyId,
     {
       twilioAccountSid: "AC00000000000000000000000000000000",
-      twilioAuthTokenEncrypted: sealCredential(harness.config, token),
+      twilioAuthTokenEncrypted: sealCredential(
+        harness.config,
+        companyId,
+        token,
+      ),
       updatedBy: "test",
     },
     START,

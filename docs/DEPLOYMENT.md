@@ -199,6 +199,12 @@ The schema is never rolled back automatically. Drizzle migrations only move
 forward; an older image runs against a newer schema only if the migrations in
 between were additive. Otherwise restore the dump taken before the migration.
 
+Changes an image from before them does not know:
+
+- A Company key saved since sealed values were bound to their Company (`v2:`) does
+  not open on an older image, so that Company's texts would fail. Enter the key
+  again in Settings after such a rollback. Keys not saved since still open.
+
 Rolling the source back from Bun to Node and pnpm before the change is committed:
 the two `git show`/`rm` loops in the plan that introduced Bun restore every file
 from the `pre-bun-migration` tag; after a commit, `git revert` it.

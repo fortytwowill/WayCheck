@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { sealCredential } from "@/server/crypto/credentials";
 import { upsertCredential } from "@/server/db/repo/credential";
 import { SendFailedError } from "@/server/gateway/message-gateway";
 import { TwilioGateway } from "@/server/gateway/twilio-gateway";
@@ -70,6 +71,30 @@ describe("a send through the real gateway", () => {
       }),
     ).rejects.toThrow(
       "The Company has no Twilio credentials saved in Settings.",
+    );
+  });
+
+  // protects: a token saved for one Company is not used for another, even when the row holds it
+  // fails_when: the send goes ahead with the other Company's token
+  // no_claim: does not cover a token stored before values were bound to a Company
+  it("refuses a send with a token sealed for another Company", async () => {
+    await upsertCredential(
+      harness.db,
+      fixture.company.id,
+      {
+        twilioAccountSid: "AC00000000000000000000000000000000",
+        twilioAuthTokenEncrypted: sealCredential(
+          harness.config,
+          crypto.randomUUID(),
+          "a-token-of-another-company",
+        ),
+        updatedBy: "test",
+      },
+      START,
+    );
+
+    await expect(gateway.sendSms(text())).rejects.toThrow(
+      "The saved Twilio token could not be opened on this server.",
     );
   });
 

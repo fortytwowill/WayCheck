@@ -69,7 +69,11 @@ async function useGoogle(withKey: boolean): Promise<void> {
       harness.db,
       fixture.company.id,
       {
-        googleMapsKeyEncrypted: sealCredential(harness.config, GOOGLE_KEY),
+        googleMapsKeyEncrypted: sealCredential(
+          harness.config,
+          fixture.company.id,
+          GOOGLE_KEY,
+        ),
         updatedBy: "test",
       },
       START,

@@ -73,6 +73,7 @@ export class TwilioGateway implements MessageGateway {
     try {
       authToken = openCredential(
         this.#config,
+        credential.companyId,
         credential.twilioAuthTokenEncrypted,
       );
     } catch {

@@ -45,7 +45,11 @@ async function offerFor(
   let key: string | undefined;
   if (credential?.googleMapsKeyEncrypted) {
     try {
-      key = openCredential(deps.config, credential.googleMapsKeyEncrypted);
+      key = openCredential(
+        deps.config,
+        companyId,
+        credential.googleMapsKeyEncrypted,
+      );
     } catch (error: unknown) {
       deps.log.warn(
         "routes.offer: the saved Google Maps key could not be opened",

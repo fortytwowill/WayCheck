@@ -51,7 +51,9 @@ export async function PUT(request: Request): Promise<Response> {
     value: string | undefined,
     column: keyof CredentialFields,
   ): CredentialFields =>
-    value ? { [column]: sealCredential(config, value) } : {};
+    value
+      ? { [column]: sealCredential(config, access.companyId, value) }
+      : {};
   const fields: CredentialFields = {
     ...seal(body.googleMapsKey, "googleMapsKeyEncrypted"),
     ...seal(body.roadAlbertaKey, "roadAlbertaKeyEncrypted"),
