@@ -209,7 +209,7 @@ describe("the settings API", () => {
 
     const [row] = await harness.db.select().from(companyCredential);
     const sealed = row?.twilioAuthTokenEncrypted ?? "";
-    expect(sealed.startsWith("v2:")).toBe(true);
+    expect(sealed.startsWith("v3:")).toBe(true);
     expect(openCredential(getConfig(), fixture.company.id, sealed)).toBe(
       CREDENTIALS.twilioAuthToken,
     );

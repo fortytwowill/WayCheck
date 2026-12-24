@@ -26,7 +26,7 @@ app container gets it through `env_file`.
 | `WAYCHECK_TAG`                                                        | image tag to build or run, for example the commit hash                                                                           |
 | `POSTGRES_PASSWORD`                                                   | database password; `DATABASE_URL` is built from it                                                                               |
 | `BETTER_AUTH_SECRET`                                                  | at least 32 characters (`openssl rand -hex 32`)                                                                                  |
-| `WAYCHECK_CREDENTIALS_KEY`                                            | at least 16 characters. Changing it makes every stored Company credential unreadable                                             |
+| `WAYCHECK_CREDENTIALS_KEY`                                            | at least 16 characters; generate with `openssl rand -base64 32`. Changing it makes every stored Company credential unreadable    |
 | `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go. To sign in, this address needs a Console user like anybody else                                    |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Resend: `smtp.resend.com`, `465`, `true`, `resend`, the API key (ADR 0009)                                                       |
 | `MAIL_FROM`                                                           | sender address on a domain verified in Resend                                                                                    |
@@ -212,9 +212,10 @@ between were additive. Otherwise restore the dump taken before the migration.
 
 Changes an image from before them does not know:
 
-- A Company key saved since sealed values were bound to their Company (`v2:`) does
-  not open on an older image, so that Company's texts would fail. Enter the key
-  again in Settings after such a rollback. Keys not saved since still open.
+- A Company key is stored in the format of the image that saved it. An image from
+  before the `v3:` format cannot open a `v3:` value, and one from before `v2:`
+  opens neither, so that Company's texts would fail. Enter the key again in
+  Settings after such a rollback. Keys not saved since the update still open.
 
 Rolling the source back from Bun to Node and pnpm before the change is committed:
 the two `git show`/`rm` loops in the plan that introduced Bun restore every file
