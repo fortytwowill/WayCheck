@@ -12,6 +12,19 @@ import { allAdminEmails } from "./company-scope";
 const emailIs = (email: string) =>
   sql`lower(${authUser.email}) = ${email.toLowerCase()}`;
 
+/** Whether a Console user with this email exists, in any Company. */
+export async function consoleUserExists(
+  exec: Executor,
+  email: string,
+): Promise<boolean> {
+  const [user] = await exec
+    .select({ id: authUser.id })
+    .from(authUser)
+    .where(emailIs(email))
+    .limit(1);
+  return user !== undefined;
+}
+
 /** The Console membership this email already holds in the Company, whatever its role. */
 export async function findMembershipByEmail(
   exec: Executor,

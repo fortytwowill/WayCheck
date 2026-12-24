@@ -1,4 +1,5 @@
-import { getAuth } from "@/server/auth";
+import { AUTH_CLIENT_IP_HEADER, getAuth } from "@/server/auth";
+import { trustedClientIp } from "@/server/client-ip";
 import { systemClock } from "@/server/clock";
 import { getConfig, SMALL_FORM_MAX_BYTES } from "@/server/config";
 import { BodyTooLargeError, readBoundedBody } from "@/server/http-body";
@@ -14,14 +15,25 @@ import { bodyTooLarge, noStoreJson } from "@/server/web-response";
  * data collection must not need either.
  */
 
-async function handle(request: Request): Promise<Response> {
+async function handle(request: Request, body?: string): Promise<Response> {
   const config = getConfig();
+  const headers = new Headers(request.headers);
+  // Better Auth believes this header, so only this line may set it.
+  headers.delete(AUTH_CLIENT_IP_HEADER);
+  const ip = trustedClientIp(request, config.bugReportProxySecret);
+  if (ip) headers.set(AUTH_CLIENT_IP_HEADER, ip);
   const log = createLogger(
     { level: config.logLevel, now: () => systemClock.now() },
     { process: "auth" },
   );
   try {
-    const response = await getAuth(config, log).handler(request);
+    const response = await getAuth(config, log).handler(
+      new Request(request.url, {
+        method: request.method,
+        headers,
+        ...(body ? { body } : {}),
+      }),
+    );
     if (response.status >= 500) {
       log.error("auth: a request failed", { status: response.status });
     }
@@ -36,23 +48,14 @@ export async function GET(request: Request): Promise<Response> {
   return handle(request);
 }
 
-/** Better Auth reads the whole body itself, so it is given one already bounded. */
-async function withBoundedBody(request: Request): Promise<Request> {
-  const text = await readBoundedBody(request, SMALL_FORM_MAX_BYTES);
-  return new Request(request.url, {
-    method: request.method,
-    headers: request.headers,
-    ...(text === "" ? {} : { body: text }),
-  });
-}
-
 export async function POST(request: Request): Promise<Response> {
-  let bounded: Request;
+  let body: string;
   try {
-    bounded = await withBoundedBody(request);
+    // Better Auth reads the whole body itself, so it is given one already bounded.
+    body = await readBoundedBody(request, SMALL_FORM_MAX_BYTES);
   } catch (error: unknown) {
     if (error instanceof BodyTooLargeError) return bodyTooLarge();
     return noStoreJson({ error: "the request body could not be read" }, 400);
   }
-  return handle(bounded);
+  return handle(request, body);
 }

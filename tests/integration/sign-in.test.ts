@@ -1,0 +1,195 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+
+import { createAuth, type WaycheckAuth } from "@/server/auth";
+import { resetConfigCache } from "@/server/config";
+import { authSession, authUser } from "@/server/db/schema";
+import { MailFailedError, type Mailer } from "@/server/mail/mailer";
+
+import { POST as authPost } from "../../app/api/auth/[...all]/route";
+import {
+  createHarness,
+  testDbUrl,
+  truncateAll,
+  type Harness,
+} from "./support/harness";
+
+/**
+ * card:
+ *   protects: only an existing Console user is emailed a sign-in link, the answer
+ *     does not say who that is, and links are limited per email address and per
+ *     client address
+ *   fails_when: a stranger's address is emailed or becomes a user, the answer or
+ *     the limit differs between a user and a stranger, one address is sent more
+ *     than three links in five minutes, or a client picks its own rate limit
+ *     by sending a header
+ *   no_claim: no email leaves; response times are not measured
+ */
+
+const START = new Date("2026-07-15T16:00:00.000Z");
+const ORIGIN = "http://localhost:3000";
+const USER = "morgan@example.com";
+const SECRET = "integration-test-proxy-secret-32-characters";
+const globalForAuth = globalThis as typeof globalThis & {
+  __waycheckAuth?: WaycheckAuth;
+};
+const saved = { ...process.env };
+
+let harness: Harness;
+let auth: WaycheckAuth;
+// Better Auth keeps its counts for the life of the process, so every test signs
+// in from addresses of its own.
+let testNumber = 0;
+
+beforeEach(async () => {
+  testNumber += 1;
+  process.env.DATABASE_URL = testDbUrl();
+  process.env.BUG_REPORT_PROXY_SECRET = SECRET;
+  resetConfigCache();
+  harness = createHarness(START);
+  await truncateAll(harness.db);
+  await harness.db.insert(authUser).values({
+    id: "user-morgan",
+    name: "Morgan Monitor",
+    email: USER,
+    emailVerified: false,
+    createdAt: START,
+    updatedAt: START,
+  });
+  auth = createAuth(
+    harness.config,
+    harness.mailer,
+    harness.log,
+    harness.clock,
+  );
+  globalForAuth.__waycheckAuth = auth;
+});
+
+afterAll(() => {
+  delete globalForAuth.__waycheckAuth;
+  for (const key of ["DATABASE_URL", "BUG_REPORT_PROXY_SECRET"]) {
+    if (saved[key] === undefined) delete process.env[key];
+    else process.env[key] = saved[key];
+  }
+  resetConfigCache();
+});
+
+/** A request as the trusted proxy forwards it. */
+function ask(
+  email: string,
+  host = 1,
+  headers: Record<string, string> = {},
+): Promise<Response> {
+  return authPost(
+    new Request(`${ORIGIN}/api/auth/sign-in/magic-link`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        origin: ORIGIN,
+        "x-real-ip": `10.0.${String(testNumber)}.${String(host)}`,
+        "x-waycheck-proxy-secret": SECRET,
+        ...headers,
+      },
+      body: JSON.stringify({ email, callbackURL: "/console/live-board" }),
+    }),
+  );
+}
+
+const answer = async (response: Response) => ({
+  status: response.status,
+  headers: [...response.headers.keys()].sort(),
+  body: await response.text(),
+});
+
+const sentLink = () =>
+  /http\S+/.exec(harness.mailer.sent.at(-1)?.text ?? "")?.[0] ?? "";
+
+const open = (url: string) =>
+  auth.handler(new Request(url, { headers: { origin: ORIGIN } }));
+
+describe("asking for a sign-in link", () => {
+  it("emails a Console user a link that signs them in", async () => {
+    expect((await ask("Morgan@Example.com")).status).toBe(200);
+    expect(harness.mailer.sent).toHaveLength(1);
+
+    const response = await open(sentLink());
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      `${ORIGIN}/console/live-board`,
+    );
+    expect(await harness.db.select().from(authSession)).toHaveLength(1);
+  });
+
+  it("answers a stranger the same, and sends and creates nothing", async () => {
+    const known = await answer(await ask(USER));
+    const unknown = await answer(await ask("stranger@example.com"));
+
+    expect(unknown).toEqual(known);
+    expect(harness.mailer.sent.map((mail) => mail.to)).toEqual([USER]);
+    expect(await harness.db.select().from(authUser)).toHaveLength(1);
+    expect(JSON.stringify(harness.logs)).not.toContain("stranger@");
+  });
+
+  it("does not create a user when a link outlives its user", async () => {
+    await ask(USER);
+    await harness.db.delete(authUser).where(eq(authUser.id, "user-morgan"));
+
+    const response = await open(sentLink());
+    expect(response.headers.get("location")).toContain(
+      "/console/live-board?error=",
+    );
+    expect(await harness.db.select().from(authUser)).toHaveLength(0);
+    expect(await harness.db.select().from(authSession)).toHaveLength(0);
+  });
+
+  it("answers the same and logs an error when the email cannot be sent", async () => {
+    const failing: Mailer = {
+      send: () => Promise.reject(new MailFailedError("SMTP refused")),
+    };
+    globalForAuth.__waycheckAuth = createAuth(
+      harness.config,
+      failing,
+      harness.log,
+      harness.clock,
+    );
+    const failed = await answer(await ask(USER));
+    expect(failed).toEqual(await answer(await ask("stranger@example.com")));
+    expect(harness.logs.filter((line) => line.level === "error")).toMatchObject(
+      [{ msg: "the sign-in link email failed to send" }],
+    );
+  });
+});
+
+describe("sign-in limits", () => {
+  it.each([USER, "stranger@example.com"])(
+    "stops the fourth link for %s in five minutes, from any client address",
+    async (email) => {
+      const statuses: number[] = [];
+      for (let host = 1; host <= 4; host += 1) {
+        // A capital letter does not make it another address.
+        const spelled = host % 2 === 0 ? email.toUpperCase() : email;
+        statuses.push((await ask(spelled, host)).status);
+      }
+      expect(statuses).toEqual([200, 200, 200, 429]);
+
+      harness.clock.advanceMinutes(5);
+      expect((await ask(email, 5)).status).toBe(200);
+    },
+  );
+
+  it("stops the eleventh request a minute from one client address only", async () => {
+    const statuses: number[] = [];
+    for (let i = 1; i <= 11; i += 1) {
+      // Headers a client could add do not move it to another window.
+      const spoof = {
+        "x-forwarded-for": `203.0.113.${String(i)}`,
+        "x-waycheck-client-ip": `203.0.113.${String(i)}`,
+      };
+      statuses.push(
+        (await ask(`person${String(i)}@example.com`, 1, spoof)).status,
+      );
+    }
+    expect(statuses.slice(9)).toEqual([200, 429]);
+    expect((await ask("other@example.com", 2)).status).toBe(200);
+  });
+});

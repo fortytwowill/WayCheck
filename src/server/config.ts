@@ -355,6 +355,22 @@ export const CLIENT_ERROR_MESSAGE_MAX = 500;
 export const CLIENT_ERROR_STACK_MAX = 4000;
 export const CLIENT_ERROR_BODY_MAX_BYTES = 16 * 1024;
 
+/** How long an emailed sign-in link works. */
+export const SIGN_IN_LINK_TTL_SEC = 5 * 60;
+/**
+ * Sign-in links one address may ask for while the first is still alive. An
+ * address over the limit therefore always has a working link in its inbox.
+ */
+export const SIGN_IN_LINKS_PER_EMAIL_MAX = 3;
+/** Sign-in requests a minute from one address the trusted proxy names. */
+export const SIGN_IN_RATE_LIMIT_MAX = 10;
+/**
+ * The same for all requests without such an address, which share one window. It
+ * is higher because one busy visitor would otherwise lock everybody out.
+ */
+export const SIGN_IN_SHARED_RATE_LIMIT_MAX = 60;
+export const SIGN_IN_RATE_WINDOW_SEC = 60;
+
 /** Defaults for email and the delivery wait. */
 const MAIL_DEFAULTS = {
   /**

@@ -27,7 +27,7 @@ app container gets it through `env_file`.
 | `POSTGRES_PASSWORD`                                                   | database password; `DATABASE_URL` is built from it                                                                               |
 | `BETTER_AUTH_SECRET`                                                  | at least 32 characters (`openssl rand -hex 32`)                                                                                  |
 | `WAYCHECK_CREDENTIALS_KEY`                                            | at least 16 characters. Changing it makes every stored Company credential unreadable                                             |
-| `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go                                                                                                      |
+| `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go. To sign in, this address needs a Console user like anybody else                                    |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Resend: `smtp.resend.com`, `465`, `true`, `resend`, the API key (ADR 0009)                                                       |
 | `MAIL_FROM`                                                           | sender address on a domain verified in Resend                                                                                    |
 | `PUBLIC_BASE_URL`                                                     | the HTTPS address users reach                                                                                                    |

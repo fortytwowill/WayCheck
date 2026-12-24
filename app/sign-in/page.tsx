@@ -101,8 +101,8 @@ export default function SignInPage() {
           {sent ? (
             <Stack gap="sm">
               <Alert color="green" title="Check your inbox">
-                A sign-in link is on its way to {email}. It works once and
-                expires shortly.
+                If {email} has Console access, a sign-in link is on its way. It
+                works once and expires shortly.
               </Alert>
               <Button
                 variant="subtle"
