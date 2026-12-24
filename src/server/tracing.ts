@@ -8,6 +8,8 @@ import {
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 
+import { redactError, redactReason } from "./redact";
+
 /**
  * OpenTelemetry tracing, opt-in by environment.
  *
@@ -19,7 +21,8 @@ import { NodeSDK } from "@opentelemetry/sdk-node";
  *
  * Span names are stable identifiers (`job message.send`, `gateway.sendSms`);
  * attributes carry ids only — never message bodies, phone numbers or email
- * addresses (safety invariant 7 applies to telemetry too).
+ * addresses — and a recorded exception is redacted like a log line (safety
+ * invariant 7 applies to telemetry too).
  */
 
 const globalForTracing = globalThis as typeof globalThis & {
@@ -77,7 +80,9 @@ export async function withSpan<T>(
     try {
       return await fn();
     } catch (error: unknown) {
-      span.recordException(error as Error);
+      span.recordException(
+        error instanceof Error ? redactError(error) : redactReason(error),
+      );
       span.setStatus({ code: SpanStatusCode.ERROR });
       throw error;
     } finally {

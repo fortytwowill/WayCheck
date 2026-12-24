@@ -20,7 +20,7 @@ import { createLogger } from "./server/log";
  *
  * It fails loudly on a bad environment (invariant 7) and sends only through a
  * `MessageGateway` (invariant 5). Which one is `createGateway`'s decision: the
- * default prints the text, and only `SMS_PROVIDER=twilio` delivers it.
+ * default only logs the send, and only `SMS_PROVIDER=twilio` delivers it.
  */
 
 async function main(): Promise<void> {

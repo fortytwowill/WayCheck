@@ -87,7 +87,7 @@ async function main(): Promise<void> {
       clock: systemClock,
       log,
       // Invariant 5: even the operator tool cannot reach a real provider.
-      gateway: new FakeGateway({ log }),
+      gateway: new FakeGateway({ log, showBodies: true }),
       // The simulator sends no email either: a simulated text cannot reach the
       // escalation that ends in one, and `LogMailer` would print it if it did.
       mailer: new LogMailer({ log }),

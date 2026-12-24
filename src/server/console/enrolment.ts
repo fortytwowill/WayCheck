@@ -5,6 +5,7 @@ import type { Executor } from "../db/client";
 import {
   findMembershipByEmail,
   grantConsoleAccess,
+  hasConsoleAccessElsewhere,
 } from "../db/repo/console-member";
 import {
   hashEnrolmentToken,
@@ -487,6 +488,17 @@ export async function decideEnrolment(
         return {
           kind: "conflict",
           message: `${email} already has Console access in this Company.`,
+        } as const;
+      }
+      // The person would be approved and then find another Company's Console.
+      // Refusing here lets the Admin see it and ask for another address.
+      if (
+        !membership &&
+        (await hasConsoleAccessElsewhere(tx, input.companyId, email))
+      ) {
+        return {
+          kind: "conflict",
+          message: `${email} already has Console access through another Company, so it cannot be used here. Reject this enrolment and invite the person again; they need to give a different email address.`,
         } as const;
       }
     }

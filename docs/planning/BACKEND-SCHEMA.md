@@ -251,13 +251,13 @@ erDiagram
 
 - **A Company** owns 15 tables. `company` is matched by `id`; ten more carry `company_id`; `check_in`, `declared_condition`, `source_check` and `arrival_extension` are owned through their Journey.
 - **The platform** owns `heartbeat`, `outage`, `tz_baseline`, `platform_setting` and `bug_report`.
-- **A login** belongs to a person and may be a member of several Companies.
+- **A login** belongs to a person and may be a member of several Companies in the schema. Approval gives it one only (`src/server/console/enrolment.ts`).
 
 All 27 tables have row-level security with a policy for the `waycheck_app` role. A Company table shows no rows until the connection carries that Company's id. The owner connection, used for migrations, seeding, the development console and tests, bypasses it (`drizzle/0033_worried_mole_man.sql`, `drizzle/0035_auth_global_rls.sql`).
 
 ## Login
 
-1. The person enters an email at `/sign-in`. Better Auth stores a one-use link in `auth_verification` and emails it.
+1. The person enters an email at `/sign-in`. Better Auth stores a one-use link in `auth_verification`. It is emailed only when an `auth_user` with that address exists; the answer is the same either way. Nobody can sign up: signing in never creates an `auth_user` (`src/server/auth.ts`).
 2. The link creates an `auth_session` and sets a cookie.
 3. Each Console request looks up the session, its expiry and the first `auth_member` row (`src/server/console/access.ts`).
 4. A person with no membership can sign in but opens nothing.

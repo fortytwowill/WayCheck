@@ -70,9 +70,9 @@ PostgreSQL 19 holds everything, including the job queue. The schema is `src/serv
 
 ## Login and roles
 
-- **Console:** Better Auth with an emailed magic link. No password, no single sign-on (`src/server/auth.ts`). Only the magic-link plugin is loaded; Waycheck writes the organization and member rows itself.
+- **Console:** Better Auth with an emailed magic link. No password, no single sign-on, no sign-up (`src/server/auth.ts`). An email address may ask for 3 links in 5 minutes and a client address for 10 a minute; the limits live in the `web` process. Only the magic-link plugin is loaded; Waycheck writes the organization and member rows itself.
 - **Link and session lifetimes:** Better Auth defaults. The repository does not set them.
-- **Roles:** `admin`, `monitor`, `approver`, checked on the server on every request (`src/server/console/access.ts`). One role per person per Company. A person in several Companies is served from the first one.
+- **Roles:** `admin`, `monitor`, `approver`, checked on the server on every request (`src/server/console/access.ts`). One role per person per Company. A person in several Companies is served from the first one, so approving them in a second is refused.
 - **Traveller:** no login. The enrolled phone number is the identity.
 - **Enrolment form:** the random token in the link is the credential. Only its SHA-256 hash is stored. It works for 7 days.
 - **Platform operator:** the signed-in Admin whose email equals `OPERATOR_EMAIL`. Only they can change the Watchdog interval.
@@ -106,7 +106,7 @@ Production refuses to start without `BUG_REPORT_PROXY_SECRET`, or with `DEV_TOOL
 | Saskatchewan Highway Hotline | Road events near the Route | Each Company | Optional |
 | Manitoba 511 | Road events near the Route | Each Company | Optional |
 | DriveBC (Open511) | Road events near the Route | No key, a switch per Company | Optional |
-| SMTP, meant for Resend | Sign-in links, Undelivered Alerts, Degraded Mode, messaging health and bug-report email | Platform operator, environment | Required for real email; without `SMTP_HOST` mail is written to the log |
+| SMTP, meant for Resend | Sign-in links, Undelivered Alerts, Degraded Mode, messaging health and bug-report email | Platform operator, environment | Required for real email; without `SMTP_HOST` mail is not sent and the log says so, with the text only in development |
 | Resend, Company key | Invitations, welcome email and the Settings test email | Each Company | Optional; the operator's SMTP is used otherwise |
 | Dead-man URL | An outside service that notices when the Watchdog's pings stop | Platform operator, `DEADMAN_URL` | Optional; the Watchdog warns when it is unset |
 | Sentry | Error reports | Platform operator, `SENTRY_DSN` | Optional |
@@ -133,7 +133,7 @@ Setting names and defaults are in `.env.example` and [`docs/BACKEND.md`](../BACK
 Rules that protect it:
 
 - Secrets come from the environment and are validated at startup. Company keys are sealed with `WAYCHECK_CREDENTIALS_KEY` (`src/server/crypto/credentials.ts`).
-- Logs mask phone numbers to the last four digits (`src/server/log.ts`).
+- Logs mask phone numbers to the last four digits and email addresses to the first character and domain (`src/server/log.ts`).
 - Unknown senders are logged and get no reply.
 - Condition answers carry a delete-by date 365 days after they are given. The daily `conditions.purge` job deletes them.
 

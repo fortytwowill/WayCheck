@@ -2,15 +2,28 @@ import { randomUUID } from "node:crypto";
 
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-import type { Executor } from "../client";
+import type { Executor, Tx } from "../client";
 import { authMember, authUser, type FallbackLadder } from "../schema";
-import { allAdminEmails } from "./company-scope";
+import { allAdminEmails, consoleMembershipForUser } from "./company-scope";
 
 /** Queries against `auth_user` and `auth_member` for Console memberships. No business rules. */
 
 /** Better Auth looks users up by lower-case email, so every address written here is lower-cased. */
 const emailIs = (email: string) =>
   sql`lower(${authUser.email}) = ${email.toLowerCase()}`;
+
+/** Whether a Console user with this email exists, in any Company. */
+export async function consoleUserExists(
+  exec: Executor,
+  email: string,
+): Promise<boolean> {
+  const [user] = await exec
+    .select({ id: authUser.id })
+    .from(authUser)
+    .where(emailIs(email))
+    .limit(1);
+  return user !== undefined;
+}
 
 /** The Console membership this email already holds in the Company, whatever its role. */
 export async function findMembershipByEmail(
@@ -25,6 +38,31 @@ export async function findMembershipByEmail(
     .where(and(eq(authMember.organizationId, companyId), emailIs(email)))
     .limit(1);
   return row;
+}
+
+/**
+ * Whether this email's Console login belongs to another Company. The Console
+ * serves a person from their first membership only (`access.ts`), so a second
+ * one here would never open. Says nothing about which Company it is.
+ *
+ * Holds a lock on the email until the transaction ends, so two Companies
+ * approving the same person at once cannot both see a free address.
+ */
+export async function hasConsoleAccessElsewhere(
+  tx: Tx,
+  companyId: string,
+  email: string,
+): Promise<boolean> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`console-member:${email.toLowerCase()}`}, 0))`,
+  );
+  const [user] = await tx
+    .select({ id: authUser.id })
+    .from(authUser)
+    .where(emailIs(email));
+  if (!user) return false;
+  const membership = await consoleMembershipForUser(tx, user.id);
+  return membership !== undefined && membership.organizationId !== companyId;
 }
 
 /**

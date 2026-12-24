@@ -63,7 +63,7 @@ const envSchema = z.object({
    */
   DEADMAN_URL: z.url({ error: "must be an absolute http(s) URL" }).optional(),
   /**
-   * Which gateway sends texts. `fake` prints them. Defaults to `fake` whatever
+   * Which gateway sends texts. `fake` only logs them. Defaults to `fake` whatever
    * `NODE_ENV` says: sending for real is an explicit act, not a side effect of
    * deploying (invariant 5).
    */
@@ -91,7 +91,7 @@ const envSchema = z.object({
     .url({ error: "must be an absolute http(s) URL" })
     .optional(),
   /**
-   * Shared secret set only by the trusted HTTPS proxy on bug-report requests.
+   * Shared secret set only by the trusted HTTPS proxy on /api/ requests.
    * Required in production so client-supplied X-Real-IP cannot set the bucket.
    */
   BUG_REPORT_PROXY_SECRET: z.string().min(32).optional(),
@@ -228,6 +228,12 @@ export const RECEIPT_SID_RETRY_MS = 250;
 /** Largest Twilio webhook form body accepted before signature verification. */
 export const TWILIO_WEBHOOK_MAX_BYTES = 64 * 1024;
 
+/** Largest JSON body a Console route reads. The longest field is a 500 character note. */
+export const CONSOLE_JSON_MAX_BYTES = 256 * 1024;
+
+/** Largest body the public Enrolment form, the sign-in routes and the dev simulator read. */
+export const SMALL_FORM_MAX_BYTES = 16 * 1024;
+
 /**
  * A Watchdog check this many seconds past due is late: a cycle that texts every
  * Traveller in Degraded Mode can take this long.
@@ -344,16 +350,38 @@ const WATCHDOG_DEFAULTS = {
 export const BUG_REPORT_RATE_LIMIT_MAX = 5;
 export const BUG_REPORT_RATE_WINDOW_MIN = 10;
 export const BUG_REPORT_SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024;
+/**
+ * Largest bug report body. A screenshot at its cap is 2.7 MiB as base64; the
+ * rest leaves room for one that is slightly over to get its own message.
+ */
+export const BUG_REPORT_BODY_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
- * Browser crash reports: at most ten a minute for the whole web process, so a
- * crash loop cannot flood the log or a Sentry quota.
+ * Browser crash reports: at most ten a minute from one address, and sixty for the
+ * whole web process, so a crash loop cannot flood the log or a Sentry quota.
  */
 export const CLIENT_ERROR_RATE_LIMIT_MAX = 10;
+export const CLIENT_ERROR_PROCESS_LIMIT_MAX = 60;
 export const CLIENT_ERROR_RATE_WINDOW_SEC = 60;
 export const CLIENT_ERROR_MESSAGE_MAX = 500;
 export const CLIENT_ERROR_STACK_MAX = 4000;
 export const CLIENT_ERROR_BODY_MAX_BYTES = 16 * 1024;
+
+/** How long an emailed sign-in link works. */
+export const SIGN_IN_LINK_TTL_SEC = 5 * 60;
+/**
+ * Sign-in links one address may ask for while the first is still alive. An
+ * address over the limit therefore always has a working link in its inbox.
+ */
+export const SIGN_IN_LINKS_PER_EMAIL_MAX = 3;
+/** Sign-in requests a minute from one address the trusted proxy names. */
+export const SIGN_IN_RATE_LIMIT_MAX = 10;
+/**
+ * The same for all requests without such an address, which share one window. It
+ * is higher because one busy visitor would otherwise lock everybody out.
+ */
+export const SIGN_IN_SHARED_RATE_LIMIT_MAX = 60;
+export const SIGN_IN_RATE_WINDOW_SEC = 60;
 
 /** Defaults for email and the delivery wait. */
 const MAIL_DEFAULTS = {

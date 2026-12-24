@@ -1,7 +1,7 @@
 /**
  * The seam between Waycheck and an SMS provider. Safety invariant 5: no real SMS
  * leaves the process except through a gateway implementation. The implementations
- * are FakeGateway (the default, prints) and TwilioGateway (real, opt-in).
+ * are FakeGateway (the default, logs) and TwilioGateway (real, opt-in).
  *
  * Nothing here imports `twilio` (an eslint rule enforces that).
  */

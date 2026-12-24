@@ -31,11 +31,15 @@ Reference for the modules, state machines, jobs and webhooks. Read `DATABASE.md`
 src/server/
   config.ts            zod-validated env + named constants
   clock.ts             Clock interface, SystemClock, FixedClock for tests; the one MS_PER_* and addMinutes
-  log.ts               logger; masks phone numbers to last four digits
+  log.ts               logger; masks phone numbers and email addresses
+  redact.ts            masking for free text
   deps.ts              everything a flow or a job reaches the outside world through
   web-context.ts       config, db, clock and logger for every route and page; no job queue behind it
   web-deps.ts          builds the Deps for the web process on top of web-context.ts
   web-response.ts      noStoreJson: every API answer is uncacheable
+  client-ip.ts         the address the trusted proxy vouches for
+  rate-limit.ts        request limits kept in the web process
+  http-body.ts         reads a request body up to a byte limit
   outbox.ts            the outbox pair: queueText collects a pending row's send job, enqueueAll hands the jobs over after the commit
   tz-guard.ts          refuses to start when two processes disagree on an offset
   tracing.ts           env-gated OpenTelemetry spans (job, gateway, mailer, watchdog)
@@ -64,7 +68,7 @@ src/server/
     tz.ts              the offset a runtime computes, and the probe that compares two
   gateway/
     message-gateway.ts interface
-    fake-gateway.ts    in-memory, prints to the logger
+    fake-gateway.ts    in-memory; logs each send, with the body only in development
     create-gateway.ts  picks fake or Twilio from SMS_PROVIDER
     twilio-gateway.ts  the only code that sends a real text or places a call
     twilio-signature.ts the trust boundary for both Twilio webhooks
@@ -83,7 +87,7 @@ src/server/
   mail/
     mailer.ts          interface; the seam an Undelivered Alert leaves by
     create-mailer.ts   SMTP when a host is set, otherwise the logger
-    log-mailer.ts      writes the mail at warn; what tests record with
+    log-mailer.ts      logs at warn that a mail went nowhere, with the text only in development; what tests record with
     smtp-mailer.ts     nodemailer; Mailpit in development
   watchdog/
     cycle.ts           one Watchdog pass: measure, judge, raise or clear
@@ -383,7 +387,7 @@ How a person becomes a Traveller, Monitor or Approver (`GLOSSARY.md`, "Enrolment
 
 1. An Admin chooses Traveller, Monitor or Approver and enters a mobile number, an email, or both (`POST /api/console/travellers`). One `enrolment` row is written with the chosen `role` and only the SHA-256 of a random token. The link `/enrol/<token>` goes by text (an `enrolment_invitation` `message_log` row through the outbox) and by email (inline after the commit, through the Company's Resend key when saved, the operator transport otherwise: ADR 0010). A second invitation to the same number or email replaces the link, but only for the same role; a different role is refused until the first invitation is cancelled. A Monitor or Approver cannot be invited at an email that already has a non-Admin Console login.
 2. The person opens the link, which needs no sign-in, and submits (`POST /api/enrol/:token`). A Traveller fills in details, an emergency contact and consent. A Monitor or Approver reads what the role asks of them and ticks consent and a required duties box, recorded as `duties_accepted_at`. The inviting Admin is emailed a link to the Travellers page.
-3. An Admin approves or rejects (`POST /api/console/travellers/enrolments/:id`). Approving a Traveller creates the `person` (role `traveller`, consent `granted`, with the emergency contact) or re-grants a removed Traveller's row, queues the `traveller_welcome` text and emails the same instructions. Approving a Monitor or Approver creates or reuses their `person` (a number freed by an earlier removal is reusable), appends them to the bottom of the Monitor or Approver list (on an empty list they become the Monitor or Approver), gives them a Console login (`auth_user` and an `auth_member` at that role, in the same transaction, matched by lower-case email; an existing Admin membership is left as it is), queues the `contact_welcome` text and emails what the role involves. Rejection sends nothing.
+3. An Admin approves or rejects (`POST /api/console/travellers/enrolments/:id`). Approving a Traveller creates the `person` (role `traveller`, consent `granted`, with the emergency contact) or re-grants a removed Traveller's row, queues the `traveller_welcome` text and emails the same instructions. Approving a Monitor or Approver creates or reuses their `person` (a number freed by an earlier removal is reusable), appends them to the bottom of the Monitor or Approver list (on an empty list they become the Monitor or Approver), gives them a Console login (`auth_user` and an `auth_member` at that role, in the same transaction, matched by lower-case email; an existing Admin membership is left as it is; an email whose Console login belongs to another Company is refused, because the Console opens only the first one), queues the `contact_welcome` text and emails what the role involves. Rejection sends nothing.
 4. An Admin can cancel an unanswered invitation (`DELETE .../enrolments/:id`), edit a Traveller (`PATCH /api/console/travellers/:personId`) or remove one (`DELETE`). Removal sets consent to `revoked` and keeps the row, because Journeys reference it; it is refused while the Traveller has a Journey in progress. Inviting the same number again re-enrols it. A Monitor or Approver is removed from their Settings list (`DELETE /api/console/contacts`), which also deletes their `auth_member` row at that role, so their Console access ends on their next request; an Admin membership is never deleted this way. There is no edit screen for a Monitor or Approver: remove and re-invite.
 
 Links work for `ENROLMENT_LINK_TTL_DAYS` (7). Sending, approving, rejecting, cancelling and editing are Admin only; Monitors and Approvers get a read-only Travellers list (`GET /api/console/travellers` with no email addresses). The emergency contact, in that list and on a Journey's Timeline, goes to Admins and Monitors only. The public form route needs no sign-in. The logic is in `src/server/console/enrolment.ts`; the state edges are `ENROLMENT_EDGES` in `src/server/domain/transitions.ts`.
@@ -453,7 +457,7 @@ stays `ready`, so START works as soon as monitoring is back.
 | `TWILIO_STATUS_CALLBACK_URL`   | unset                | yes. Without it a send never reaches `delivered`                                                                                                                                                                                                                               |
 | `MAPS_PROVIDER`                | `fake`               | yes. `google` asks Google Maps for Routes with the Company's saved key. `twilio` requires `google`                                                                                                                                                                             |
 | `DELIVERY_WAIT_MIN`            | 5                    | yes. The delivery wait D in `SPEC.md` Reliability 1                                                                                                                                                                                                                            |
-| `SMTP_HOST`                    | unset                | yes. Unset means `LogMailer`: email is written at `warn`, not sent                                                                                                                                                                                                             |
+| `SMTP_HOST`                    | unset                | yes. Unset means `LogMailer`: email is not sent, and a `warn` line says so (with the text only in development)                                                                                                                                                                                                             |
 | `SMTP_PORT`                    | 1025                 | yes. The same value publishes the Mailpit container's SMTP port in `docker-compose.yml`; `MAILPIT_UI_PORT` (default 8025) publishes its inbox. Set both when another project already owns 1025 and 8025                                                                        |
 | `SMTP_SECURE`                  | false                | yes                                                                                                                                                                                                                                                                            |
 | `SMTP_USER`, `SMTP_PASSWORD`   | unset                | yes. Omitted together for Mailpit, which needs no login                                                                                                                                                                                                                        |
@@ -464,7 +468,8 @@ stays `ready`, so START works as soon as monitoring is back.
 
 - Throw typed errors (`InvalidTransitionError`, `ValidationError`). Never return `null` to mean failure.
 - A job that cannot finish throws. pg-boss retries it and records the failure.
-- Log with structured fields: `journeyId`, `checkInId`, `messageId`. Never log message bodies from Travellers at info level, and mask phone numbers.
+- Log with structured fields: `journeyId`, `checkInId`, `messageId`. Never log message bodies from Travellers at info level, and mask phone numbers to the last four digits and email addresses to the first character and domain. `log.ts` does the masking, inside error messages and other free text too, and drops the bound values of a failed query. `redact.ts` applies the same rules to Sentry events, trace exceptions and `message_log.error`.
+- Every route reads its body through `src/server/http-body.ts`, which stops at the route's limit in `config.ts` and answers 413. Never call `request.json()` or `request.formData()` in a route.
 - Health: `GET /api/health` returns 200 only if a trivial database query succeeds, and reports `heartbeatAgeSec` (null when the worker has never beaten) plus `heartbeatFresh` against `HEARTBEAT_STALE_SEC`. The endpoint reports; the Watchdog decides what to do about it.
 
 ## Known limits

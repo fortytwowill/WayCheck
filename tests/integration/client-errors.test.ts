@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetConfigCache } from "@/server/config";
 import { createLogger, type Logger } from "@/server/log";
@@ -98,5 +98,58 @@ describe("the browser crash endpoint", () => {
     expect(statuses.slice(9)).toEqual([204, 429, 429]);
     expect(lines.filter((line) => line.level === "error")).toHaveLength(10);
     expect(lines.filter((line) => line.level === "warn")).toHaveLength(1);
+  });
+
+  describe("behind the trusted proxy", () => {
+    const SECRET = "integration-test-proxy-secret-32-characters";
+    const savedSecret = process.env.BUG_REPORT_PROXY_SECRET;
+
+    beforeEach(() => {
+      process.env.BUG_REPORT_PROXY_SECRET = SECRET;
+      resetConfigCache();
+    });
+    afterEach(() => {
+      if (savedSecret === undefined) delete process.env.BUG_REPORT_PROXY_SECRET;
+      else process.env.BUG_REPORT_PROXY_SECRET = savedSecret;
+      resetConfigCache();
+    });
+
+    const from = (ip: string, secret = SECRET): Request => {
+      const request = report("loop");
+      request.headers.set("x-real-ip", ip);
+      request.headers.set("x-waycheck-proxy-secret", secret);
+      return request;
+    };
+    const statuses = async (requests: readonly Request[]) => {
+      const seen: number[] = [];
+      for (const request of requests) seen.push((await post(request)).status);
+      return seen;
+    };
+
+    it("keeps one address's crash loop from dropping another's report", async () => {
+      const loop = await statuses(
+        Array.from({ length: 11 }, () => from("198.51.100.7")),
+      );
+      expect(loop.at(-1)).toBe(429);
+      expect(await statuses([from("203.0.113.9")])).toEqual([204]);
+    });
+
+    it("gives requests that name their own address one shared window", async () => {
+      const spoofed = await statuses(
+        Array.from({ length: 11 }, (_, i) =>
+          from(`203.0.113.${String(i)}`, "guess"),
+        ),
+      );
+      expect(spoofed.at(-1)).toBe(429);
+    });
+
+    it("stops at sixty a minute from all addresses together", async () => {
+      const many = await statuses(
+        Array.from({ length: 61 }, (_, i) => from(`203.0.113.${String(i)}`)),
+      );
+      expect(many.filter((status) => status === 204)).toHaveLength(60);
+      expect(many.at(-1)).toBe(429);
+      expect(lines.filter((line) => line.level === "warn")).toHaveLength(1);
+    });
   });
 });

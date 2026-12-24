@@ -6,7 +6,7 @@ import { SmtpMailer } from "./smtp-mailer";
 
 /**
  * Chooses the mailer. SMTP when a host is configured, otherwise `LogMailer`,
- * which writes the message at `warn` rather than dropping it.
+ * which records at `warn` that the message went nowhere.
  *
  * Unlike the SMS gateway there is no safety reason to default to not sending:
  * email goes to the operator and the Admins, never to a Traveller, and the
@@ -14,7 +14,7 @@ import { SmtpMailer } from "./smtp-mailer";
  */
 export function createMailer(config: Config, log: Logger): Mailer {
   if (!config.smtpHost) {
-    return new LogMailer({ log });
+    return new LogMailer({ log, showText: config.nodeEnv === "development" });
   }
 
   return new SmtpMailer({

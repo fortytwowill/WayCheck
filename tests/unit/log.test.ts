@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { createLogger, maskPhone, type LogFields } from "@/server/log";
 
@@ -52,6 +53,23 @@ describe("createLogger", () => {
     expect((record?.journey as LogFields).id).toBe("j-1");
   });
 
+  // protects: invariant 7, an email address in a log line does not name a person
+  // fails_when: the whole address is written under `email`, or under the `to`
+  //   of an email
+  // no_claim: covers the listed field names only
+  it("masks email addresses to the first character and domain", () => {
+    const { logger, records } = capture();
+
+    logger.info("sign-in link emailed", { email: "morgan@example.com" });
+    logger.info("email sent", { to: "ada1234@example.com" });
+    logger.info("invited", { row: { invitedEmail: "not-an-address" } });
+
+    const [link, mail, invited] = records();
+    expect(link?.email).toBe("m***@example.com");
+    expect(mail?.to).toBe("a***@example.com");
+    expect((invited?.row as LogFields).invitedEmail).toBe("***");
+  });
+
   // protects: invariant 7, a secret never reaches a log line
   // fails_when: a token or connection string is echoed, even partly
   // no_claim: covers only the listed secret field names, not arbitrary ones
@@ -82,6 +100,58 @@ describe("createLogger", () => {
     expect(error.name).toBe("Error");
     expect(error.message).toBe("gateway refused");
     expect(error.stack).toBeTypeOf("string");
+  });
+
+  // protects: invariant 7 inside free text. A provider's refusal quotes the
+  //   number it refused, and it is logged as an error or as a plain string
+  // fails_when: a full number or address survives in a message, a stack, a
+  //   plain string field, a list or the log line itself
+  // no_claim: a number written with spaces is not recognised
+  it("masks numbers and addresses inside error text and strings", () => {
+    const { logger, records } = capture();
+    const refusal = "The 'To' number +14035550101 is not a valid phone number";
+
+    logger.warn(`refused ${refusal}`, {
+      error: new Error(refusal),
+      reason: "550 no such user <morgan@example.com>",
+      tried: ["https://api.example.com/?To=%2B14035550101"],
+      journeyId: "0b6d5b0e-7a51-4c39-8f6e-140355501019",
+    });
+
+    const line = JSON.stringify(records()[0]);
+    expect(line).not.toContain("4035550101 ");
+    expect(line).not.toContain("+1403555");
+    expect(line).not.toContain("%2B1403555");
+    expect(line).not.toContain("morgan@");
+    expect(line).toContain("***0101 is not a valid phone number");
+    expect(records()[0]?.journeyId).toBe(
+      "0b6d5b0e-7a51-4c39-8f6e-140355501019",
+    );
+  });
+
+  // protects: the values bound to a failed query never reach the log
+  // fails_when: a session token in the bound values is written, or the SQL,
+  //   the driver's reason or the stack frames are lost with it
+  // no_claim: relies on Drizzle's own message shape, which its class builds here
+  it("drops a failed query's bound values and keeps the driver's reason", () => {
+    const { logger, records } = capture();
+    const failed = new DrizzleQueryError(
+      'select "user_id" from "auth_session" where "token" = $1',
+      ["live-session-value\n    at fake (frame.ts:1:1)"],
+      new Error("connection refused"),
+    );
+
+    logger.error("a request failed", { error: failed, text: String(failed) });
+
+    const line = JSON.stringify(records()[0]);
+    expect(line).not.toContain("live-session-value");
+    expect(line).not.toContain("fake (frame.ts");
+    const error = records()[0]?.error as Record<string, unknown>;
+    expect(error.message).toContain('from "auth_session"');
+    expect(error.stack).toContain("log.test.ts");
+    expect((error.cause as Record<string, unknown>).message).toBe(
+      "connection refused",
+    );
   });
 
   // protects: LOG_LEVEL actually suppresses quieter records
