@@ -47,3 +47,24 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
 }
+
+/// Keeps the launch screen over the web view until the first page has loaded or failed,
+/// so no blank page shows while the Waycheck server answers.
+class MainViewController: CAPBridgeViewController {
+    private var firstLoad: NSKeyValueObservation?
+
+    override func capacitorDidLoad() {
+        guard let webView = webView,
+              let splash = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view
+        else { return }
+        splash.frame = webView.bounds
+        splash.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.addSubview(splash)
+        firstLoad = webView.observe(\.isLoading) { [weak self] webView, _ in
+            if !webView.isLoading {
+                splash.removeFromSuperview()
+                self?.firstLoad = nil
+            }
+        }
+    }
+}
