@@ -12,9 +12,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // Keep the splash up until the first page has loaded or failed, so no blank
-        // screen shows while the Waycheck server answers.
-        SplashScreen.installSplashScreen(this).setKeepOnScreenCondition(() -> !firstPageLoaded);
+        SplashScreen splash = SplashScreen.installSplashScreen(this);
         bridgeBuilder.addWebViewListener(
             new WebViewListener() {
                 @Override
@@ -24,5 +22,9 @@ public class MainActivity extends BridgeActivity {
             }
         );
         super.onCreate(savedInstanceState);
+        // Keep the splash up until the first page has loaded or failed, so no blank
+        // screen shows while the Waycheck server answers. This reads the view tree, so it
+        // comes after BridgeActivity has set the AppCompat theme.
+        splash.setKeepOnScreenCondition(() -> !firstPageLoaded);
     }
 }
