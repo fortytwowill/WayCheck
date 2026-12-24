@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sealCredential } from "@/server/crypto/credentials";
 import { upsertCredential } from "@/server/db/repo/credential";
@@ -23,6 +23,12 @@ import {
  *   no_claim: does not prove Twilio accepts a message: an accepted send needs a
  *     real account and is exercised by hand, as the README warns
  */
+
+// No request may leave a test. The refusals below happen before a client exists.
+const create = vi.hoisted(() => vi.fn());
+vi.mock("twilio", () => ({
+  default: () => ({ messages: { create }, calls: { create } }),
+}));
 
 const START = new Date("2026-07-15T16:00:00.000Z");
 const CREDENTIALS_KEY = "test-credentials-key-of-16-plus-chars";
@@ -72,6 +78,48 @@ describe("a send through the real gateway", () => {
     ).rejects.toThrow(
       "The Company has no Twilio credentials saved in Settings.",
     );
+  });
+
+  // protects: the status callback of a text and of a call names the sending Company
+  // fails_when: the URL Twilio is given leaves the Company out, so its receipt cannot be checked until the send is recorded
+  // no_claim: Twilio is not contacted; the client is a stand-in
+  it("names the sending Company on the status callback URL", async () => {
+    harness = createHarness(START, {
+      WAYCHECK_CREDENTIALS_KEY: CREDENTIALS_KEY,
+      TWILIO_STATUS_CALLBACK_URL: "https://waycheck.example.com/api/sms/status",
+    });
+    await upsertCredential(
+      harness.db,
+      fixture.company.id,
+      {
+        twilioAccountSid: "AC00000000000000000000000000000000",
+        twilioAuthTokenEncrypted: sealCredential(
+          harness.config,
+          fixture.company.id,
+          "a-test-token",
+        ),
+        updatedBy: "test",
+      },
+      START,
+    );
+    gateway = new TwilioGateway({
+      db: harness.db,
+      config: harness.config,
+      log: harness.log,
+    });
+    create.mockResolvedValue({ sid: "SM-test", status: "queued" });
+
+    await gateway.sendSms(text());
+    await gateway.placeCall({
+      ...text(),
+      twimlUrl: "https://waycheck.example.com/api/voice/script",
+    });
+
+    const statusCallback = `https://waycheck.example.com/api/sms/status?companyId=${fixture.company.id}`;
+    expect(create.mock.calls).toMatchObject([
+      [{ statusCallback }],
+      [{ statusCallback }],
+    ]);
   });
 
   // protects: a token saved for one Company is not used for another, even when the row holds it
