@@ -14,6 +14,7 @@ import {
   SIGN_IN_SHARED_RATE_LIMIT_MAX,
   type Config,
 } from "./config";
+import { withHashedSessionTokens } from "./auth-session-storage";
 import { getDb } from "./db/client";
 import { consoleUserExists } from "./db/repo/console-member";
 import * as schema from "./db/schema";
@@ -44,6 +45,18 @@ import { createRateLimiter } from "./rate-limit";
  * auth route sets it and removes any value a client sent.
  */
 export const AUTH_CLIENT_IP_HEADER = "x-waycheck-client-ip";
+
+/**
+ * Better Auth endpoints that read a person's sessions and then act on the raw
+ * tokens in them. Only hashes are stored, so they would answer "done" and change
+ * nothing. Waycheck has no screen for them; `/revoke-sessions`, which ends every
+ * session of the person, works and stays.
+ */
+const SESSION_PATHS_OFF = [
+  "/list-sessions",
+  "/revoke-session",
+  "/revoke-other-sessions",
+] as const;
 
 /** The configured Better Auth instance. Consumers import this name. */
 export type WaycheckAuth = ReturnType<typeof createAuth>;
@@ -106,17 +119,20 @@ export function createAuth(
   return betterAuth({
     secret: resolveSecret(config),
     baseURL: config.publicBaseUrl ?? "http://localhost:3000",
-    database: drizzleAdapter(db, {
-      provider: "pg",
-      // The adapter looks its models up by key; they map onto the auth_-prefixed
-      // tables the schema declares.
-      schema: {
-        user: schema.authUser,
-        session: schema.authSession,
-        account: schema.authAccount,
-        verification: schema.authVerification,
-      },
-    }),
+    database: withHashedSessionTokens(
+      drizzleAdapter(db, {
+        provider: "pg",
+        // The adapter looks its models up by key; they map onto the
+        // auth_-prefixed tables the schema declares.
+        schema: {
+          user: schema.authUser,
+          session: schema.authSession,
+          account: schema.authAccount,
+          verification: schema.authVerification,
+        },
+      }),
+    ),
+    disabledPaths: [...SESSION_PATHS_OFF],
     // Its default logger writes straight to the console, past the redaction.
     // `level` is left unset on purpose: naming one makes Better Auth log every
     // refused request as an error too.
@@ -162,6 +178,7 @@ export function createAuth(
       magicLink({
         expiresIn: SIGN_IN_LINK_TTL_SEC,
         disableSignUp: true,
+        storeToken: "hashed",
         sendMagicLink: async ({ email, url }) => {
           if (!(await consoleUserExists(db, email))) {
             log.info("no sign-in link sent: no Console user has this address", {

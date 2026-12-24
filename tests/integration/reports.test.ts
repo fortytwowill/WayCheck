@@ -6,7 +6,6 @@ import { insertArrivalExtension } from "@/server/db/repo/arrival-extension";
 import {
   authMember,
   authOrganization,
-  authSession,
   authUser,
   company,
   journey,
@@ -25,6 +24,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
+import { insertSession } from "./support/session";
 
 /**
  * card:
@@ -84,7 +84,7 @@ beforeEach(async () => {
     role: "monitor",
     createdAt: now,
   });
-  await harness.db.insert(authSession).values({
+  await insertSession(harness.db, {
     id: "session-1",
     token: "token-monitor",
     expiresAt: new Date(Date.now() + 60 * 60_000),

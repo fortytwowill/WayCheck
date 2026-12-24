@@ -198,6 +198,11 @@ $P --profile migrate run --rm migrate
 $P up -d web worker watchdog
 ```
 
+Between the migration and the start of the new `web`, a migration that changes how
+sessions are stored (`0039_hash_session_tokens`) makes the old `web` ask for a
+sign-in. Cookies keep working once the new one runs; somebody who signed in during
+those moments signs in once more. Stop `web` before migrating to avoid it.
+
 ## Rollback
 
 Set `WAYCHECK_TAG` back to the previous tag, then:
@@ -216,6 +221,11 @@ Changes an image from before them does not know:
   before the `v3:` format cannot open a `v3:` value, and one from before `v2:`
   opens neither, so that Company's texts would fail. Enter the key again in
   Settings after such a rollback. Keys not saved since the update still open.
+- Sessions are looked up by the token's hash since migration
+  `0039_hash_session_tokens`. An older image does not find them, so everybody signs
+  in again after such a rollback. The sessions it creates hold the token itself:
+  before going forward again, run that file's one statement once more, which
+  converts them and leaves the others alone.
 
 Rolling the source back from Bun to Node and pnpm before the change is committed:
 the two `git show`/`rm` loops in the plan that introduced Bun restore every file

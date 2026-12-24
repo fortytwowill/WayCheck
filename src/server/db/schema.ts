@@ -1153,7 +1153,7 @@ export const authSession = pgTable(
   {
     id: text("id").primaryKey(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    /** The cookie value the role gate looks up. */
+    /** SHA-256 of the token in the cookie (`src/server/crypto/session-token.ts`), never the token. */
     token: text("token").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),

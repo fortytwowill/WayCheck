@@ -257,9 +257,9 @@ All 27 tables have row-level security with a policy for the `waycheck_app` role.
 
 ## Login
 
-1. The person enters an email at `/sign-in`. Better Auth stores a one-use link in `auth_verification`. It is emailed only when an `auth_user` with that address exists; the answer is the same either way. Nobody can sign up: signing in never creates an `auth_user` (`src/server/auth.ts`).
-2. The link creates an `auth_session` and sets a cookie.
-3. Each Console request looks up the session, its expiry and the first `auth_member` row (`src/server/console/access.ts`).
+1. The person enters an email at `/sign-in`. Better Auth stores a one-use link in `auth_verification`, with its token hashed. It is emailed only when an `auth_user` with that address exists; the answer is the same either way. Nobody can sign up: signing in never creates an `auth_user` (`src/server/auth.ts`).
+2. The link creates an `auth_session` and sets a cookie. The cookie holds the token; the row holds only its SHA-256 (`src/server/auth-session-storage.ts`).
+3. Each Console request looks up the session by that hash, its expiry and the first `auth_member` row (`src/server/console/access.ts`).
 4. A person with no membership can sign in but opens nothing.
 
 Approving a Monitor or Approver creates their `auth_user` and `auth_member`. Removing them from a list deletes the membership, so access ends on the next request. An Admin membership is never removed this way.

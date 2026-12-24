@@ -208,6 +208,7 @@ travellers actually work, that feedback is useful. Open an issue.
 
 - Secrets come from the environment and are validated at startup. Never commit `.env`.
 - Per-Company credentials are sealed at rest with `WAYCHECK_CREDENTIALS_KEY`.
+- Console session tokens are stored only as hashes.
 - Phone numbers are logged masked to the last four digits.
 - Unknown senders get no reply. Sender identity is the enrolled number only.
 - Development tools are guarded and refuse to start in production

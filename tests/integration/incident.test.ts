@@ -6,7 +6,6 @@ import { readLiveBoard } from "@/server/db/repo/live-board";
 import {
   authMember,
   authOrganization,
-  authSession,
   authUser,
   checkIn,
   incident,
@@ -34,6 +33,7 @@ import {
   type Fixture,
   type Harness,
 } from "./support/harness";
+import { insertSession } from "./support/session";
 
 /**
  * card:
@@ -181,7 +181,7 @@ async function enrol(role: string, token: string): Promise<void> {
     role,
     createdAt: START,
   });
-  await harness.db.insert(authSession).values({
+  await insertSession(harness.db, {
     id: `session-${userId}`,
     token,
     expiresAt: new Date(Date.now() + 60 * MS_PER_MINUTE),

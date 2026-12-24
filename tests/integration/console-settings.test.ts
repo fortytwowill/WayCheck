@@ -17,7 +17,6 @@ import {
   approval,
   authMember,
   authOrganization,
-  authSession,
   authUser,
   company,
   companyCredential,
@@ -50,6 +49,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
+import { insertSession } from "./support/session";
 
 /**
  * card:
@@ -115,7 +115,7 @@ beforeEach(async () => {
     role: "admin",
     createdAt: now,
   });
-  await harness.db.insert(authSession).values({
+  await insertSession(harness.db, {
     id: "session-admin",
     token: "session-admin",
     expiresAt: new Date(Date.now() + 3600_000),
@@ -297,7 +297,7 @@ describe("the settings API", () => {
       role: "monitor",
       createdAt: now,
     });
-    await harness.db.insert(authSession).values({
+    await insertSession(harness.db, {
       id: "session-monitor",
       token: "session-monitor",
       expiresAt: new Date(Date.now() + 3600_000),
@@ -544,7 +544,7 @@ async function monitorSession(): Promise<string> {
     role: "monitor",
     createdAt: now,
   });
-  await harness.db.insert(authSession).values({
+  await insertSession(harness.db, {
     id: "session-monitor-svc",
     token: "session-monitor-svc",
     expiresAt: new Date(Date.now() + 3600_000),

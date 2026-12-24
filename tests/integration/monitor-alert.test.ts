@@ -15,7 +15,6 @@ import { readLiveBoard } from "@/server/db/repo/live-board";
 import {
   authMember,
   authOrganization,
-  authSession,
   authUser,
   checkIn,
   company,
@@ -56,6 +55,7 @@ import {
   type Fixture,
   type Harness,
 } from "./support/harness";
+import { insertSession } from "./support/session";
 
 /**
  * card:
@@ -377,7 +377,7 @@ async function seedConsoleUser(
       createdAt: now,
     })
     .onConflictDoNothing();
-  await harness.db.insert(authSession).values({
+  await insertSession(harness.db, {
     id: `session-${userId}`,
     token,
     expiresAt: new Date(Date.now() + 3_600_000),

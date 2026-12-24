@@ -11,7 +11,6 @@ import { recordBeat, WATCHDOG_PROCESS } from "@/server/db/repo/watchdog";
 import {
   authMember,
   authOrganization,
-  authSession,
   authUser,
   company,
   journey,
@@ -29,6 +28,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
+import { insertSession } from "./support/session";
 
 /**
  * card:
@@ -122,7 +122,7 @@ async function enrol(options: {
     // The route checks expiry against the real clock (it runs on
     // `systemClock`), so the session must be relative to now, not to the
     // harness's fixed test instant.
-    await harness.db.insert(authSession).values({
+    await insertSession(harness.db, {
       id: `session-${userId}`,
       token: options.session.token,
       expiresAt: new Date(
@@ -262,7 +262,7 @@ describe("the Live Board role gate", () => {
       createdAt: now,
       updatedAt: now,
     });
-    await harness.db.insert(authSession).values({
+    await insertSession(harness.db, {
       id: "session-lonely",
       token: "token-lonely",
       // Expiry is checked against the real clock, so it must be relative to it.

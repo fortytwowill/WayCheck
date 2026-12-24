@@ -45,7 +45,9 @@ pg-boss schema access. All 27 public tables have RLS enabled with a policy:
 - `auth_organization`, `auth_member`, and `auth_invitation` are scoped by the
   Company UUID text (`id` / `organization_id` equals `app.current_company_id()`);
 - `auth_user`, `auth_session`, `auth_account`, `auth_verification` are global
-  identity tables and admit `waycheck_app` only;
+  identity tables and admit `waycheck_app` only. `auth_session.token` holds the
+  SHA-256 of the token in the cookie (`src/server/crypto/session-token.ts`), and
+  `auth_verification` holds a sign-in link's token only as a hash;
 - `tz_baseline`, `heartbeat`, `outage`, `platform_setting`, and `bug_report` are
   global tables and admit `waycheck_app` only.
 
