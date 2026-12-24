@@ -10,7 +10,8 @@ import { authSession, authUser } from "../db/schema";
  * pure database lookup so the gate is testable without the auth runtime.
  *
  * A user may hold memberships in several Companies later; today a member's
- * first organization is the one they are served from.
+ * first organization is the one they are served from, and approval refuses an
+ * address that already has one elsewhere (`enrolment.ts`).
  */
 
 export type BoardAccess =

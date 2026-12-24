@@ -18,6 +18,7 @@ import {
   authOrganization,
   authSession,
   authUser,
+  company,
   enrolment,
   fallback,
   journey,
@@ -832,6 +833,64 @@ describe("inviting a Monitor or an Approver", () => {
       kind: "conflict",
       message: "mon@example.com already has Console access in this Company.",
     });
+  });
+
+  // protects: an approved Monitor can open the Console of the Company that
+  //   approved them. An address whose login belongs to another Company is
+  //   refused where the Admin sees it, and the Company is not named
+  // fails_when: the approval succeeds, leaves a list entry or a membership
+  //   behind, or the same person cannot be approved with another address
+  // no_claim: does not prove who owns an address, and does not race two Companies
+  it("refuses to approve an address whose Console login is in another Company", async () => {
+    const [other] = await harness.db
+      .insert(company)
+      .values({
+        name: "Other Co",
+        timeZone: "America/Edmonton",
+        smsNumber: "+14035550900",
+      })
+      .returning();
+    await harness.db.insert(authOrganization).values({
+      id: other!.id,
+      name: "Other Co",
+      slug: "other-co",
+      createdAt: now,
+    });
+    await harness.db.insert(authUser).values({
+      id: "casey",
+      name: "Casey",
+      email: "casey@example.com",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await harness.db.insert(authMember).values({
+      id: "member-casey",
+      organizationId: other!.id,
+      userId: "casey",
+      role: "monitor",
+      createdAt: now,
+    });
+
+    const { outcome, token } = await inviteForToken(CASEY_PHONE, "monitor");
+    expect(await submit(token, CASEY)).toEqual({ kind: "submitted" });
+    const refused = await decide(outcome.enrolmentId, "approve");
+
+    expect(refused).toMatchObject({ kind: "conflict" });
+    expect(JSON.stringify(refused)).not.toContain("Other Co");
+    expect(await membershipsFor("casey@example.com")).toHaveLength(1);
+    expect(await list("monitor")).toEqual([fixture.monitor.id]);
+    expect(await personByPhone(CASEY_PHONE)).toBeUndefined();
+
+    expect(await decide(outcome.enrolmentId, "reject")).toEqual({
+      kind: "rejected",
+    });
+    await join("monitor", CASEY_PHONE, "casey@work.example.com", {
+      ...CASEY,
+      email: "casey@work.example.com",
+    });
+    expect(await membershipsFor("casey@work.example.com")).toEqual([
+      { role: "monitor" },
+    ]);
   });
 
   it("refuses a second invitation for the same number under another role", async () => {

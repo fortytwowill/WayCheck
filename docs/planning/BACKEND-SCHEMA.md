@@ -250,7 +250,7 @@ erDiagram
 
 - **A Company** owns 15 tables. `company` is matched by `id`; ten more carry `company_id`; `check_in`, `declared_condition`, `source_check` and `arrival_extension` are owned through their Journey.
 - **The platform** owns `heartbeat`, `outage`, `tz_baseline`, `platform_setting` and `bug_report`.
-- **A login** belongs to a person and may be a member of several Companies.
+- **A login** belongs to a person and may be a member of several Companies in the schema. Approval gives it one only (`src/server/console/enrolment.ts`).
 
 All 27 tables have row-level security with a policy for the `waycheck_app` role. A Company table shows no rows until the connection carries that Company's id. The owner connection, used for migrations, seeding, the development console and tests, bypasses it (`drizzle/0033_worried_mole_man.sql`, `drizzle/0035_auth_global_rls.sql`).
 

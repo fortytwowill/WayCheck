@@ -72,7 +72,7 @@ PostgreSQL 19 holds everything, including the job queue. The schema is `src/serv
 
 - **Console:** Better Auth with an emailed magic link. No password, no single sign-on, no sign-up (`src/server/auth.ts`). An email address may ask for 3 links in 5 minutes and a client address for 10 a minute; the limits live in the `web` process. Only the magic-link plugin is loaded; Waycheck writes the organization and member rows itself.
 - **Link and session lifetimes:** Better Auth defaults. The repository does not set them.
-- **Roles:** `admin`, `monitor`, `approver`, checked on the server on every request (`src/server/console/access.ts`). One role per person per Company. A person in several Companies is served from the first one.
+- **Roles:** `admin`, `monitor`, `approver`, checked on the server on every request (`src/server/console/access.ts`). One role per person per Company. A person in several Companies is served from the first one, so approving them in a second is refused.
 - **Traveller:** no login. The enrolled phone number is the identity.
 - **Enrolment form:** the random token in the link is the credential. Only its SHA-256 hash is stored. It works for 7 days.
 - **Platform operator:** the signed-in Admin whose email equals `OPERATOR_EMAIL`. Only they can change the Watchdog interval.

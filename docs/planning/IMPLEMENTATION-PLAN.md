@@ -168,7 +168,7 @@ bun run test
 | Hand a live Journey to another Monitor | A Journey keeps the Monitor it was declared with |
 | Numbers outside North America | `src/server/domain/phone.ts` accepts `+1` only. Needed for the first Company elsewhere |
 | PIN against a forged sender | Accepted risk for version 1 |
-| Console login for several Companies | A person in more than one Company is served from the first (`src/server/console/access.ts`) |
+| Console login for several Companies | A person has a Console login in one Company only: approving them in a second is refused until they give another email address (`src/server/console/enrolment.ts`). The owner of an address is not asked to accept a membership |
 | Test tools | A mock maps and weather server, a stub dead-man endpoint and Playwright (`docs/DEVTOOLS.md`) |
 
 Known gap in tests: `docs/archive/BUILD-PLAN-CONSOLE.md` says no test drives a late `OK` that confirms an acknowledged Check-in end to end. `tests/integration/journey-loop.test.ts` covers a nearby case, where the `OK` answers a newer prompt.
