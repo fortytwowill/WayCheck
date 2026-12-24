@@ -185,7 +185,7 @@ CREATE TABLE check_in (
 CREATE TABLE message_log (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   company_id    uuid NOT NULL REFERENCES company(id),
-  person_id     uuid REFERENCES person(id),           -- null for unknown senders
+  person_id     uuid REFERENCES person(id),           -- null for unknown senders, whose body is stored empty
   journey_id    uuid REFERENCES journey(id),
   direction     message_direction NOT NULL,
   channel       message_channel NOT NULL DEFAULT 'sms',  -- every row written before voice existed was a text
@@ -392,9 +392,9 @@ These are fictional numbers. Running the seed twice creates nothing new.
 
 ## Other domain tables
 
-- `declared_condition` holds the sensitive sleep and condition answers, one row per Journey, apart from `journey`. `retain_until` records the delete-by date. No job reads it yet.
+- `declared_condition` holds the sensitive sleep and condition answers, one row per Journey, apart from `journey`. `retain_until` records the delete-by date, and the daily `conditions.purge` job deletes the rows past it.
 - Declared weather and road answers are not sensitive and stay on `journey`. The `*_note` columns hold the Traveller's words after "other". `risk_score` is null for a Journey declared before the score counted only the Traveller's answers. The outside sources never score (`docs/adr/0011`).
-- `company_credential` holds the sealed Twilio token, Google Maps key, road-condition keys and Resend key, plus the DriveBC switch and the Resend From address (`docs/adr/0010`). Texts and calls go from `company.sms_number`.
+- `company_credential` holds the sealed Twilio token, Google Maps key, road-condition keys and Resend key, plus the DriveBC switch and the Resend From address (`docs/adr/0010`). A sealed value starts with `v2:` and is bound to its `company_id`, so it does not open in another Company's row. A value with no version was stored before that; it still opens, and saving that key again in Settings writes the current format (`src/server/crypto/credentials.ts`). Texts and calls go from `company.sms_number`.
 - `platform_setting` is one row (`id = 1`) holding `watchdog_interval_sec` (15 to 300) and `watchdog_check_requested_at`, set when a Monitor presses refresh or the operator saves an interval and cleared by the Watchdog when it wakes (`docs/BACKEND.md`, Watchdog).
 - `monitor_alert` is one row per alert, with its current person, stage and acknowledgement. `origin_key` is unique in the Company, so the same event never opens two alerts.
 - `company.id` and `auth_organization.id` hold the same UUID, with no foreign key between them.
@@ -405,7 +405,7 @@ One row per Arrival Extension set from the Console, append-only, kept for the Re
 
 ### approval
 
-An Approver's sign-off on a departure that needs it, or on an Arrival Extension that raised the Risk Score above the threshold. One per extension (`arrival_extension_id` unique) and one departure Approval per Journey (`approval_departure_uniq`). `approval_subject` checks that a row is one or the other. `state` is `pending`, `approved`, `denied` or `withdrawn`, written only through `transitionApproval`. `asked_person_id` and `asked_position` say who is being asked now; `decided_by_person_id` and `decided_at` say who decided. `denial_cause` is `approver_no`, `timeout` or `no_approver`, set exactly when `state = 'denied'`.
+An Approver's sign-off on a departure that needs it, or on an Arrival Extension that raised the Risk Score above the threshold. One per extension (`arrival_extension_id` unique) and one pending departure Approval per Journey (`approval_departure_uniq`). An approved departure covers a START within `READY_EXPIRY_MIN` of `departure_at` that needs Approval for no reason beyond `reasons`; any other START opens a new row, and the earlier one stays. `approval_subject` checks that a row is one or the other. `reference` is the number an Approver answers with (`YES 41`). `state` is `pending`, `approved`, `denied` or `withdrawn`, written only through `transitionApproval`. `asked_person_id` says who is being asked now and `asked_position` counts the asks of this Approval from 1; `decided_by_person_id` and `decided_at` say who decided. `denial_cause` is `approver_no`, `timeout` or `no_approver`, set exactly when `state = 'denied'`.
 
 ### source_check
 

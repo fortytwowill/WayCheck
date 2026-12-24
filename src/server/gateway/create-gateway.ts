@@ -29,5 +29,5 @@ export function createGateway(
     return new TwilioGateway({ db, config, log });
   }
 
-  return new FakeGateway({ log });
+  return new FakeGateway({ log, showBodies: config.nodeEnv === "development" });
 }

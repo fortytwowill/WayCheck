@@ -17,6 +17,7 @@ import { runArrivalPrompt } from "./handlers/arrival-prompt";
 import { runCheckInPrompt } from "./handlers/checkin-prompt";
 import { runCheckInVoiceWindow } from "./handlers/checkin-voice-window";
 import { runCheckInWindow } from "./handlers/checkin-window";
+import { runConditionsPurge } from "./handlers/conditions-purge";
 import { runDeclarationExpire } from "./handlers/declaration-expire";
 import { runMessageConfirm } from "./handlers/message-confirm";
 import { runMessageSend } from "./handlers/message-send";
@@ -44,6 +45,7 @@ async function jobCompanyId(
 ): Promise<string | undefined> {
   switch (queue) {
     case "message.sweep":
+    case "conditions.purge":
     case "messaging.check":
       return undefined;
     case "message.send":
@@ -109,6 +111,8 @@ export function createRegistry(
     ),
     "message.sweep": () =>
       withSpan("job message.sweep", () => runMessageSweep(deps)),
+    "conditions.purge": () =>
+      withSpan("job conditions.purge", () => runConditionsPurge(deps)),
     "message.confirm": scoped(deps, "message.confirm", (payload) =>
       withSpan("job message.confirm", () => runMessageConfirm(deps, payload)),
     ),

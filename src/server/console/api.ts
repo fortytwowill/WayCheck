@@ -1,8 +1,9 @@
 import { z } from "zod";
 
-import { getConfig } from "../config";
+import { CONSOLE_JSON_MAX_BYTES, getConfig } from "../config";
 import { setCompanyContext, type Executor } from "../db/client";
-import { noStoreJson } from "../web-response";
+import { BodyTooLargeError, readBoundedJson } from "../http-body";
+import { bodyTooLarge, noStoreJson } from "../web-response";
 import {
   isAdmin,
   needsSignIn,
@@ -75,11 +76,12 @@ export async function consoleGate(
 /**
  * The parsed body, or the refusal to send back. The body must be declared
  * `application/json`: a page on another origin can send `text/plain` without a
- * preflight, but cannot send JSON without one.
+ * preflight, but cannot send JSON without one. No more than `maxBytes` is read.
  */
 export async function readJson<T>(
   request: Request,
   schema: z.ZodType<T>,
+  maxBytes: number = CONSOLE_JSON_MAX_BYTES,
 ): Promise<T | Response> {
   const mediaType = request.headers
     .get("content-type")
@@ -94,8 +96,9 @@ export async function readJson<T>(
   }
   let raw: unknown;
   try {
-    raw = await request.json();
-  } catch {
+    raw = await readBoundedJson(request, maxBytes);
+  } catch (error: unknown) {
+    if (error instanceof BodyTooLargeError) return bodyTooLarge();
     return noStoreJson({ error: "the request body is not JSON" }, 400);
   }
   const parsed = schema.safeParse(raw);

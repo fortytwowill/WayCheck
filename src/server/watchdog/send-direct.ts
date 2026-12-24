@@ -1,5 +1,5 @@
 import { insertDirectSend, markFailed, markSent } from "../db/repo/message-log";
-import { SendFailedError } from "../gateway/message-gateway";
+import { redactReason } from "../redact";
 import type { WatchdogDeps } from "./cycle";
 
 /**
@@ -62,8 +62,7 @@ export async function sendDirect(
       body: message.body,
     }));
   } catch (error: unknown) {
-    const reason =
-      error instanceof SendFailedError ? error.message : String(error);
+    const reason = redactReason(error);
     // The row was born `sending` with this worker's claim (`attempts` 1), and
     // the sweep never recovers Watchdog rows, so the claim always holds.
     await markFailed(deps.db, row, reason, now);

@@ -81,7 +81,7 @@ export async function runSourceCheck(
   for (const [source, value] of sealed) {
     if (!value) continue;
     try {
-      opened[source] = openCredential(deps.config, value);
+      opened[source] = openCredential(deps.config, current.companyId, value);
     } catch (error: unknown) {
       // Invariant 1: a key that cannot be opened is a fault to read afterwards.
       unreadable.push(source);

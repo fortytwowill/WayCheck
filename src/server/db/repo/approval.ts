@@ -1,9 +1,10 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, like, sql } from "drizzle-orm";
 
 import { assertApprovalTransition } from "../../domain/transitions";
 import type { Executor } from "../client";
 import {
   approval,
+  messageLog,
   type Approval,
   type ApprovalState,
   type DenialCause,
@@ -61,7 +62,7 @@ export async function findApprovalById(
   return row;
 }
 
-/** The one departure Approval a Journey can ever have (the partial unique index). */
+/** The Journey's latest departure Approval. Only one can be pending (the partial unique index). */
 export async function findDepartureApproval(
   exec: Executor,
   journeyId: string,
@@ -74,7 +75,9 @@ export async function findDepartureApproval(
         eq(approval.journeyId, journeyId),
         sql`${approval.arrivalExtensionId} is null`,
       ),
-    );
+    )
+    .orderBy(desc(approval.reference))
+    .limit(1);
   return row;
 }
 
@@ -149,17 +152,54 @@ export async function transitionApproval(
   return row;
 }
 
-/**
- * The newest pending Approval of the Company that this person was ever asked
- * about, so a late YES from an Approver asked earlier still counts.
- */
-// ponytail: two pending approvals for one Approver resolve to the newest; add a reference code to the text if that becomes common
-export async function findPendingApprovalAskedOf(
+/** Everyone who has been texted about this Approval. */
+export async function listAskedPersonIds(
+  exec: Executor,
+  approvalId: string,
+): Promise<readonly string[]> {
+  const rows = await exec
+    .select({ personId: messageLog.personId })
+    .from(messageLog)
+    .where(
+      and(
+        eq(messageLog.purpose, "approval_request"),
+        like(messageLog.dedupeKey, `approval_request:${approvalId}:%`),
+      ),
+    );
+  return rows.flatMap((row) => (row.personId === null ? [] : [row.personId]));
+}
+
+/** The pending Approvals now waiting on this person, locked so an answer cannot land in between. */
+export async function lockPendingApprovalsAsking(
   exec: Executor,
   companyId: string,
   personId: string,
-): Promise<Approval | undefined> {
-  const [row] = await exec
+): Promise<readonly Approval[]> {
+  return exec
+    .select()
+    .from(approval)
+    .where(
+      and(
+        eq(approval.companyId, companyId),
+        eq(approval.state, "pending"),
+        eq(approval.askedPersonId, personId),
+      ),
+    )
+    .orderBy(asc(approval.createdAt))
+    .for("update");
+}
+
+/**
+ * Every pending Approval of the Company that this person was ever asked about,
+ * oldest first, so a late YES from an Approver asked earlier still counts. Only while
+ * they are on the Approver list: someone removed from it decides nothing.
+ */
+export async function listPendingApprovalsAskedOf(
+  exec: Executor,
+  companyId: string,
+  personId: string,
+): Promise<readonly Approval[]> {
+  return exec
     .select()
     .from(approval)
     .where(
@@ -172,9 +212,13 @@ export async function findPendingApprovalAskedOf(
             and ml.person_id = ${personId}
             and ml.dedupe_key like 'approval_request:' || ${approval.id}::text || ':%'
         )`,
+        sql`exists (
+          select 1 from fallback f
+          where f.company_id = ${companyId}
+            and f.ladder = 'approver'
+            and f.person_id = ${personId}
+        )`,
       ),
     )
-    .orderBy(desc(approval.createdAt))
-    .limit(1);
-  return row;
+    .orderBy(asc(approval.createdAt), asc(approval.reference));
 }

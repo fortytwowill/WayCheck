@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/node";
 
 import { ConfigError, type Config } from "./config";
 import type { LogFields } from "./log";
+import { redactText } from "./redact";
 
 /**
  * Optional error reporting to Sentry, opt-in by environment.
@@ -14,16 +15,13 @@ import type { LogFields } from "./log";
  * Watchdog.
  *
  * Safety invariant 7 applies to telemetry too: request data is never attached
- * and phone-like digit runs are masked before an event leaves the process.
+ * and every text passes `redactText` before an event leaves the process.
  *
  * This is the only module allowed to import the SDK; an eslint rule enforces
  * that everywhere else. See docs/adr/0013.
  */
 
 export type ReportingProcess = "web" | "worker" | "watchdog";
-
-/** An E.164-shaped run of digits that is not part of an id. */
-const PHONE_RUN = /(?<![\w-])\+?\d{10,15}(?![\w-])/g;
 
 /** Event parts that can carry free text. The rest is SDK bookkeeping. */
 const TEXT_PARTS: ReadonlySet<string> = new Set([
@@ -39,16 +37,9 @@ const TEXT_PARTS: ReadonlySet<string> = new Set([
 /** Event parts that describe a request or a person. Never sent. */
 const DROPPED_PARTS: ReadonlySet<string> = new Set(["request", "user"]);
 
-/** Cuts every phone-like digit run in free text down to its last four digits. */
-export function maskPhoneRuns(text: string): string {
-  // Same shape as maskPhone in log.ts, which cannot be imported here: the
-  // logger imports this module.
-  return text.replace(PHONE_RUN, (run) => `***${run.slice(-4)}`);
-}
-
 function maskText(value: unknown): unknown {
   if (typeof value === "string") {
-    return maskPhoneRuns(value);
+    return redactText(value);
   }
   if (Array.isArray(value)) {
     return value.map(maskText);

@@ -6,9 +6,11 @@ import { companyIdByPersonId } from "@/server/db/repo/company-scope";
 import { devDeps } from "@/dev/deps";
 import { devLogger, devRouteDenial } from "@/dev/guard";
 import { findSimulationTarget } from "@/dev/queries";
-import { getConfig } from "@/server/config";
+import { getConfig, SMALL_FORM_MAX_BYTES } from "@/server/config";
 import { originAllowed } from "@/server/console/api";
+import { BodyTooLargeError, readBoundedBody } from "@/server/http-body";
 import { handleInbound } from "@/server/inbound/handle-inbound";
+import { bodyTooLarge } from "@/server/web-response";
 
 /**
  * The Simulate tab's submit target: sends a text as a chosen Traveller or
@@ -63,7 +65,16 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const form = await request.formData();
+  let form: FormData;
+  try {
+    const text = await readBoundedBody(request, SMALL_FORM_MAX_BYTES);
+    form = await new Response(text, {
+      headers: { "content-type": request.headers.get("content-type") ?? "" },
+    }).formData();
+  } catch (error: unknown) {
+    if (error instanceof BodyTooLargeError) return bodyTooLarge();
+    return Response.json({ error: "the form is unreadable" }, { status: 400 });
+  }
   const parsed = formSchema.safeParse({
     personId: form.get("personId"),
     body: form.get("body"),

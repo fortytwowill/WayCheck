@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetConfigCache } from "@/server/config";
@@ -12,12 +12,14 @@ import {
   submitEnrolment,
   updateTraveller,
 } from "@/server/console/enrolment";
+import { transitionEnrolment } from "@/server/db/repo/enrolment";
 import { createDeclaring } from "@/server/db/repo/journey";
 import {
   authMember,
   authOrganization,
   authSession,
   authUser,
+  company,
   enrolment,
   fallback,
   journey,
@@ -209,6 +211,19 @@ async function personByPhone(phone: string) {
     .from(person)
     .where(eq(person.phone, phone));
   return row;
+}
+
+/** Waits until another connection is queued behind a row lock this test holds. */
+async function untilBlocked(): Promise<void> {
+  for (let tries = 0; tries < 200; tries += 1) {
+    const [row] = await harness.db.execute<{ waiting: number }>(
+      sql`select count(*)::int as waiting from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`,
+    );
+    if ((row?.waiting ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("nothing waited for the lock");
 }
 
 const inbound = (from: string, body: string, providerSid: string) =>
@@ -405,6 +420,94 @@ describe("approving and rejecting", () => {
     expect(await decide(outcome.enrolmentId, "reject")).toEqual({
       kind: "not_pending",
     });
+  });
+
+  // protects: an approval that overlaps another Admin's rejection leaves nothing behind
+  // fails_when: the enrolment ends rejected while the person, their list position or their Console login was written, or a welcome is queued
+  // no_claim: drives two connections with a held row lock, not two browsers
+  it("grants nothing when a rejection lands while an approval is running", async () => {
+    const { outcome, token } = await inviteForToken(
+      "+14035550145",
+      "monitor",
+      "drew@example.com",
+    );
+    expect(
+      await submit(token, {
+        name: "Drew Double",
+        phone: "403 555 0145",
+        email: "drew@example.com",
+        consent: true,
+        duties: true,
+      }),
+    ).toEqual({ kind: "submitted" });
+    const row = await enrolmentRow(outcome.enrolmentId);
+
+    let rejected!: () => void;
+    const rejection = new Promise<void>((resolve) => {
+      rejected = resolve;
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const rejecting = harness.db.transaction(async (tx) => {
+      await transitionEnrolment(
+        tx,
+        row,
+        "rejected",
+        { decidedByUserId: ADMIN, decidedAt: now },
+        now,
+      );
+      rejected();
+      await gate;
+    });
+    await rejection;
+    const approving = decide(outcome.enrolmentId, "approve");
+    await untilBlocked();
+    release();
+    await rejecting;
+
+    expect(await approving).toEqual({ kind: "not_pending" });
+    expect((await enrolmentRow(outcome.enrolmentId)).state).toBe("rejected");
+    expect(await personByPhone("+14035550145")).toBeUndefined();
+    expect(
+      await harness.db
+        .select()
+        .from(authUser)
+        .where(eq(authUser.email, "drew@example.com")),
+    ).toHaveLength(0);
+    const list = await harness.db.select().from(fallback);
+    expect(list.map((entry) => entry.personId)).toEqual([fixture.monitor.id]);
+    expect(
+      await harness.db
+        .select()
+        .from(messageLog)
+        .where(eq(messageLog.purpose, "contact_welcome")),
+    ).toHaveLength(0);
+  });
+
+  // protects: two Admins approving the same person at once make one Traveller, and the second is told it was already decided
+  // fails_when: the second approval errors, or a second person or welcome is written
+  // no_claim: does not cover two different enrolments for the same number
+  it("answers the second of two approvals at once as already decided", async () => {
+    const { outcome, token } = await inviteForToken();
+    await submit(token);
+
+    const both = await Promise.all([
+      decide(outcome.enrolmentId, "approve"),
+      decide(outcome.enrolmentId, "approve"),
+    ]);
+
+    expect(both.map((result) => result.kind).sort()).toEqual([
+      "approved",
+      "not_pending",
+    ]);
+    expect(
+      await harness.db
+        .select()
+        .from(messageLog)
+        .where(eq(messageLog.purpose, "traveller_welcome")),
+    ).toHaveLength(1);
   });
 
   it("rejects without creating anyone or sending anything", async () => {
@@ -606,6 +709,23 @@ describe("the routes", () => {
     expect(body.travellers).toHaveLength(1);
   });
 
+  // protects: an Approver's Travellers list names and numbers Travellers only
+  // fails_when: any emergency contact field reaches an Approver
+  // no_claim: does not render the page
+  it("leaves emergency contacts out of an Approver's list", async () => {
+    await enrolledAndApproved();
+    await addUser("app", "approver", "approver-token");
+
+    const response = await get("approver-token");
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    const body = JSON.parse(text) as { travellers: object[] };
+    expect(body.travellers).toHaveLength(2);
+    for (const who of body.travellers)
+      expect(Object.keys(who)).toEqual(["personId", "name", "phone"]);
+    expect(text).not.toContain("Sam Rookie");
+  });
+
   it("answers a token that never existed with 404 and the sentence a cancelled link gets", async () => {
     const response = await enrolRoute(
       new Request("http://localhost/api/enrol/not-a-real-token", {
@@ -621,7 +741,7 @@ describe("the routes", () => {
     });
   });
 
-  it("shows the Traveller's emergency contact on their Journey's Timeline", async () => {
+  it("shows the Traveller's emergency contact on their Journey's Timeline to an Admin and a Monitor, not an Approver", async () => {
     const { personId } = await enrolledAndApproved();
     const startedAt = new Date(now.getTime() - 30 * 60_000);
     const [row] = await harness.db
@@ -641,21 +761,27 @@ describe("the routes", () => {
       })
       .returning();
 
-    const response = await journeyRoute(
-      new Request(`http://localhost/api/console/journeys/${row!.id}`, {
-        headers: { cookie: "better-auth.session_token=admin-token" },
-      }),
-      { params: Promise.resolve({ journeyId: row!.id }) },
-    );
-    expect(response.status).toBe(200);
-    expect(
-      ((await response.json()) as { emergencyContact: unknown })
-        .emergencyContact,
-    ).toEqual({
+    const contactFor = async (token: string) => {
+      const response = await journeyRoute(
+        new Request(`http://localhost/api/console/journeys/${row!.id}`, {
+          headers: { cookie: `better-auth.session_token=${token}` },
+        }),
+        { params: Promise.resolve({ journeyId: row!.id }) },
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { emergencyContact: unknown })
+        .emergencyContact;
+    };
+    const contact = {
       name: "Sam Rookie",
       phone: "+14035550199",
       relationship: "Spouse",
-    });
+    };
+    await addUser("mon", "monitor", "monitor-token");
+    await addUser("app", "approver", "approver-token");
+    expect(await contactFor("admin-token")).toEqual(contact);
+    expect(await contactFor("monitor-token")).toEqual(contact);
+    expect(await contactFor("approver-token")).toBeNull();
   });
 });
 
@@ -832,6 +958,64 @@ describe("inviting a Monitor or an Approver", () => {
       kind: "conflict",
       message: "mon@example.com already has Console access in this Company.",
     });
+  });
+
+  // protects: an approved Monitor can open the Console of the Company that
+  //   approved them. An address whose login belongs to another Company is
+  //   refused where the Admin sees it, and the Company is not named
+  // fails_when: the approval succeeds, leaves a list entry or a membership
+  //   behind, or the same person cannot be approved with another address
+  // no_claim: does not prove who owns an address, and does not race two Companies
+  it("refuses to approve an address whose Console login is in another Company", async () => {
+    const [other] = await harness.db
+      .insert(company)
+      .values({
+        name: "Other Co",
+        timeZone: "America/Edmonton",
+        smsNumber: "+14035550900",
+      })
+      .returning();
+    await harness.db.insert(authOrganization).values({
+      id: other!.id,
+      name: "Other Co",
+      slug: "other-co",
+      createdAt: now,
+    });
+    await harness.db.insert(authUser).values({
+      id: "casey",
+      name: "Casey",
+      email: "casey@example.com",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await harness.db.insert(authMember).values({
+      id: "member-casey",
+      organizationId: other!.id,
+      userId: "casey",
+      role: "monitor",
+      createdAt: now,
+    });
+
+    const { outcome, token } = await inviteForToken(CASEY_PHONE, "monitor");
+    expect(await submit(token, CASEY)).toEqual({ kind: "submitted" });
+    const refused = await decide(outcome.enrolmentId, "approve");
+
+    expect(refused).toMatchObject({ kind: "conflict" });
+    expect(JSON.stringify(refused)).not.toContain("Other Co");
+    expect(await membershipsFor("casey@example.com")).toHaveLength(1);
+    expect(await list("monitor")).toEqual([fixture.monitor.id]);
+    expect(await personByPhone(CASEY_PHONE)).toBeUndefined();
+
+    expect(await decide(outcome.enrolmentId, "reject")).toEqual({
+      kind: "rejected",
+    });
+    await join("monitor", CASEY_PHONE, "casey@work.example.com", {
+      ...CASEY,
+      email: "casey@work.example.com",
+    });
+    expect(await membershipsFor("casey@work.example.com")).toEqual([
+      { role: "monitor" },
+    ]);
   });
 
   it("refuses a second invitation for the same number under another role", async () => {

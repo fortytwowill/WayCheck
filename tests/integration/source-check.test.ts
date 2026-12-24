@@ -97,8 +97,16 @@ async function saveKeys(): Promise<void> {
     harness.db,
     fixture.company.id,
     {
-      googleMapsKeyEncrypted: sealCredential(harness.config, GOOGLE_KEY),
-      roadAlbertaKeyEncrypted: sealCredential(harness.config, ALBERTA_KEY),
+      googleMapsKeyEncrypted: sealCredential(
+        harness.config,
+        fixture.company.id,
+        GOOGLE_KEY,
+      ),
+      roadAlbertaKeyEncrypted: sealCredential(
+        harness.config,
+        fixture.company.id,
+        ALBERTA_KEY,
+      ),
       updatedBy: "test",
     },
     START,

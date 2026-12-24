@@ -146,8 +146,9 @@ Every text and call, both directions. Outbound rows are the outbox.
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `id`, `company_id`, `journey_id` | uuid | Yes | |
+| `reference` | integer, identity | Yes | The number in the Approver's text, as in `YES 41` |
 | `arrival_extension_id` | uuid | For an extension | Unique |
-| `departure_at`, `arrival_at`, `reasons` | timestamptz, text | For a departure | One departure Approval per Journey |
+| `departure_at`, `arrival_at`, `reasons` | timestamptz, text | For a departure | One pending departure Approval per Journey |
 | `state` | enum | Yes | `pending`, `approved`, `denied`, `withdrawn` |
 | `asked_person_id`, `asked_position`, `asked_at` | uuid, integer, timestamptz | No | Who is being asked now |
 | `decided_by_person_id`, `decided_at` | uuid, timestamptz | No | |
@@ -250,13 +251,13 @@ erDiagram
 
 - **A Company** owns 15 tables. `company` is matched by `id`; ten more carry `company_id`; `check_in`, `declared_condition`, `source_check` and `arrival_extension` are owned through their Journey.
 - **The platform** owns `heartbeat`, `outage`, `tz_baseline`, `platform_setting` and `bug_report`.
-- **A login** belongs to a person and may be a member of several Companies.
+- **A login** belongs to a person and may be a member of several Companies in the schema. Approval gives it one only (`src/server/console/enrolment.ts`).
 
 All 27 tables have row-level security with a policy for the `waycheck_app` role. A Company table shows no rows until the connection carries that Company's id. The owner connection, used for migrations, seeding, the development console and tests, bypasses it (`drizzle/0033_worried_mole_man.sql`, `drizzle/0035_auth_global_rls.sql`).
 
 ## Login
 
-1. The person enters an email at `/sign-in`. Better Auth stores a one-use link in `auth_verification` and emails it.
+1. The person enters an email at `/sign-in`. Better Auth stores a one-use link in `auth_verification`. It is emailed only when an `auth_user` with that address exists; the answer is the same either way. Nobody can sign up: signing in never creates an `auth_user` (`src/server/auth.ts`).
 2. The link creates an `auth_session` and sets a cookie.
 3. Each Console request looks up the session, its expiry and the first `auth_member` row (`src/server/console/access.ts`).
 4. A person with no membership can sign in but opens nothing.
@@ -277,7 +278,7 @@ V view, C create, E edit, D delete. "None" means no access. Every Console right 
 | Approvals | V | V | V, E (by SMS, when asked) | None | None |
 | Condition answers, risk evaluation | V | V | V | C (own) | None |
 | Finished Journeys, Reports | V | V | V | None | None |
-| Travellers | V, C, E, D (revoke) | V, without email | V, without email | None | None |
+| Travellers | V, C, E, D (revoke) | V, without email | V, without email or emergency contact | None | None |
 | Enrolments | V, C, E (approve, reject, cancel) | None | None | None | E (submit once) |
 | Contact lists | V, E, D | None | None | None | None |
 | Service credentials | V (saved or not), C, E | None | None | None | None |
@@ -294,11 +295,10 @@ Anyone who can open a page other than sign-in can create a bug report. Nobody ca
 - Signing out deletes the session.
 - `company_credential` and `messaging_health` would be deleted with their Company, but nothing deletes a Company.
 - Sessions, accounts and memberships are deleted with their `auth_user`; `bug_report.reporter_user_id` becomes empty.
-- `declared_condition.retain_until` records when the sensitive answers should be deleted. **No job deletes them yet.**
+- `declared_condition.retain_until` records when the sensitive answers should be deleted. The daily `conditions.purge` job deletes the row; the Journey stays.
 
 ## Open questions
 
-- When should the retention job run, and should it delete the row or blank its values?
 - How long should messages, bug reports, screenshots and finished Journeys be kept? Not decided.
 - How does a person ask for their data to be deleted, given that rows are kept for Reports?
 - How is a Company closed and its data removed?

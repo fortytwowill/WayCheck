@@ -23,7 +23,7 @@ import { startWatchdogLoop } from "./server/watchdog/loop";
  *
  * It builds its own gateway instance rather than sharing the worker's, so a
  * Degraded Mode text does not depend on anything in the process that died
- * (invariant 5 still decides which gateway: the default prints).
+ * (invariant 5 still decides which gateway: the default only logs).
  */
 
 /** Seconds to wait for the dead-man URL before giving up on the ping. */

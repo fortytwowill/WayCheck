@@ -1,5 +1,5 @@
 import { ROAD_EVENT_CORRIDOR_KM, ROAD_EVENT_LIMIT } from "../config";
-import { distanceToPathKm } from "../domain/route";
+import { indexPath } from "../domain/route";
 import {
   googleWeatherCondition,
   type LatLng,
@@ -100,35 +100,59 @@ export function parseCurrentWeather(status: number, json: unknown): Weather {
   return { ok: false, detail: classifyWeatherResponse(status, json).detail };
 }
 
+/** Longest stretch of feed reading before other work gets a turn. */
+const READING_SLICE_MS = 20;
+
+/**
+ * Hands the event loop back between stretches of a long read. The worker's
+ * heartbeat shares this process: a feed that held it for long enough would read
+ * as an outage (`docs/adr/0006`).
+ */
+function readingTurns(): () => Promise<void> | undefined {
+  let since = performance.now();
+  return () => {
+    if (performance.now() - since < READING_SLICE_MS) return undefined;
+    return new Promise((resolve) => {
+      setImmediate(() => {
+        since = performance.now();
+        resolve();
+      });
+    });
+  };
+}
+
 /**
  * 511 Alberta, Saskatchewan and Manitoba share one vendor API. Items without a
  * numeric `Latitude` and `Longitude` are skipped rather than thrown on: the
  * Saskatchewan and Manitoba field names are assumed identical to Alberta's.
  */
-export function parseIbiEvents(
+export async function parseIbiEvents(
   status: number,
   body: string,
   source: KeyedFeed,
   path: readonly LatLng[],
-): FeedResult {
+): Promise<FeedResult> {
   const parsed = parseJson(body);
   if (status === 200 && Array.isArray(parsed)) {
-    const events = parsed.flatMap((item: unknown): RoadEvent[] => {
+    const distanceKmTo = indexPath(path);
+    const turn = readingTurns();
+    const events: RoadEvent[] = [];
+    for (const item of parsed as unknown[]) {
+      const pause = turn();
+      if (pause) await pause;
       const event = asObject(item);
       const lat = num(event.Latitude);
       const lng = num(event.Longitude);
-      if (lat === undefined || lng === undefined) return [];
-      const distanceKm = distanceToPathKm({ lat, lng }, path);
-      if (distanceKm > ROAD_EVENT_CORRIDOR_KM) return [];
-      return [
-        {
-          source,
-          road: text(event.RoadwayName) ?? "",
-          description: text(event.Description) ?? text(event.EventType) ?? "",
-          distanceKm,
-        },
-      ];
-    });
+      if (lat === undefined || lng === undefined) continue;
+      const distanceKm = distanceKmTo({ lat, lng }, ROAD_EVENT_CORRIDOR_KM);
+      if (!Number.isFinite(distanceKm)) continue;
+      events.push({
+        source,
+        road: text(event.RoadwayName) ?? "",
+        description: text(event.Description) ?? text(event.EventType) ?? "",
+        distanceKm,
+      });
+    }
     return {
       feed: {
         source,
@@ -148,9 +172,13 @@ export function parseIbiEvents(
 /**
  * Nearest vertex distance to the Route for a Point or LineString geography.
  * Reads `[longitude, latitude]` positions one at a time, skips malformed or
- * out-of-range ones, and keeps Infinity when there is no usable position.
+ * out-of-range ones, and keeps Infinity when no usable position is in the corridor.
  */
-function nearestEventKm(geography: Json, path: readonly LatLng[]): number {
+async function nearestEventKm(
+  geography: Json,
+  distanceKmTo: ReturnType<typeof indexPath>,
+  turn: ReturnType<typeof readingTurns>,
+): Promise<number> {
   const positions =
     geography.type === "Point"
       ? [geography.coordinates]
@@ -159,12 +187,17 @@ function nearestEventKm(geography: Json, path: readonly LatLng[]): number {
         : [];
   let nearest = Infinity;
   for (const position of positions) {
+    const pause = turn();
+    if (pause) await pause;
     if (!Array.isArray(position)) continue;
     const lng = num(position[0]);
     const lat = num(position[1]);
     if (lng === undefined || lat === undefined) continue;
     if (lng < -180 || lng > 180 || lat < -90 || lat > 90) continue;
-    const distanceKm = distanceToPathKm({ lat, lng }, path);
+    const distanceKm = distanceKmTo(
+      { lat, lng },
+      Math.min(nearest, ROAD_EVENT_CORRIDOR_KM),
+    );
     if (distanceKm < nearest) {
       nearest = distanceKm;
       if (nearest === 0) break;
@@ -173,11 +206,11 @@ function nearestEventKm(geography: Json, path: readonly LatLng[]): number {
   return nearest;
 }
 
-export function parseOpen511Events(
+export async function parseOpen511Events(
   status: number,
   json: unknown,
   path: readonly LatLng[],
-): FeedResult {
+): Promise<FeedResult> {
   const items = asObject(json).events;
   if (status !== 200 || !Array.isArray(items)) {
     return {
@@ -189,22 +222,26 @@ export function parseOpen511Events(
       events: [],
     };
   }
-  const events = items.flatMap((item: unknown): RoadEvent[] => {
+  const distanceKmTo = indexPath(path);
+  const turn = readingTurns();
+  const events: RoadEvent[] = [];
+  for (const item of items as unknown[]) {
     const event = asObject(item);
     // ponytail: nearest vertex of a LineString, not nearest point on its segments
-    const distanceKm = nearestEventKm(asObject(event.geography), path);
-    if (!Number.isFinite(distanceKm) || distanceKm > ROAD_EVENT_CORRIDOR_KM)
-      return [];
+    const distanceKm = await nearestEventKm(
+      asObject(event.geography),
+      distanceKmTo,
+      turn,
+    );
+    if (!Number.isFinite(distanceKm)) continue;
     const roads: unknown[] = Array.isArray(event.roads) ? event.roads : [];
-    return [
-      {
-        source: "road_bc",
-        road: text(asObject(roads[0]).name) ?? "",
-        description: text(event.description) ?? text(event.headline) ?? "",
-        distanceKm,
-      },
-    ];
-  });
+    events.push({
+      source: "road_bc",
+      road: text(asObject(roads[0]).name) ?? "",
+      description: text(event.description) ?? text(event.headline) ?? "",
+      distanceKm,
+    });
+  }
   return {
     feed: {
       source: "road_bc",

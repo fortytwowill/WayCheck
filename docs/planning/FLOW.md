@@ -12,7 +12,7 @@ This file owns the screens and the steps people take, on both surfaces: the Trav
 | Enrolled Traveller | Texts `JOURNEY` to the Company's number |
 | Monitor or Approver | A text or call from Waycheck, or the Console after sign-in |
 | Admin | `/`, which redirects to `/console/live-board`, then to `/sign-in` when signed out |
-| Unknown phone number | The text is logged. No reply is sent |
+| Unknown phone number | That a text came is recorded, without its words. No reply is sent |
 
 ## Screens
 
@@ -109,10 +109,10 @@ A Company whose messaging check has never run can start Journeys (`src/server/in
 ### Approval
 
 1. Needed when the Risk Score is above 5, phone coverage is no or unsure, part of the drive is outside the Daylight Window, or sun times could not be confirmed.
-2. The top Approver gets a text with the reasons and answers YES or NO. An unclear answer gets a reminder.
-3. After 15 minutes of silence the next Approver on the list is asked. When nobody is left, it is denied.
+2. The top Approver gets a text with the reasons and a number, and answers YES or NO with that number. The number can be left out while one Approval is waiting. An unclear answer gets a reminder, and an answer without a number while several are waiting gets the list.
+3. After 15 minutes of silence, or at once if the Approver is removed from the list, the next Approver who has not been asked is asked. When nobody is left, it is denied.
 4. With no Approver on the list, it is denied at once.
-5. Approved: the Traveller is told to text START. Denied: the Journey is cancelled and the Traveller is told. The Monitor is not texted.
+5. Approved: the Traveller is told to text START. The Approval covers a START within 60 minutes of the approved departure, for the reasons given. Any other START that needs Approval asks again. Denied: the Journey is cancelled and the Traveller is told. The Monitor is not texted.
 
 ### A missed Check-in
 
@@ -171,7 +171,7 @@ Every failure shows the server's sentence when there is one. No connection shows
 
 | Action | Checked | While loading | Success | Error | Next screen |
 | --- | --- | --- | --- | --- | --- |
-| Email me a sign-in link | Email format | Button spinner | "Check your inbox" | "Sign-in problem" in red | Same page; the link opens the Live Board |
+| Email me a sign-in link | Email format; 3 links per email address in 5 minutes | Button spinner | "Check your inbox", whether or not the address has Console access | "Sign-in problem" in red | Same page; the link opens the Live Board |
 | Use a different email | None | None | Form returns | None | Same page |
 | Open a used or expired sign-in link | Link | Logo screen | Live Board | "That sign-in link did not work" | `/sign-in` |
 | Send for review (Enrolment) | Name, number, email, consent; emergency contact with a different number, or duties accepted | Button spinner | "Your details are with your Admin for review" | Sentence for the first wrong field | Same page |
@@ -184,7 +184,7 @@ Every failure shows the server's sentence when there is one. No connection shows
 | Refresh | Session | Button spinner, up to 20 seconds | Board reloads and the Watchdog runs a check | Stale warning in red; yellow notice when the Watchdog does not answer in 10 seconds | Same page |
 | Show phone number | None | None | Number appears as a call link | None | Same page |
 | Risk evaluation | Company, Journey | "Loading the evaluation" | Answers, points and sources side by side | Red alert | Dialog |
-| Timeline | Company, Journey | "Loading the timeline" | Emergency contact and every event | Red alert | Dialog |
+| Timeline | Company, Journey | "Loading the timeline" | Every event, and the emergency contact for an Admin or Monitor | Red alert | Dialog |
 | Acknowledge all flagged Check-ins | Admin or Monitor; Journey underway; something flagged | No spinner | Green notice; yellow when already acknowledged | Red notice | Board reloads |
 | Acknowledge one alert | Admin or Monitor; alert still open | No spinner | Green or yellow notice | Red notice | Board reloads |
 | Add time | Admin or Monitor; time later than now and the current arrival; at most 14 hours from the start; reason 1 to 500 characters | Button spinner | "Arrival moved to …", and whether an Approver was asked | Red alert in the dialog | Board reloads |
@@ -212,7 +212,7 @@ Every failure shows the server's sentence when there is one. No connection shows
 | Save services | Admin; key 8 to 200 characters, no spaces | Button spinner | "Services saved." | Red notice | Same page |
 | Test, or Send test email | Admin; a saved value | Button spinner | Icon and sentence beside the button | Icon and sentence | Same page |
 | Move up or down | Admin; list not changed by someone else | Shown at once | Order saved | Order returns and a red notice | Same page |
-| Remove from list | Admin; confirmation; not the last Monitor | Button spinner | Removed, and Console access ends | Red alert in the dialog | Same page |
+| Remove from list | Admin; confirmation; not the last Monitor | Button spinner | Removed, and Console access ends. An Approval waiting on a removed Approver goes to the next one | Red alert in the dialog | Same page |
 | Save Watchdog interval | Platform operator; 15 to 300 seconds | Button spinner | "Watchdog interval saved." | Field disabled for others | Same page |
 | Save acknowledgement wait | Admin; 1 to 60 minutes | Button spinner | "Monitor acknowledgement wait saved." | Red notice | Same page |
 

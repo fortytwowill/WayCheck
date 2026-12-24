@@ -47,7 +47,7 @@ export async function devDeps(): Promise<Deps> {
     db: getDb(config.databaseUrl).db,
     clock: systemClock,
     log,
-    gateway: new FakeGateway({ log }),
+    gateway: new FakeGateway({ log, showBodies: true }),
     mailer: createMailer(getConfig(), log),
     config,
     enqueue: boss.enqueue,

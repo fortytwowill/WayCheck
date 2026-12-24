@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { isAdmin } from "@/server/console/access";
+import { canActOnJourneys, isAdmin } from "@/server/console/access";
 import { ADMIN_ONLY, consoleGate, readJson } from "@/server/console/api";
 import { noStoreJson } from "@/server/web-response";
 import { sendInvitation } from "@/server/console/enrolment";
@@ -13,7 +13,8 @@ import { webDeps } from "@/server/web-deps";
  * Enrolment from the Console (`GLOSSARY.md`): the invitations an Admin has
  * sent, the details waiting for review, and the Travellers Waycheck serves.
  * Admins get all of it. Monitors and Approvers get the Travellers list only,
- * without email addresses. POST sends an invitation for a Traveller, Monitor
+ * without email addresses. Emergency contacts go to the roles that call people:
+ * an Approver's list leaves them out. POST sends an invitation for a Traveller, Monitor
  * or Approver by text, email or both. Admin only.
  */
 
@@ -30,15 +31,20 @@ export async function GET(request: Request): Promise<Response> {
   const travellers = await listTravellers(deps.db, access.companyId);
 
   if (!isAdmin(access.role)) {
+    const callsPeople = canActOnJourneys(access.role);
     return noStoreJson({
       manage: false,
       travellers: travellers.map((who) => ({
         personId: who.id,
         name: who.name,
         phone: who.phone,
-        emergencyContactName: who.emergencyContactName,
-        emergencyContactPhone: who.emergencyContactPhone,
-        emergencyContactRelationship: who.emergencyContactRelationship,
+        ...(callsPeople
+          ? {
+              emergencyContactName: who.emergencyContactName,
+              emergencyContactPhone: who.emergencyContactPhone,
+              emergencyContactRelationship: who.emergencyContactRelationship,
+            }
+          : {}),
       })),
     });
   }

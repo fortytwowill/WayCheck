@@ -9,10 +9,12 @@ import {
   vi,
 } from "vitest";
 
+import { requestDepartureApproval } from "@/server/approval-flow";
 import { getConfig, resetConfigCache } from "@/server/config";
 import { openCredential } from "@/server/crypto/credentials";
 import { appendToList } from "@/server/db/repo/person";
 import {
+  approval,
   authMember,
   authOrganization,
   authSession,
@@ -189,6 +191,31 @@ describe("the settings API", () => {
     expect(rows[0]?.twilioAuthTokenEncrypted).not.toBe(
       CREDENTIALS.twilioAuthToken,
     );
+  });
+
+  // protects: saving a key again stores it in the current format, bound to this Company
+  // fails_when: the row keeps the earlier format, or another Company could open the new one
+  // no_claim: a key nobody saves again stays in the earlier format, which still opens
+  it("stores a saved token in the current format, for this Company only", async () => {
+    await harness.db.insert(companyCredential).values({
+      companyId: fixture.company.id,
+      twilioAccountSid: CREDENTIALS.twilioAccountSid,
+      twilioAuthTokenEncrypted: "c3RvcmVkIGJlZm9yZSB0aGUgZm9ybWF0IG5hbWVk",
+      updatedBy: "user-admin",
+      updatedAt: now,
+    });
+    const saved = await credentialsPut(settingsRequest("PUT", CREDENTIALS));
+    expect(saved.status).toBe(200);
+
+    const [row] = await harness.db.select().from(companyCredential);
+    const sealed = row?.twilioAuthTokenEncrypted ?? "";
+    expect(sealed.startsWith("v2:")).toBe(true);
+    expect(openCredential(getConfig(), fixture.company.id, sealed)).toBe(
+      CREDENTIALS.twilioAuthToken,
+    );
+    expect(() =>
+      openCredential(getConfig(), crypto.randomUUID(), sealed),
+    ).toThrow();
   });
 
   /**
@@ -414,6 +441,56 @@ describe("the settings API", () => {
     );
   });
 
+  // protects: removing an Approver in Settings sends the Approval waiting on them to the next one
+  // fails_when: the next Approver is not asked, or the text or its timeout is never queued
+  // no_claim: does not cover the answer (approval.test.ts) or real pg-boss
+  it("hands a removed Approver's waiting Approval to the next one", async () => {
+    const alex = await addContact("approver", "Alex Approver", "+14035550104");
+    const pat = await addContact("approver", "Pat Approver", "+14035550105");
+    const [ready] = await harness.db
+      .insert(journey)
+      .values({
+        companyId: fixture.company.id,
+        travellerId: fixture.traveller.id,
+        monitorId: fixture.monitor.id,
+        state: "ready",
+        plannedDeparture: now,
+        expectedArrival: new Date(now.getTime() + 3600_000),
+      })
+      .returning();
+    await requestDepartureApproval(
+      {
+        exec: harness.db,
+        jobs: [],
+        now,
+        config: harness.config,
+        log: harness.log,
+      },
+      ready!,
+      {
+        departure: now,
+        arrival: new Date(now.getTime() + 3600_000),
+        reasons: ["phone_coverage"],
+      },
+    );
+
+    const response = await fallbackRemove(
+      fallbackRequest(
+        "DELETE",
+        undefined,
+        `?ladder=approver&personId=${alex}`,
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    const [waiting] = await harness.db.select().from(approval);
+    expect(waiting).toMatchObject({ state: "pending", askedPersonId: pat });
+    expect(harness.enqueued.map((job) => job.queue)).toEqual([
+      "message.send",
+      "approval.timeout",
+    ]);
+  });
+
   it("refuses to remove the only Monitor and changes nothing", async () => {
     const response = await fallbackRemove(
       fallbackRequest(
@@ -519,18 +596,22 @@ describe("outside services", () => {
     const [row] = await harness.db.select().from(companyCredential);
     const config = getConfig();
     expect(row?.googleMapsKeyEncrypted).not.toBe(KEYS.googleMapsKey);
-    expect(openCredential(config, row?.googleMapsKeyEncrypted ?? "")).toBe(
-      KEYS.googleMapsKey,
-    );
-    expect(openCredential(config, row?.roadAlbertaKeyEncrypted ?? "")).toBe(
-      KEYS.roadAlbertaKey,
-    );
     expect(
-      openCredential(config, row?.roadSaskatchewanKeyEncrypted ?? ""),
+      openCredential(config, fixture.company.id, row?.googleMapsKeyEncrypted ?? ""),
+    ).toBe(KEYS.googleMapsKey);
+    expect(
+      openCredential(config, fixture.company.id, row?.roadAlbertaKeyEncrypted ?? ""),
+    ).toBe(KEYS.roadAlbertaKey);
+    expect(
+      openCredential(
+        config,
+        fixture.company.id,
+        row?.roadSaskatchewanKeyEncrypted ?? "",
+      ),
     ).toBe(KEYS.roadSaskatchewanKey);
-    expect(openCredential(config, row?.roadManitobaKeyEncrypted ?? "")).toBe(
-      KEYS.roadManitobaKey,
-    );
+    expect(
+      openCredential(config, fixture.company.id, row?.roadManitobaKeyEncrypted ?? ""),
+    ).toBe(KEYS.roadManitobaKey);
     expect(row?.roadBcEnabled).toBe(true);
 
     const response = await settingsGet(settingsRequest("GET"));
@@ -664,9 +745,9 @@ describe("Company email (Resend)", () => {
 
     const [row] = await harness.db.select().from(companyCredential);
     expect(row?.resendApiKeyEncrypted).not.toBe(RESEND_KEY);
-    expect(openCredential(getConfig(), row?.resendApiKeyEncrypted ?? "")).toBe(
-      RESEND_KEY,
-    );
+    expect(
+      openCredential(getConfig(), fixture.company.id, row?.resendApiKeyEncrypted ?? ""),
+    ).toBe(RESEND_KEY);
 
     const raw = await (await settingsGet(settingsRequest("GET"))).text();
     expect(raw).not.toContain(RESEND_KEY);

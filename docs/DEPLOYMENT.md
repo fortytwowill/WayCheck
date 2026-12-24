@@ -27,7 +27,7 @@ app container gets it through `env_file`.
 | `POSTGRES_PASSWORD`                                                   | database password; `DATABASE_URL` is built from it                                                                               |
 | `BETTER_AUTH_SECRET`                                                  | at least 32 characters (`openssl rand -hex 32`)                                                                                  |
 | `WAYCHECK_CREDENTIALS_KEY`                                            | at least 16 characters. Changing it makes every stored Company credential unreadable                                             |
-| `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go                                                                                                      |
+| `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go. To sign in, this address needs a Console user like anybody else                                    |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Resend: `smtp.resend.com`, `465`, `true`, `resend`, the API key (ADR 0009)                                                       |
 | `MAIL_FROM`                                                           | sender address on a domain verified in Resend                                                                                    |
 | `PUBLIC_BASE_URL`                                                     | the HTTPS address users reach                                                                                                    |
@@ -41,14 +41,25 @@ and cannot be overridden by the env file. The web service publishes port 3000 on
 `127.0.0.1` only (`WEB_PORT` changes host port); whatever terminates HTTPS on
 the host forwards to it. Generate `BUG_REPORT_PROXY_SECRET` with
 `openssl rand -hex 32` and configure that same value in the web environment
-and the HTTPS proxy's secret store. For every bug-report request, the proxy
+and the HTTPS proxy's secret store. For every request under `/api/`, the proxy
 must overwrite `X-Real-IP` with the connecting client's address and overwrite
 `X-Waycheck-Proxy-Secret` with the shared secret; never pass either
-client-supplied header through. Production rejects missing or incorrect proxy
-secrets and refuses to start without the configured secret. Local development
+client-supplied header through. Production rejects bug reports with a missing or
+incorrect proxy secret and refuses to start without the configured secret. Crash
+reports and sign-in requests are accepted without the two headers, but then every
+visitor shares one rate limit instead of having their own. Local development
 without that secret stores the IP as `unknown` rather than trusting the
 client-supplied address. Next.js does not expose the network peer address in a
 Route Handler, so it cannot safely derive the IP itself.
+
+`next.config.ts` sends the security headers with every answer: a Content Security
+Policy, `X-Frame-Options: DENY`, `X-Content-Type-Options`, `Referrer-Policy`,
+`Permissions-Policy` and `Strict-Transport-Security` (one year, this host only).
+The proxy must pass them through unchanged. A page that loads something from
+another origin needs that origin added to the policy first.
+
+No route reads a body over 4 MiB (`src/server/config.ts`), so the proxy can refuse
+anything larger.
 
 ## Build
 
@@ -198,6 +209,12 @@ $P up -d --no-build web worker watchdog
 The schema is never rolled back automatically. Drizzle migrations only move
 forward; an older image runs against a newer schema only if the migrations in
 between were additive. Otherwise restore the dump taken before the migration.
+
+Changes an image from before them does not know:
+
+- A Company key saved since sealed values were bound to their Company (`v2:`) does
+  not open on an older image, so that Company's texts would fail. Enter the key
+  again in Settings after such a rollback. Keys not saved since still open.
 
 Rolling the source back from Bun to Node and pnpm before the change is committed:
 the two `git show`/`rm` loops in the plan that introduced Bun restore every file

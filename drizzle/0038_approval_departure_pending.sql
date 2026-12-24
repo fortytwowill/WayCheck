@@ -1,0 +1,2 @@
+DROP INDEX "approval_departure_uniq";--> statement-breakpoint
+CREATE UNIQUE INDEX "approval_departure_uniq" ON "approval" USING btree ("journey_id") WHERE "approval"."arrival_extension_id" is null and "approval"."state" = 'pending';

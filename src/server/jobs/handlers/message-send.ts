@@ -12,6 +12,7 @@ import type { MessageLog } from "../../db/schema";
 import type { Deps } from "../../deps";
 import type { Logger } from "../../log";
 import { guardLinkedSend } from "../../monitor-alerts";
+import { redactReason } from "../../redact";
 import { QUEUE_PAYLOADS } from "../queues";
 import { addMinutes } from "../../clock";
 
@@ -168,7 +169,8 @@ async function recordFailedAttempt(
   to: string,
   error: unknown,
 ): Promise<void> {
-  const reason = error instanceof Error ? error.message : String(error);
+  // Stored in `message_log.error` as well as logged.
+  const reason = redactReason(error);
   const giveUp = claimed.attempts >= MAX_SEND_ATTEMPTS;
   const now = deps.clock.now();
 

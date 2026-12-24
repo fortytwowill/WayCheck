@@ -11,9 +11,11 @@ import {
 } from "./message-gateway";
 
 /**
- * The only gateway in the slice. Records every message in memory, prints it
- * through the logger so a manual `bun run sim` run shows the conversation, and can
- * be told to fail so tests exercise the retry path without a network.
+ * The default gateway. Records every message in memory and can be told to fail,
+ * so tests exercise the retry path without a network. It logs each send, and
+ * with `showBodies` the words too, so a manual `bun run sim` run shows the
+ * conversation. Bodies name Travellers and carry their phone numbers, so only a
+ * development process turns that on; elsewhere `message_log` holds the text.
  *
  * Safety invariant 5: development and tests use this, never a real provider.
  */
@@ -28,10 +30,13 @@ export interface PlacedCall extends PlaceCallInput {
 
 export interface FakeGatewayOptions {
   readonly log: Logger;
+  /** Writes each text's body to the log. For development only. Defaults to off. */
+  readonly showBodies?: boolean;
 }
 
 export class FakeGateway implements MessageGateway {
   readonly #log: Logger;
+  readonly #showBodies: boolean;
   readonly #sent: SentMessage[] = [];
   readonly #calls: PlacedCall[] = [];
   #failuresLeft = 0;
@@ -52,6 +57,7 @@ export class FakeGateway implements MessageGateway {
 
   constructor(options: FakeGatewayOptions) {
     this.#log = options.log;
+    this.#showBodies = options.showBodies ?? false;
   }
 
   /** Every message that was accepted, oldest first. Failures are not recorded. */
@@ -104,13 +110,13 @@ export class FakeGateway implements MessageGateway {
     const providerSid = `FAKE-${this.#run}-${String(this.#counter).padStart(4, "0")}`;
     this.#sent.push({ ...input, providerSid });
 
-    // The body is Waycheck's own copy, not a Traveller's text, so it is safe to
-    // print. The logger masks `to` and `from`.
+    // The logger masks `to` and `from`, but a body names people in free text.
     this.#log.info("FakeGateway sent", {
       to: input.to,
       from: input.from,
       providerSid,
-      body: input.body,
+      bodyLength: input.body.length,
+      ...(this.#showBodies ? { body: input.body } : {}),
     });
 
     return { providerSid };

@@ -1,9 +1,11 @@
 import { z } from "zod";
 
+import { RECEIPT_SID_RETRIES, RECEIPT_SID_RETRY_MS } from "@/server/config";
 import {
   findCompanyIdByProviderSid,
   recordDeliveryReceipt,
 } from "@/server/db/repo/message-log";
+import type { Database } from "@/server/db/client";
 import type { MessageLog } from "@/server/db/schema";
 import {
   mapCallStatus,
@@ -82,6 +84,24 @@ function readReceipt(
   };
 }
 
+/**
+ * The Company whose send this SID names. The provider can report on a send before
+ * the worker has written the SID it was given, so an unknown one is looked up a
+ * few times more. Twilio does not repeat a refused receipt by default, and losing
+ * an `undelivered` one would hold the next rung back for the whole delivery wait.
+ */
+async function companyOfReceipt(
+  db: Database,
+  sid: string,
+): Promise<string | undefined> {
+  let companyId = await findCompanyIdByProviderSid(db, sid);
+  for (let tries = 0; !companyId && tries < RECEIPT_SID_RETRIES; tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, RECEIPT_SID_RETRY_MS));
+    companyId = await findCompanyIdByProviderSid(db, sid);
+  }
+  return companyId;
+}
+
 export async function POST(request: Request): Promise<Response> {
   const context = webContext();
   const { log } = context;
@@ -93,7 +113,7 @@ export async function POST(request: Request): Promise<Response> {
     (params) => {
       const sid = params.MessageSid ?? params.CallSid;
       return sid
-        ? findCompanyIdByProviderSid(context.db, sid)
+        ? companyOfReceipt(context.db, sid)
         : Promise.resolve(undefined);
     },
   );

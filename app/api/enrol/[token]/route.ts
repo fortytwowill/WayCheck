@@ -1,8 +1,8 @@
-import { noStoreJson } from "@/server/web-response";
-import { z } from "zod";
-
+import { SMALL_FORM_MAX_BYTES } from "@/server/config";
 import { submitEnrolment } from "@/server/console/enrolment";
+import { BodyTooLargeError, readBoundedJson } from "@/server/http-body";
 import { webDeps } from "@/server/web-deps";
+import { bodyTooLarge, noStoreJson } from "@/server/web-response";
 
 /**
  * The public enrolment form's submit. No session: the link's token is the
@@ -18,8 +18,9 @@ export async function POST(
 ): Promise<Response> {
   let raw: unknown;
   try {
-    raw = z.unknown().parse(await request.json());
-  } catch {
+    raw = await readBoundedJson(request, SMALL_FORM_MAX_BYTES);
+  } catch (error: unknown) {
+    if (error instanceof BodyTooLargeError) return bodyTooLarge();
     return noStoreJson({ error: "Fill in every field." }, 400);
   }
 

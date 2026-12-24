@@ -19,11 +19,12 @@ import {
   type Person,
 } from "@/server/db/schema";
 import { approvalAnswerAck, approvalReprompt } from "@/server/domain/messages";
-import { askApprover } from "@/server/approval-flow";
-import { findList } from "@/server/db/repo/person";
+import { askApprover, removeApprover } from "@/server/approval-flow";
+import { appendToList, findList } from "@/server/db/repo/person";
 import { handleInbound } from "@/server/inbound/handle-inbound";
 import { runApprovalTimeout } from "@/server/jobs/handlers/approval-timeout";
 import type { PendingJob } from "@/server/jobs/queues";
+import { enqueueAll } from "@/server/outbox";
 
 import {
   createHarness,
@@ -41,7 +42,8 @@ import {
  *     recorded once, however an answer and a timeout interleave
  *   fails_when: a late or repeated text flips a decided Approval, an Approver
  *     who was never asked can decide, a timeout asks the wrong person, or an
- *     Approval stays pending after the Journey closes
+ *     Approval stays pending after the Journey closes, or someone taken off the
+ *     Approver list can still decide
  *   no_claim: does not prove a text reaches a phone (FakeGateway), the Console
  *     route that opens the Approval, or real pg-boss scheduling
  */
@@ -131,11 +133,11 @@ beforeEach(async () => {
 });
 
 /** An extension to 5 h with an Approval open and the first Approver asked, as the Console route leaves it. */
-async function openApproval(): Promise<Approval> {
+async function openApproval(of: Journey = underway): Promise<Approval> {
   const extension = await insertArrivalExtension(
     harness.db,
     {
-      journeyId: underway.id,
+      journeyId: of.id,
       seq: 1,
       requestedByUserId: "auth-monitor",
       previousArrival: new Date(START.getTime() + 180 * 60_000),
@@ -150,7 +152,7 @@ async function openApproval(): Promise<Approval> {
     harness.db,
     {
       companyId: fixture.company.id,
-      journeyId: underway.id,
+      journeyId: of.id,
       arrivalExtensionId: extension.id,
     },
     START,
@@ -276,6 +278,7 @@ describe("an Approver answers", () => {
         travellerName: "Taylor Traveller",
         newArrival: new Date(START.getTime() + 300 * 60_000),
         zone: fixture.company.timeZone,
+        reference: pending.reference,
       }),
     );
   });
@@ -298,6 +301,95 @@ describe("an Approver answers", () => {
 
     expect(result).toEqual({ handled: false, reason: "no_pending_approval" });
     expect((await reread(pending.id)).state).toBe("pending");
+  });
+});
+
+describe("an Approver asked about two Approvals", () => {
+  let mine: Approval;
+  let other: Approval;
+
+  beforeEach(async () => {
+    const [kim] = await harness.db
+      .insert(person)
+      .values({
+        companyId: fixture.company.id,
+        name: "Kim Traveller",
+        phone: "+14035550107",
+        role: "traveller",
+        consent: "granted",
+      })
+      .returning();
+    const [second] = await harness.db
+      .insert(journey)
+      .values({
+        companyId: fixture.company.id,
+        travellerId: kim!.id,
+        monitorId: fixture.monitor.id,
+        state: "underway",
+        startPoint: "Calgary",
+        destination: "Banff",
+        plannedDeparture: START,
+        expectedArrival: new Date(START.getTime() + 180 * 60_000),
+        startedAt: START,
+        riskScore: 5,
+      })
+      .returning();
+    mine = await openApproval();
+    other = await openApproval(second!);
+  });
+
+  // protects: a bare answer is never applied to one of several Approvals by guess
+  // fails_when: either Approval changes, or the Approver is not told how to name one
+  // no_claim: does not cover an Approver who names the wrong number
+  it.each(["YES", "no"])("decides neither on a bare %s", async (answer) => {
+    expect(await textFrom(FIRST, answer)).toEqual({ handled: true });
+
+    expect((await reread(mine.id)).state).toBe("pending");
+    expect((await reread(other.id)).state).toBe("pending");
+    expect(await outbound("approval_answer_ack")).toHaveLength(0);
+    const [ask, ...extra] = await outbound("approval_reprompt");
+    expect(extra).toHaveLength(0);
+    for (const waiting of [mine, other]) {
+      expect(ask?.body).toContain(`YES ${String(waiting.reference)}`);
+      expect(ask?.body).toContain(`NO ${String(waiting.reference)}`);
+    }
+    expect(ask?.body).toContain("Taylor Traveller");
+    expect(ask?.body).toContain("Kim Traveller");
+  });
+
+  // protects: the number in the request picks the Approval, older or newer
+  // fails_when: the other one is decided, or the request does not carry the number
+  // no_claim: does not cover numbers of another Company (see the next test)
+  it("decides the one that is named", async () => {
+    const requests = await outbound("approval_request");
+    expect(requests.map((row) => row.body)).toEqual([
+      expect.stringContaining(`YES ${String(mine.reference)} to approve`),
+      expect.stringContaining(`YES ${String(other.reference)} to approve`),
+    ]);
+
+    await textFrom(FIRST, `no ${String(mine.reference)}.`);
+    expect((await reread(mine.id)).state).toBe("denied");
+    expect((await reread(other.id)).state).toBe("pending");
+
+    // One is left, so a bare answer is clear again.
+    await textFrom(FIRST, "YES");
+    expect((await reread(other.id)).state).toBe("approved");
+  });
+
+  // protects: a number that is not one of this Approver's waiting Approvals decides nothing
+  // fails_when: it falls back to another Approval
+  // no_claim: does not tell the Approver whether the number exists
+  it("decides nothing on a number that is not waiting", async () => {
+    await textFrom(FIRST, `YES ${String(other.reference + 1000)}`);
+
+    expect((await reread(mine.id)).state).toBe("pending");
+    expect((await reread(other.id)).state).toBe("pending");
+    expect(await outbound("approval_reprompt")).toHaveLength(1);
+
+    await textFrom(FIRST, `YES ${String(mine.reference)}`);
+    await textFrom(FIRST, `NO ${String(mine.reference)}`);
+    expect((await reread(mine.id)).state).toBe("approved");
+    expect((await reread(other.id)).state).toBe("pending");
   });
 });
 
@@ -413,5 +505,121 @@ describe("a Journey that closes", () => {
       .from(approval)
       .where(eq(approval.id, pending.id));
     expect(rows[0]?.decidedAt).not.toBeNull();
+  });
+});
+
+describe("an Approver removed from the list", () => {
+  /** Settings removes one Approver, as `DELETE /api/console/contacts` does. */
+  async function remove(who: Person): Promise<void> {
+    const jobs: PendingJob[] = [];
+    await harness.db.transaction((tx) =>
+      removeApprover(
+        {
+          exec: tx,
+          jobs,
+          now: harness.clock.now(),
+          config: harness.config,
+          log: harness.log,
+        },
+        fixture.company.id,
+        who.id,
+      ),
+    );
+    await enqueueAll(harness.deps.enqueue, jobs);
+  }
+
+  // protects: only a person on the Approver list now can decide, whatever they were asked before
+  // fails_when: a YES or NO from the removed person changes the Approval, or gets a reply
+  // no_claim: does not cover an Approver removed and later invited again, who counts again
+  it.each(["YES", "NO"])("cannot decide with %s", async (answer) => {
+    const pending = await openApproval();
+    await remove(alex);
+
+    expect(await textFrom(FIRST, answer)).toEqual({
+      handled: false,
+      reason: "no_pending_approval",
+    });
+    expect((await reread(pending.id)).state).toBe("pending");
+    expect(await outbound("approval_answer_ack")).toHaveLength(0);
+  });
+
+  // protects: the Approval waiting on them goes to the next Approver at once, with a full wait of their own
+  // fails_when: nobody is asked until the old timeout, the old timeout cuts the new wait short, or the next answer is refused
+  // no_claim: does not cover real scheduling
+  it("hands the Approval to the next Approver at once", async () => {
+    const pending = await openApproval();
+    await remove(alex);
+
+    expect(await reread(pending.id)).toMatchObject({
+      state: "pending",
+      askedPersonId: pat.id,
+      askedPosition: 2,
+    });
+    expect((await outbound("approval_request")).map((r) => r.personId)).toEqual(
+      [alex.id, pat.id],
+    );
+    expect(
+      harness.enqueued.filter((job) => job.queue === "approval.timeout"),
+    ).toHaveLength(1);
+
+    await runApprovalTimeout(harness.deps, {
+      approvalId: pending.id,
+      position: 1,
+    });
+    expect((await reread(pending.id)).state).toBe("pending");
+
+    await textFrom(SECOND, "YES");
+    expect(await reread(pending.id)).toMatchObject({
+      state: "approved",
+      decidedByPersonId: pat.id,
+    });
+  });
+
+  // protects: with nobody left to ask, the Monitor is alerted at the removal, not a timeout later
+  // fails_when: the Approval stays pending, or no alert is queued
+  // no_claim: does not cover the alert's delivery
+  it("denies at once and alerts the Monitor when nobody is left", async () => {
+    const pending = await openApproval();
+    await remove(pat);
+    expect((await reread(pending.id)).askedPersonId).toBe(alex.id);
+    await remove(alex);
+
+    expect(await reread(pending.id)).toMatchObject({
+      state: "denied",
+      denialCause: "no_approver",
+    });
+    expect(await outbound("monitor_alert_extension_denied")).toHaveLength(1);
+  });
+
+  // protects: a removal closes the gap in the list without anyone being passed over
+  // fails_when: the third Approver is never asked because the positions moved up
+  // no_claim: does not cover a reorder
+  it("still asks everyone left, in order", async () => {
+    const [kim] = await harness.db
+      .insert(person)
+      .values({
+        companyId: fixture.company.id,
+        name: "Kim Approver",
+        phone: "+14035550106",
+        role: "approver",
+        consent: "granted",
+      })
+      .returning();
+    await appendToList(harness.db, fixture.company.id, "approver", kim!.id);
+    const pending = await openApproval();
+    await remove(alex);
+    await runApprovalTimeout(harness.deps, {
+      approvalId: pending.id,
+      position: 2,
+    });
+
+    expect((await outbound("approval_request")).map((r) => r.personId)).toEqual(
+      [alex.id, pat.id, kim!.id],
+    );
+    expect(await reread(pending.id)).toMatchObject({
+      state: "pending",
+      askedPersonId: kim!.id,
+      askedPosition: 3,
+    });
   });
 });

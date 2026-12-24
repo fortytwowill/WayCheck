@@ -113,7 +113,11 @@ export async function PUT(request: Request): Promise<Response> {
       {
         twilioAccountSid: body.twilioAccountSid,
         // Sealed before it touches a row; the plaintext never persists.
-        twilioAuthTokenEncrypted: sealCredential(config, body.twilioAuthToken),
+        twilioAuthTokenEncrypted: sealCredential(
+          config,
+          access.companyId,
+          body.twilioAuthToken,
+        ),
         updatedBy: access.userId,
       },
       now,

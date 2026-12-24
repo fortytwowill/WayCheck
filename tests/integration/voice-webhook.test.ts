@@ -79,7 +79,11 @@ beforeEach(async () => {
     fixture.company.id,
     {
       twilioAccountSid: "AC00000000000000000000000000000000",
-      twilioAuthTokenEncrypted: sealCredential(harness.config, AUTH_TOKEN),
+      twilioAuthTokenEncrypted: sealCredential(
+        harness.config,
+        fixture.company.id,
+        AUTH_TOKEN,
+      ),
       updatedBy: "test",
     },
     NOW,

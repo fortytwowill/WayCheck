@@ -71,7 +71,7 @@ export async function POST(request: Request): Promise<Response> {
         detail: "Your sign-in has no email address.",
       });
     const mailer = createCompanyMailer(
-      { apiKey: openCredential(config, sealedKey), from },
+      { apiKey: openCredential(config, access.companyId, sealedKey), from },
       log,
     );
     try {
@@ -96,7 +96,7 @@ export async function POST(request: Request): Promise<Response> {
     if (typeof sealed !== "string" || sealed === "") {
       return noStoreJson({ ok: false, detail: "No key is saved yet." });
     }
-    key = openCredential(config, sealed);
+    key = openCredential(config, access.companyId, sealed);
   }
 
   const result = await probeSource(body.source, {

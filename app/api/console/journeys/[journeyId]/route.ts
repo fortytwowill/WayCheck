@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { systemClock } from "@/server/clock";
+import { canActOnJourneys } from "@/server/console/access";
 import { consoleGate } from "@/server/console/api";
 import { noStoreJson } from "@/server/web-response";
 import { webContext } from "@/server/web-context";
@@ -11,7 +12,8 @@ import { OUTCOME_LABELS, reportOutcome } from "@/server/domain/report";
 
 /**
  * One Journey's Timeline, for Monitors, Approvers and Admins of its own Company.
- * A Journey of another Company answers exactly like one that does not exist.
+ * A Journey of another Company answers exactly like one that does not exist. The
+ * emergency contact is null for an Approver, who reads a Journey but calls nobody.
  */
 
 export const dynamic = "force-dynamic";
@@ -53,11 +55,9 @@ export async function GET(
     riskScore: j.riskScore,
     closedByName: j.closedByName,
     closeNote: j.closeNote,
-    emergencyContact: await findEmergencyContactForJourney(
-      db,
-      id.data,
-      access.companyId,
-    ),
+    emergencyContact: canActOnJourneys(access.role)
+      ? await findEmergencyContactForJourney(db, id.data, access.companyId)
+      : null,
     timeline: buildJourneyTimeline(detail).map((e) => ({
       ...e,
       at: e.at.toISOString(),

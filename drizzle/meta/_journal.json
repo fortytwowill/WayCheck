@@ -260,6 +260,20 @@
       "when": 1797548544214,
       "tag": "0036_auth_global_lookups",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798112443150,
+      "tag": "0037_approval_reference",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798112550032,
+      "tag": "0038_approval_departure_pending",
+      "breakpoints": true
     }
   ]
 }

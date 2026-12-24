@@ -401,8 +401,8 @@ export const journey = pgTable(
 
 /**
  * Sleep and condition answers are sensitive, so they live apart from the
- * Journey with a delete-by date. The retention runner is a later issue; the
- * column records the deadline.
+ * Journey with a delete-by date. The daily
+ * `conditions.purge` job deletes the rows past `retain_until`.
  */
 export const declaredCondition = pgTable(
   "declared_condition",
@@ -549,6 +549,8 @@ export const approval = pgTable(
   "approval",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    /** The number an Approver answers with, as in `YES 41`. Not a secret. */
+    reference: integer("reference").notNull().generatedAlwaysAsIdentity(),
     companyId: uuid("company_id")
       .notNull()
       .references(() => company.id, { onDelete: "restrict" }),
@@ -572,6 +574,7 @@ export const approval = pgTable(
     askedPersonId: uuid("asked_person_id").references(() => person.id, {
       onDelete: "restrict",
     }),
+    /** Which ask of this Approval this is, from 1. Not the list position, which can change. */
     askedPosition: integer("asked_position"),
     askedAt: timestamp("asked_at", { withTimezone: true }),
     decidedByPersonId: uuid("decided_by_person_id").references(
@@ -606,7 +609,7 @@ export const approval = pgTable(
       .where(sql`${t.state} = 'pending'`),
     uniqueIndex("approval_departure_uniq")
       .on(t.journeyId)
-      .where(sql`${t.arrivalExtensionId} is null`),
+      .where(sql`${t.arrivalExtensionId} is null and ${t.state} = 'pending'`),
     tenantPolicy(),
   ],
 ).enableRLS();
@@ -749,7 +752,7 @@ export const messageLog = pgTable(
     companyId: uuid("company_id")
       .notNull()
       .references(() => company.id, { onDelete: "restrict" }),
-    /** Null for an unknown sender, whose text is logged and ignored. */
+    /** Null for an unknown sender, whose text is recorded with an empty body and ignored. */
     personId: uuid("person_id").references(() => person.id, {
       onDelete: "restrict",
     }),

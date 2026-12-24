@@ -171,8 +171,16 @@ export function validSunWindow(
   return { sunrise, sunset };
 }
 
-const KM_PER_DEGREE_LAT = 110.574;
+export const KM_PER_DEGREE_LAT = 110.574;
 const KM_PER_DEGREE_LNG_AT_EQUATOR = 111.32;
+
+/** The length of a degree of longitude at the mean latitude of two points. */
+export function kmPerDegreeLng(a: LatLng, b: LatLng): number {
+  return (
+    KM_PER_DEGREE_LNG_AT_EQUATOR *
+    Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180)
+  );
+}
 
 /**
  * How far a point is from the segment `a`–`b`, in kilometres. Equirectangular
@@ -180,11 +188,9 @@ const KM_PER_DEGREE_LNG_AT_EQUATOR = 111.32;
  * over the hundreds of kilometres a road Journey spans, with no dependency.
  */
 export function distanceToSegmentKm(p: LatLng, a: LatLng, b: LatLng): number {
-  const kmPerDegreeLng =
-    KM_PER_DEGREE_LNG_AT_EQUATOR *
-    Math.cos((((a.lat + b.lat) / 2) * Math.PI) / 180);
+  const lngKm = kmPerDegreeLng(a, b);
   const project = (q: LatLng) => ({
-    x: q.lng * kmPerDegreeLng,
+    x: q.lng * lngKm,
     y: q.lat * KM_PER_DEGREE_LAT,
   });
 

@@ -75,7 +75,9 @@ export async function handleInbound(
       {
         companyId: company.id,
         personId: sender?.id ?? null,
-        body: msg.body,
+        // A stranger's words are not Waycheck's to keep: the row records that a
+        // text came, and its SID still stops a redelivery.
+        body: sender ? msg.body : "",
         providerSid: msg.providerSid,
       },
       now,

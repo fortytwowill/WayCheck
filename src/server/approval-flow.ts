@@ -3,16 +3,19 @@ import {
   findDepartureApproval,
   findPendingApprovalForJourney,
   insertPendingApproval,
+  listAskedPersonIds,
+  lockPendingApprovalsAsking,
   markAsked,
   transitionApproval,
 } from "./db/repo/approval";
 import { findArrivalExtensionById } from "./db/repo/arrival-extension";
 import {
+  findById as findJourneyById,
   findJourneyParties,
   transitionJourney,
   type JourneyParties,
 } from "./db/repo/journey";
-import { findList, type ListEntry } from "./db/repo/person";
+import { findList, removeFromList, type ListEntry } from "./db/repo/person";
 import { findSourceCheck } from "./db/repo/source-check";
 import type {
   Approval,
@@ -50,7 +53,7 @@ import type { PendingJob } from "./jobs/queues";
 import type { Logger } from "./log";
 import { queueMonitorAlert } from "./monitor-alerts";
 import { queueText } from "./outbox";
-import { addMinutes } from "./clock";
+import { addMinutes, MS_PER_MINUTE } from "./clock";
 
 /**
  * Approval of an Arrival Extension that raised the Risk Score above the
@@ -194,9 +197,34 @@ export async function requestApproval(
 }
 
 /**
- * Opens the Journey's one departure Approval, tells the Traveller, and asks the
- * top Approver. With no Approver it is denied at once. Returns the existing row
- * when one is already open, so a second source check cannot open another.
+ * Whether an approved departure Approval still answers for this drive: it gave
+ * every reason the drive has now, and the departure is within the ready window of
+ * the one the Approver was told about. That window is how far from its planned
+ * departure a Journey may start at all, so an ordinary late START is covered.
+ */
+export function coversDeparture(
+  approval: Approval,
+  request: DepartureRequest,
+  config: Config,
+): boolean {
+  if (approval.state !== "approved") return false;
+  if (!approval.departureAt || !approval.reasons) return false;
+  const given = new Set(parseReasons(approval.reasons));
+  const movedMs = Math.abs(
+    request.departure.getTime() - approval.departureAt.getTime(),
+  );
+  return (
+    movedMs <= config.readyExpiryMin * MS_PER_MINUTE &&
+    request.reasons.every((reason) => given.has(reason))
+  );
+}
+
+/**
+ * Opens a departure Approval, tells the Traveller, and asks the top Approver.
+ * With no Approver it is denied at once. Returns the existing row when one is
+ * waiting or already covers this drive, so a second source check cannot open
+ * another. An approved row that does not cover it stays as the record of what
+ * was approved.
  */
 export async function requestDepartureApproval(
   ctx: ApprovalContext,
@@ -204,7 +232,12 @@ export async function requestDepartureApproval(
   request: DepartureRequest,
 ): Promise<Approval> {
   const existing = await findDepartureApproval(ctx.exec, journey.id);
-  if (existing) return existing;
+  if (
+    existing &&
+    (existing.state === "pending" ||
+      coversDeparture(existing, request, ctx.config))
+  )
+    return existing;
 
   const approval = await insertPendingApproval(
     ctx.exec,
@@ -257,6 +290,7 @@ async function requestBody(
   ctx: ApprovalContext,
   parties: JourneyParties,
   subject: ApprovalSubject,
+  reference: number,
 ): Promise<string> {
   if (subject.kind === "departure") {
     return departureApprovalRequest({
@@ -271,6 +305,7 @@ async function requestBody(
       destination: parties.journey.destination ?? "their destination",
       departure: subject.departureAt,
       arrival: subject.arrivalAt,
+      reference,
     });
   }
   const requesterName = await findConsoleUserName(
@@ -286,7 +321,55 @@ async function requestBody(
     threshold: RISK_SCORE_THRESHOLD_DEFAULT,
     reason: subject.extension.reason,
     zone: parties.company.timeZone,
+    reference,
   });
+}
+
+/**
+ * Leaves an Approver who did not answer, or is no longer on the list: asks the
+ * first Approver on the list who has not been asked yet, or denies when nobody is
+ * left. The list may have changed since the last ask, so who was asked is read
+ * from the texts and not from a position.
+ */
+export async function askNextApprover(
+  ctx: ApprovalContext,
+  approval: Approval,
+): Promise<void> {
+  const journey = await findJourneyById(ctx.exec, approval.journeyId);
+  if (journey?.state !== liveJourneyState(approval)) {
+    await withdrawPendingApproval(ctx.exec, approval.journeyId, ctx.now);
+    return;
+  }
+  const list = await findList(ctx.exec, approval.companyId, "approver");
+  const asked = new Set(await listAskedPersonIds(ctx.exec, approval.id));
+  const next = list.find((entry) => !asked.has(entry.personId));
+  if (next) await askApprover(ctx, approval, next);
+  else
+    await decideApproval(ctx, approval, {
+      approved: false,
+      by: null,
+      cause: list.length === 0 ? "no_approver" : "timeout",
+    });
+}
+
+/**
+ * Takes a person off the Approver list. Their answers stop counting with the
+ * list row (`listPendingApprovalsAskedOf`), so an Approval waiting on them moves
+ * on in the same transaction instead of waiting out their timeout.
+ */
+export async function removeApprover(
+  ctx: ApprovalContext,
+  companyId: string,
+  personId: string,
+): Promise<void> {
+  await removeFromList(ctx.exec, companyId, "approver", personId);
+  for (const approval of await lockPendingApprovalsAsking(
+    ctx.exec,
+    companyId,
+    personId,
+  )) {
+    await askNextApprover(ctx, approval);
+  }
 }
 
 /** Texts one Approver and arms the timeout that moves on to the next. */
@@ -298,10 +381,13 @@ export async function askApprover(
   const parties = await findJourneyParties(ctx.exec, approval.journeyId);
   if (!parties) throw new Error(`approval ${approval.id} lost its Journey`);
   const subject = await approvalSubject(ctx.exec, approval);
+  // Counts the asks of this Approval. The list position is no use here: it can
+  // belong to someone else after a removal, and the keys below must not repeat.
+  const position = (approval.askedPosition ?? 0) + 1;
   const asked = await markAsked(
     ctx.exec,
     approval,
-    { personId: entry.personId, position: entry.position },
+    { personId: entry.personId, position },
     ctx.now,
   );
   if (!asked) return undefined;
@@ -314,17 +400,17 @@ export async function askApprover(
       personId: entry.personId,
       journeyId: approval.journeyId,
       purpose: "approval_request",
-      body: await requestBody(ctx, parties, subject),
-      dedupeKey: `approval_request:${approval.id}:p${entry.position}`,
+      body: await requestBody(ctx, parties, subject, approval.reference),
+      dedupeKey: `approval_request:${approval.id}:p${position}`,
     },
     ctx.now,
   );
   ctx.jobs.push({
     queue: "approval.timeout",
-    payload: { approvalId: approval.id, position: entry.position },
+    payload: { approvalId: approval.id, position },
     options: {
       startAfter: addMinutes(ctx.now, ctx.config.approvalTimeoutMin),
-      singletonKey: `approval.timeout:${approval.id}:${entry.position}`,
+      singletonKey: `approval.timeout:${approval.id}:${position}`,
     },
   });
   return asked;

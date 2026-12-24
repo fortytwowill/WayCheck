@@ -60,7 +60,13 @@ export async function PUT(request: Request): Promise<Response> {
     access.companyId,
     {
       ...(body.resendApiKey
-        ? { resendApiKeyEncrypted: sealCredential(config, body.resendApiKey) }
+        ? {
+            resendApiKeyEncrypted: sealCredential(
+              config,
+              access.companyId,
+              body.resendApiKey,
+            ),
+          }
         : {}),
       ...(body.from ? { resendFrom: body.from } : {}),
       updatedBy: access.userId,

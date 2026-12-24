@@ -42,7 +42,11 @@ export async function resolveCompanyMailer(
   if (credential?.resendApiKeyEncrypted && credential.resendFrom) {
     return createCompanyMailer(
       {
-        apiKey: openCredential(deps.config, credential.resendApiKeyEncrypted),
+        apiKey: openCredential(
+          deps.config,
+          companyId,
+          credential.resendApiKeyEncrypted,
+        ),
         from: credential.resendFrom,
       },
       deps.log,

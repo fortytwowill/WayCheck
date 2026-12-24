@@ -46,12 +46,12 @@ function EmergencyContact({
   who,
 }: {
   readonly who: {
-    readonly emergencyContactName: string | null;
-    readonly emergencyContactPhone: string | null;
-    readonly emergencyContactRelationship: string | null;
+    readonly emergencyContactName?: string | null;
+    readonly emergencyContactPhone?: string | null;
+    readonly emergencyContactRelationship?: string | null;
   };
 }) {
-  if (who.emergencyContactName === null) return <span>—</span>;
+  if (!who.emergencyContactName) return <span>—</span>;
   return (
     <span>
       {who.emergencyContactName} ({who.emergencyContactRelationship ?? ""}),{" "}
@@ -291,6 +291,10 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
   }
 
   if (!data.manage) {
+    // The server leaves the emergency contact out of an Approver's list.
+    const withContacts = data.travellers.some(
+      (who) => who.emergencyContactName !== undefined,
+    );
     return (
       <Container size="lg" py="xl">
         <Stack gap="lg">
@@ -315,7 +319,9 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                         <Table.Tr>
                           <Table.Th>Name</Table.Th>
                           <Table.Th>Phone</Table.Th>
-                          <Table.Th>Emergency contact</Table.Th>
+                          {withContacts && (
+                            <Table.Th>Emergency contact</Table.Th>
+                          )}
                         </Table.Tr>
                       </Table.Thead>
                       <Table.Tbody>
@@ -328,9 +334,11 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                                 name={who.name}
                               />
                             </Table.Td>
-                            <Table.Td data-label="Emergency contact">
-                              <EmergencyContact who={who} />
-                            </Table.Td>
+                            {withContacts && (
+                              <Table.Td data-label="Emergency contact">
+                                <EmergencyContact who={who} />
+                              </Table.Td>
+                            )}
                           </Table.Tr>
                         ))}
                       </Table.Tbody>
