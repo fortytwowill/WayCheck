@@ -373,10 +373,16 @@ export const CLIENT_ERROR_BODY_MAX_BYTES = 16 * 1024;
 /** How long an emailed sign-in link works. */
 export const SIGN_IN_LINK_TTL_SEC = 5 * 60;
 /**
- * Sign-in links one address may ask for while the first is still alive. An
- * address over the limit therefore always has a working link in its inbox.
+ * Sign-in links one client may ask for one email address while the first is
+ * still alive. A client over the limit therefore always has a working link in
+ * that inbox.
  */
 export const SIGN_IN_LINKS_PER_EMAIL_MAX = 3;
+/**
+ * The same for all clients together, which caps the mail one inbox gets. Higher,
+ * so that one client's share never uses it up.
+ */
+export const SIGN_IN_LINKS_PER_EMAIL_TOTAL_MAX = 10;
 /** Sign-in requests a minute from one address the trusted proxy names. */
 export const SIGN_IN_RATE_LIMIT_MAX = 10;
 /**

@@ -171,7 +171,7 @@ Every failure shows the server's sentence when there is one. No connection shows
 
 | Action | Checked | While loading | Success | Error | Next screen |
 | --- | --- | --- | --- | --- | --- |
-| Email me a sign-in link | Email format; 3 links per email address in 5 minutes | Button spinner | "Check your inbox", whether or not the address has Console access | "Sign-in problem" in red | Same page; the link opens the Live Board |
+| Email me a sign-in link | Email format; 3 links per email address and client, 10 per email address in all, in 5 minutes | Button spinner | "Check your inbox", whether or not the address has Console access | "Sign-in problem" in red | Same page; the link opens the Live Board |
 | Use a different email | None | None | Form returns | None | Same page |
 | Open a used or expired sign-in link | Link | Logo screen | Live Board | "That sign-in link did not work" | `/sign-in` |
 | Send for review (Enrolment) | Name, number, email, consent; emergency contact with a different number, or duties accepted | Button spinner | "Your details are with your Admin for review" | Sentence for the first wrong field | Same page |
