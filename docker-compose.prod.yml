@@ -14,7 +14,8 @@ x-app: &app
   environment:
     NODE_ENV: production
     DEV_TOOLS_ENABLED: "false"
-    DATABASE_URL: postgres://waycheck:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/waycheck
+    # A login Row-Level Security applies to. The migrate service sets its password.
+    DATABASE_URL: postgres://waycheck_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/waycheck
   depends_on:
     db:
       condition: service_healthy
@@ -72,7 +73,8 @@ services:
         DEPLOYMENT_VERSION: ${WAYCHECK_TAG:?set WAYCHECK_TAG to the image tag}
     restart: "no"
     environment:
-      DATABASE_URL: postgres://waycheck:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/waycheck
+      DATABASE_URL: postgres://waycheck_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/waycheck
+      MIGRATION_DATABASE_URL: postgres://waycheck:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/waycheck
     depends_on:
       db:
         condition: service_healthy
