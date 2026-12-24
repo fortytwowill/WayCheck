@@ -243,7 +243,7 @@ a receipt already settled.
 function checkInDueTimes(start: Date, arrival: Date): readonly Date[];
 ```
 
-Duration is `expected_arrival - planned_departure` as declared. A late `START` keeps the same duration, so the effective arrival is `started_at + duration`.
+Duration is `expected_arrival - planned_departure` as declared. A late `START` keeps the same duration, so the effective arrival is `started_at + duration`. `departureGate` judges the Approval reasons from the moment of `START`: an approved departure counts only within `READY_EXPIRY_MIN` of the approved time and for the reasons it was given (`coversDeparture`), otherwise a new Approval opens and the Journey stays `ready`.
 
 | Duration | Due times |
 | --- | --- |

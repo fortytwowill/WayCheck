@@ -148,7 +148,7 @@ Every text and call, both directions. Outbound rows are the outbox.
 | `id`, `company_id`, `journey_id` | uuid | Yes | |
 | `reference` | integer, identity | Yes | The number in the Approver's text, as in `YES 41` |
 | `arrival_extension_id` | uuid | For an extension | Unique |
-| `departure_at`, `arrival_at`, `reasons` | timestamptz, text | For a departure | One departure Approval per Journey |
+| `departure_at`, `arrival_at`, `reasons` | timestamptz, text | For a departure | One pending departure Approval per Journey |
 | `state` | enum | Yes | `pending`, `approved`, `denied`, `withdrawn` |
 | `asked_person_id`, `asked_position`, `asked_at` | uuid, integer, timestamptz | No | Who is being asked now |
 | `decided_by_person_id`, `decided_at` | uuid, timestamptz | No | |

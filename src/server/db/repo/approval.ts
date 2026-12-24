@@ -62,7 +62,7 @@ export async function findApprovalById(
   return row;
 }
 
-/** The one departure Approval a Journey can ever have (the partial unique index). */
+/** The Journey's latest departure Approval. Only one can be pending (the partial unique index). */
 export async function findDepartureApproval(
   exec: Executor,
   journeyId: string,
@@ -75,7 +75,9 @@ export async function findDepartureApproval(
         eq(approval.journeyId, journeyId),
         sql`${approval.arrivalExtensionId} is null`,
       ),
-    );
+    )
+    .orderBy(desc(approval.reference))
+    .limit(1);
   return row;
 }
 

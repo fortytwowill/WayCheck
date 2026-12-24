@@ -35,7 +35,8 @@ import {
  *     lifecycle 4). A drive outside the Daylight Window, a failed sun lookup, a
  *     Risk Score above the threshold or poor phone coverage sends the Journey to
  *     an Approver before it can start. A YES lets START through; a NO, or silence
- *     past the last Approver, cancels it and tells the Traveller once. A pending
+ *     past the last Approver, cancels it and tells the Traveller once. An
+ *     Approval covers the times and reasons it was given for. A pending
  *     Approval is withdrawn when the Journey is cancelled or its window closes
  *   fails_when: a Journey starts without Approval when the drive is outside
  *     daylight, START goes through on a pending or denied Approval, a denial leaves
@@ -447,5 +448,92 @@ describe("a drive outside the Daylight Window", () => {
     expect(await approvalsOf(declared.id)).toHaveLength(1);
     expect(await sent("approval_request")).toHaveLength(1);
     expect(await sent("departure_approval_requested")).toHaveLength(1);
+  });
+});
+
+describe("a START that differs from what was approved", () => {
+  /** An approved departure for poor phone coverage, on a drive that is all in daylight as declared. */
+  async function approvedForCoverage(
+    sun: { readonly sunrise: Date; readonly sunset: Date } = COVERED,
+  ): Promise<string> {
+    await seedApprovers();
+    const declared = await readyJourney({ phoneCoverage: "no" });
+    await checkSources(declared.id, sunFetch(sun));
+    await approverText(FIRST, "YES");
+    expect((await approvalsOf(declared.id)).map((row) => row.state)).toEqual([
+      "approved",
+    ]);
+    return declared.id;
+  }
+
+  // protects: an Approval for one reason does not cover another that appears with the real start
+  // fails_when: the Journey starts in the dark, or the Approver is not asked about daylight
+  // no_claim: does not cover a start that leaves the reasons as they were (see the next tests)
+  it("asks again when the start adds a reason", async () => {
+    const journeyId = await approvedForCoverage({
+      sunrise: new Date(DEPARTURE.getTime() - MS_PER_MINUTE),
+      sunset: COVERED.sunset,
+    });
+    const early = new Date(DEPARTURE.getTime() - 30 * MS_PER_MINUTE);
+    await startAt(early);
+
+    expect((await stateOf(journeyId)).state).toBe("ready");
+    const asked = (await approvalsOf(journeyId)).filter(
+      (row) => row.state === "pending",
+    );
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.reasons).toBe("phone_coverage,daylight_outside");
+    expect(asked[0]?.departureAt?.getTime()).toBe(early.getTime());
+    expect(await sent("departure_approval_requested")).toHaveLength(2);
+
+    await startAt(early);
+    expect((await stateOf(journeyId)).state).toBe("ready");
+    expect(await approvalsOf(journeyId)).toHaveLength(2);
+
+    await approverText(FIRST, "YES");
+    await startAt(new Date(early.getTime() + 5 * MS_PER_MINUTE));
+    expect((await stateOf(journeyId)).state).toBe("underway");
+  });
+
+  // protects: an Approval covers the start it named, give or take the ready window
+  // fails_when: a start hours away goes through on it
+  // no_claim: does not cover a late start past the window, which expires the Journey
+  it("asks again when the start is further off than the ready window", async () => {
+    const journeyId = await approvedForCoverage();
+    await startAt(
+      new Date(
+        DEPARTURE.getTime() - (harness.config.readyExpiryMin + 1) * MS_PER_MINUTE,
+      ),
+    );
+
+    expect((await stateOf(journeyId)).state).toBe("ready");
+    expect((await approvalsOf(journeyId)).map((row) => row.state).sort()).toEqual(
+      ["approved", "pending"],
+    );
+  });
+
+  // protects: an ordinary early or late START on an approved Journey is not held up
+  // fails_when: a start inside the ready window for the same reasons opens another Approval
+  // no_claim: does not cover the declared time itself (tested above)
+  it.each([-1, 1])("starts within the ready window (%i)", async (side) => {
+    const journeyId = await approvedForCoverage();
+    await startAt(
+      new Date(
+        DEPARTURE.getTime() +
+          side * (harness.config.readyExpiryMin - 1) * MS_PER_MINUTE,
+      ),
+    );
+
+    expect((await stateOf(journeyId)).state).toBe("underway");
+    expect(await approvalsOf(journeyId)).toHaveLength(1);
+  });
+
+  // protects: a source check that runs again after the answer does not ask twice
+  // fails_when: a second Approval opens for the declared times
+  // no_claim: does not cover two checks at the same instant
+  it("keeps the answer when the source check runs again", async () => {
+    const journeyId = await approvedForCoverage();
+    await checkSources(journeyId, sunFetch(COVERED));
+    expect(await approvalsOf(journeyId)).toHaveLength(1);
   });
 });

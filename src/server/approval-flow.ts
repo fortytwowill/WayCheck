@@ -53,7 +53,7 @@ import type { PendingJob } from "./jobs/queues";
 import type { Logger } from "./log";
 import { queueMonitorAlert } from "./monitor-alerts";
 import { queueText } from "./outbox";
-import { addMinutes } from "./clock";
+import { addMinutes, MS_PER_MINUTE } from "./clock";
 
 /**
  * Approval of an Arrival Extension that raised the Risk Score above the
@@ -197,9 +197,34 @@ export async function requestApproval(
 }
 
 /**
- * Opens the Journey's one departure Approval, tells the Traveller, and asks the
- * top Approver. With no Approver it is denied at once. Returns the existing row
- * when one is already open, so a second source check cannot open another.
+ * Whether an approved departure Approval still answers for this drive: it gave
+ * every reason the drive has now, and the departure is within the ready window of
+ * the one the Approver was told about. That window is how far from its planned
+ * departure a Journey may start at all, so an ordinary late START is covered.
+ */
+export function coversDeparture(
+  approval: Approval,
+  request: DepartureRequest,
+  config: Config,
+): boolean {
+  if (approval.state !== "approved") return false;
+  if (!approval.departureAt || !approval.reasons) return false;
+  const given = new Set(parseReasons(approval.reasons));
+  const movedMs = Math.abs(
+    request.departure.getTime() - approval.departureAt.getTime(),
+  );
+  return (
+    movedMs <= config.readyExpiryMin * MS_PER_MINUTE &&
+    request.reasons.every((reason) => given.has(reason))
+  );
+}
+
+/**
+ * Opens a departure Approval, tells the Traveller, and asks the top Approver.
+ * With no Approver it is denied at once. Returns the existing row when one is
+ * waiting or already covers this drive, so a second source check cannot open
+ * another. An approved row that does not cover it stays as the record of what
+ * was approved.
  */
 export async function requestDepartureApproval(
   ctx: ApprovalContext,
@@ -207,7 +232,12 @@ export async function requestDepartureApproval(
   request: DepartureRequest,
 ): Promise<Approval> {
   const existing = await findDepartureApproval(ctx.exec, journey.id);
-  if (existing) return existing;
+  if (
+    existing &&
+    (existing.state === "pending" ||
+      coversDeparture(existing, request, ctx.config))
+  )
+    return existing;
 
   const approval = await insertPendingApproval(
     ctx.exec,

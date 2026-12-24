@@ -1,4 +1,5 @@
 import {
+  coversDeparture,
   daylightOf,
   reasonsToApprove,
   requestDepartureApproval,
@@ -14,6 +15,7 @@ import { reply, type FlowContext } from "./flow-context";
 
 /**
  * The daylight and Approval checks START must pass (SPEC.md Journey lifecycle 4).
+ * An Approval lets START through only for the times and reasons it was given for.
  * Returns true when START may proceed. Otherwise the Traveller has been told why,
  * and the Journey stays `ready`.
  */
@@ -23,7 +25,6 @@ export async function departureGate(
   planned: { readonly plannedDeparture: Date; readonly expectedArrival: Date },
 ): Promise<boolean> {
   const departure = await findDepartureApproval(ctx.exec, active.id);
-  if (departure?.state === "approved") return true;
   if (departure?.state === "pending") {
     await reply(
       ctx,
@@ -56,6 +57,9 @@ export async function departureGate(
     arrival,
   });
   if (reasons.length === 0) return true;
+  const request = { departure: ctx.now, arrival, reasons };
+  if (departure && coversDeparture(departure, request, ctx.deps.config))
+    return true;
 
   await requestDepartureApproval(
     {
@@ -66,7 +70,7 @@ export async function departureGate(
       log: ctx.deps.log,
     },
     active,
-    { departure: ctx.now, arrival, reasons },
+    request,
   );
   return false;
 }

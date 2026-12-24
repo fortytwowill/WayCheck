@@ -609,7 +609,7 @@ export const approval = pgTable(
       .where(sql`${t.state} = 'pending'`),
     uniqueIndex("approval_departure_uniq")
       .on(t.journeyId)
-      .where(sql`${t.arrivalExtensionId} is null`),
+      .where(sql`${t.arrivalExtensionId} is null and ${t.state} = 'pending'`),
     tenantPolicy(),
   ],
 ).enableRLS();
