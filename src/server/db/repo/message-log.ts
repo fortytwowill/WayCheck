@@ -441,12 +441,22 @@ export async function recordDeliveryReceipt(
  */
 const SWEEP_BATCH_LIMIT = 500;
 
-/** Pending rows queued at or before `cutoff`, for the sweep to enqueue. */
+/**
+ * Pending rows queued at or before `cutoff` with no send job still waiting, for
+ * the sweep to enqueue. A waiting job will send its row; a second one only
+ * lengthens the queue every Company shares. A job that already ran and failed
+ * does not count, so the sweep still retries sooner than the backoff would.
+ */
 export async function findPendingOlderThan(
   exec: Executor,
   cutoff: Date,
   companyId?: string,
 ): Promise<readonly MessageLog[]> {
+  // pg-boss creates its own table the first time it starts.
+  const queue = await exec.execute<{ present: boolean }>(
+    sql`select to_regclass('pgboss.job') is not null as present`,
+  );
+
   return exec
     .select()
     .from(messageLog)
@@ -457,6 +467,9 @@ export async function findPendingOlderThan(
         companyId === undefined
           ? undefined
           : eq(messageLog.companyId, companyId),
+        queue[0]?.present === true
+          ? sql`not exists (select 1 from pgboss.job where name = 'message.send' and state = 'created' and data->>'messageId' = ${messageLog.id}::text)`
+          : undefined,
       ),
     )
     .limit(SWEEP_BATCH_LIMIT);
