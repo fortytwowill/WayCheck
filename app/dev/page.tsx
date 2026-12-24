@@ -13,7 +13,6 @@ import { z } from "zod";
 
 import { assertDevTools, devLogger } from "@/dev/guard";
 import { collectConsoleState, enrolledPeople } from "@/dev/queries";
-import { getConfig } from "@/server/config";
 import { getDb } from "@/server/db/client";
 
 import {
@@ -22,6 +21,7 @@ import {
   MessagesTable,
   SimulateForm,
 } from "./panels";
+import { ownerDatabaseUrl } from "@/server/db/owner-url";
 
 /**
  * The dev console (docs/DEVTOOLS.md). Four tabs: Simulate sends a text as a
@@ -92,7 +92,7 @@ export default async function DevConsolePage({
   const tab = tabSchema.parse(params.tab);
   const result = resultSchema.parse(params.result);
 
-  const { db } = getDb(getConfig().databaseUrl, { role: "owner" });
+  const { db } = getDb(ownerDatabaseUrl(), { role: "owner" });
   const [state, people] = await Promise.all([
     collectConsoleState(db),
     enrolledPeople(db),

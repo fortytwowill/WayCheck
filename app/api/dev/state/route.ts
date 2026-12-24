@@ -1,8 +1,8 @@
 import { devRouteDenial } from "@/dev/guard";
 import { collectConsoleState } from "@/dev/queries";
-import { getConfig } from "@/server/config";
 import { getDb } from "@/server/db/client";
 import { noStoreJson } from "@/server/web-response";
+import { ownerDatabaseUrl } from "@/server/db/owner-url";
 
 /**
  * The dev console's data as JSON: the same Messages, Journeys and Jobs the `/dev`
@@ -21,6 +21,6 @@ export async function GET(request: Request): Promise<Response> {
     return denial;
   }
 
-  const { db } = getDb(getConfig().databaseUrl, { role: "owner" });
+  const { db } = getDb(ownerDatabaseUrl(), { role: "owner" });
   return noStoreJson(await collectConsoleState(db));
 }

@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { resetConfigCache } from "@/server/config";
 import { bugReport } from "@/server/db/schema";
 import { getDb } from "@/server/db/client";
-import { testDbUrl, truncateAll } from "./support/harness";
+import { ownerTestDbUrl, testDbUrl, truncateAll } from "./support/harness";
 import { POST as report } from "../../app/api/bug-reports/route";
 
 /**
@@ -47,7 +47,7 @@ afterAll(() => {
 const Created = z.object({ id: z.string() });
 const Rejected = z.object({ error: z.string() });
 
-const db = getDb(testDbUrl(), { role: "owner" }).db;
+const db = getDb(ownerTestDbUrl(), { role: "owner" }).db;
 
 function reportRequest(
   body: unknown,

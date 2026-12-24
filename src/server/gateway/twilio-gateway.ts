@@ -1,6 +1,6 @@
 import twilio from "twilio";
 
-import type { Config } from "../config";
+import { STATUS_CALLBACK_COMPANY_PARAM, type Config } from "../config";
 import { openCredential } from "../crypto/credentials";
 import type { Database } from "../db/client";
 import type { CompanyCredential } from "../db/schema";
@@ -57,6 +57,14 @@ export class TwilioGateway implements MessageGateway {
     this.#log = options.log;
   }
 
+  /** Where Twilio reports on a send, when the operator configured a URL for it. */
+  #statusCallback(companyId: string): { statusCallback?: string } {
+    if (!this.#config.twilioStatusCallbackUrl) return {};
+    const url = new URL(this.#config.twilioStatusCallbackUrl);
+    url.searchParams.set(STATUS_CALLBACK_COMPANY_PARAM, companyId);
+    return { statusCallback: url.toString() };
+  }
+
   /**
    * The Twilio client for one Company's saved account. Throws before any network
    * call when the Company has no usable account, so the send is refused at once.
@@ -104,9 +112,7 @@ export class TwilioGateway implements MessageGateway {
           to: input.to,
           from: input.from,
           body: input.body,
-          ...(this.#config.twilioStatusCallbackUrl
-            ? { statusCallback: this.#config.twilioStatusCallbackUrl }
-            : {}),
+          ...this.#statusCallback(input.companyId),
         });
 
         // The body is Waycheck's own copy, never a Traveller's text. The logger
@@ -142,9 +148,7 @@ export class TwilioGateway implements MessageGateway {
           // Twilio fetches this URL when the call connects and speaks what it
           // returns. The route verifies Twilio's signature before answering.
           url: input.twimlUrl,
-          ...(this.#config.twilioStatusCallbackUrl
-            ? { statusCallback: this.#config.twilioStatusCallbackUrl }
-            : {}),
+          ...this.#statusCallback(input.companyId),
         });
 
         this.#log.info("Twilio accepted a call", {
