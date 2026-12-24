@@ -9,10 +9,12 @@ import {
   vi,
 } from "vitest";
 
+import { requestDepartureApproval } from "@/server/approval-flow";
 import { getConfig, resetConfigCache } from "@/server/config";
 import { openCredential } from "@/server/crypto/credentials";
 import { appendToList } from "@/server/db/repo/person";
 import {
+  approval,
   authMember,
   authOrganization,
   authSession,
@@ -437,6 +439,56 @@ describe("the settings API", () => {
     expect(after.map((row) => [row.personId, row.position])).toEqual(
       before.map((row) => [row.personId, row.position]),
     );
+  });
+
+  // protects: removing an Approver in Settings sends the Approval waiting on them to the next one
+  // fails_when: the next Approver is not asked, or the text or its timeout is never queued
+  // no_claim: does not cover the answer (approval.test.ts) or real pg-boss
+  it("hands a removed Approver's waiting Approval to the next one", async () => {
+    const alex = await addContact("approver", "Alex Approver", "+14035550104");
+    const pat = await addContact("approver", "Pat Approver", "+14035550105");
+    const [ready] = await harness.db
+      .insert(journey)
+      .values({
+        companyId: fixture.company.id,
+        travellerId: fixture.traveller.id,
+        monitorId: fixture.monitor.id,
+        state: "ready",
+        plannedDeparture: now,
+        expectedArrival: new Date(now.getTime() + 3600_000),
+      })
+      .returning();
+    await requestDepartureApproval(
+      {
+        exec: harness.db,
+        jobs: [],
+        now,
+        config: harness.config,
+        log: harness.log,
+      },
+      ready!,
+      {
+        departure: now,
+        arrival: new Date(now.getTime() + 3600_000),
+        reasons: ["phone_coverage"],
+      },
+    );
+
+    const response = await fallbackRemove(
+      fallbackRequest(
+        "DELETE",
+        undefined,
+        `?ladder=approver&personId=${alex}`,
+      ),
+    );
+
+    expect(response.status).toBe(200);
+    const [waiting] = await harness.db.select().from(approval);
+    expect(waiting).toMatchObject({ state: "pending", askedPersonId: pat });
+    expect(harness.enqueued.map((job) => job.queue)).toEqual([
+      "message.send",
+      "approval.timeout",
+    ]);
   });
 
   it("refuses to remove the only Monitor and changes nothing", async () => {
