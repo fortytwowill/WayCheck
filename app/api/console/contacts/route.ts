@@ -1,9 +1,13 @@
 import { z } from "zod";
 
+import { removeApprover } from "@/server/approval-flow";
 import { systemClock } from "@/server/clock";
 import { ADMIN_ONLY, consoleGate, readJson } from "@/server/console/api";
 import { noStoreJson } from "@/server/web-response";
 import { webContext } from "@/server/web-context";
+import { webDeps } from "@/server/web-deps";
+import { enqueueAll } from "@/server/outbox";
+import type { PendingJob } from "@/server/jobs/queues";
 import { revokeConsoleAccess } from "@/server/db/repo/console-member";
 import {
   findList,
@@ -19,7 +23,8 @@ import {
  * Approver) and everyone below is a Fallback. Reorder (PATCH) and remove
  * (DELETE). People join a list only through an approved invitation
  * (`src/server/console/enrolment.ts`); removing someone also removes their
- * Console access. Admin only, behind the same gate as the rest of Settings.
+ * Console access, and an Approval waiting on a removed Approver goes to the next
+ * one. Admin only, behind the same gate as the rest of Settings.
  */
 
 export const dynamic = "force-dynamic";
@@ -67,7 +72,7 @@ export async function PATCH(request: Request): Promise<Response> {
 }
 
 export async function DELETE(request: Request): Promise<Response> {
-  const { db } = webContext();
+  const { config, db, log } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), ADMIN_ONLY);
   if (access instanceof Response) return access;
 
@@ -84,6 +89,7 @@ export async function DELETE(request: Request): Promise<Response> {
   }
 
   const { ladder, personId } = query.data;
+  const jobs: PendingJob[] = [];
   const lastMonitor = await db.transaction(async (tx) => {
     await lockList(tx, access.companyId, ladder);
     const list = await findList(tx, access.companyId, ladder);
@@ -94,12 +100,21 @@ export async function DELETE(request: Request): Promise<Response> {
       list[0]?.personId === personId
     )
       return true;
-    await removeFromList(tx, access.companyId, ladder, personId);
+    if (ladder === "approver")
+      await removeApprover(
+        { exec: tx, jobs, now: systemClock.now(), config, log },
+        access.companyId,
+        personId,
+      );
+    else await removeFromList(tx, access.companyId, ladder, personId);
     const who = await findPersonById(tx, access.companyId, personId);
     if (who?.email)
       await revokeConsoleAccess(tx, access.companyId, who.email, ladder);
     return false;
   });
+
+  // Only an Approval that moved on leaves work, so most removals never start pg-boss.
+  if (jobs.length > 0) await enqueueAll((await webDeps()).enqueue, jobs);
 
   if (lastMonitor) {
     return noStoreJson(

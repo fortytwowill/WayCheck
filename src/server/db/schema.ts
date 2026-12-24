@@ -572,6 +572,7 @@ export const approval = pgTable(
     askedPersonId: uuid("asked_person_id").references(() => person.id, {
       onDelete: "restrict",
     }),
+    /** Which ask of this Approval this is, from 1. Not the list position, which can change. */
     askedPosition: integer("asked_position"),
     askedAt: timestamp("asked_at", { withTimezone: true }),
     decidedByPersonId: uuid("decided_by_person_id").references(

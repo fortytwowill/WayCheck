@@ -3,16 +3,19 @@ import {
   findDepartureApproval,
   findPendingApprovalForJourney,
   insertPendingApproval,
+  listAskedPersonIds,
+  lockPendingApprovalsAsking,
   markAsked,
   transitionApproval,
 } from "./db/repo/approval";
 import { findArrivalExtensionById } from "./db/repo/arrival-extension";
 import {
+  findById as findJourneyById,
   findJourneyParties,
   transitionJourney,
   type JourneyParties,
 } from "./db/repo/journey";
-import { findList, type ListEntry } from "./db/repo/person";
+import { findList, removeFromList, type ListEntry } from "./db/repo/person";
 import { findSourceCheck } from "./db/repo/source-check";
 import type {
   Approval,
@@ -289,6 +292,53 @@ async function requestBody(
   });
 }
 
+/**
+ * Leaves an Approver who did not answer, or is no longer on the list: asks the
+ * first Approver on the list who has not been asked yet, or denies when nobody is
+ * left. The list may have changed since the last ask, so who was asked is read
+ * from the texts and not from a position.
+ */
+export async function askNextApprover(
+  ctx: ApprovalContext,
+  approval: Approval,
+): Promise<void> {
+  const journey = await findJourneyById(ctx.exec, approval.journeyId);
+  if (journey?.state !== liveJourneyState(approval)) {
+    await withdrawPendingApproval(ctx.exec, approval.journeyId, ctx.now);
+    return;
+  }
+  const list = await findList(ctx.exec, approval.companyId, "approver");
+  const asked = new Set(await listAskedPersonIds(ctx.exec, approval.id));
+  const next = list.find((entry) => !asked.has(entry.personId));
+  if (next) await askApprover(ctx, approval, next);
+  else
+    await decideApproval(ctx, approval, {
+      approved: false,
+      by: null,
+      cause: list.length === 0 ? "no_approver" : "timeout",
+    });
+}
+
+/**
+ * Takes a person off the Approver list. Their answers stop counting with the
+ * list row (`findPendingApprovalAskedOf`), so an Approval waiting on them moves
+ * on in the same transaction instead of waiting out their timeout.
+ */
+export async function removeApprover(
+  ctx: ApprovalContext,
+  companyId: string,
+  personId: string,
+): Promise<void> {
+  await removeFromList(ctx.exec, companyId, "approver", personId);
+  for (const approval of await lockPendingApprovalsAsking(
+    ctx.exec,
+    companyId,
+    personId,
+  )) {
+    await askNextApprover(ctx, approval);
+  }
+}
+
 /** Texts one Approver and arms the timeout that moves on to the next. */
 export async function askApprover(
   ctx: ApprovalContext,
@@ -298,10 +348,13 @@ export async function askApprover(
   const parties = await findJourneyParties(ctx.exec, approval.journeyId);
   if (!parties) throw new Error(`approval ${approval.id} lost its Journey`);
   const subject = await approvalSubject(ctx.exec, approval);
+  // Counts the asks of this Approval. The list position is no use here: it can
+  // belong to someone else after a removal, and the keys below must not repeat.
+  const position = (approval.askedPosition ?? 0) + 1;
   const asked = await markAsked(
     ctx.exec,
     approval,
-    { personId: entry.personId, position: entry.position },
+    { personId: entry.personId, position },
     ctx.now,
   );
   if (!asked) return undefined;
@@ -315,16 +368,16 @@ export async function askApprover(
       journeyId: approval.journeyId,
       purpose: "approval_request",
       body: await requestBody(ctx, parties, subject),
-      dedupeKey: `approval_request:${approval.id}:p${entry.position}`,
+      dedupeKey: `approval_request:${approval.id}:p${position}`,
     },
     ctx.now,
   );
   ctx.jobs.push({
     queue: "approval.timeout",
-    payload: { approvalId: approval.id, position: entry.position },
+    payload: { approvalId: approval.id, position },
     options: {
       startAfter: addMinutes(ctx.now, ctx.config.approvalTimeoutMin),
-      singletonKey: `approval.timeout:${approval.id}:${entry.position}`,
+      singletonKey: `approval.timeout:${approval.id}:${position}`,
     },
   });
   return asked;

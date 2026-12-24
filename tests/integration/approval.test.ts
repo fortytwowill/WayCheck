@@ -19,11 +19,12 @@ import {
   type Person,
 } from "@/server/db/schema";
 import { approvalAnswerAck, approvalReprompt } from "@/server/domain/messages";
-import { askApprover } from "@/server/approval-flow";
-import { findList } from "@/server/db/repo/person";
+import { askApprover, removeApprover } from "@/server/approval-flow";
+import { appendToList, findList } from "@/server/db/repo/person";
 import { handleInbound } from "@/server/inbound/handle-inbound";
 import { runApprovalTimeout } from "@/server/jobs/handlers/approval-timeout";
 import type { PendingJob } from "@/server/jobs/queues";
+import { enqueueAll } from "@/server/outbox";
 
 import {
   createHarness,
@@ -41,7 +42,8 @@ import {
  *     recorded once, however an answer and a timeout interleave
  *   fails_when: a late or repeated text flips a decided Approval, an Approver
  *     who was never asked can decide, a timeout asks the wrong person, or an
- *     Approval stays pending after the Journey closes
+ *     Approval stays pending after the Journey closes, or someone taken off the
+ *     Approver list can still decide
  *   no_claim: does not prove a text reaches a phone (FakeGateway), the Console
  *     route that opens the Approval, or real pg-boss scheduling
  */
@@ -413,5 +415,121 @@ describe("a Journey that closes", () => {
       .from(approval)
       .where(eq(approval.id, pending.id));
     expect(rows[0]?.decidedAt).not.toBeNull();
+  });
+});
+
+describe("an Approver removed from the list", () => {
+  /** Settings removes one Approver, as `DELETE /api/console/contacts` does. */
+  async function remove(who: Person): Promise<void> {
+    const jobs: PendingJob[] = [];
+    await harness.db.transaction((tx) =>
+      removeApprover(
+        {
+          exec: tx,
+          jobs,
+          now: harness.clock.now(),
+          config: harness.config,
+          log: harness.log,
+        },
+        fixture.company.id,
+        who.id,
+      ),
+    );
+    await enqueueAll(harness.deps.enqueue, jobs);
+  }
+
+  // protects: only a person on the Approver list now can decide, whatever they were asked before
+  // fails_when: a YES or NO from the removed person changes the Approval, or gets a reply
+  // no_claim: does not cover an Approver removed and later invited again, who counts again
+  it.each(["YES", "NO"])("cannot decide with %s", async (answer) => {
+    const pending = await openApproval();
+    await remove(alex);
+
+    expect(await textFrom(FIRST, answer)).toEqual({
+      handled: false,
+      reason: "no_pending_approval",
+    });
+    expect((await reread(pending.id)).state).toBe("pending");
+    expect(await outbound("approval_answer_ack")).toHaveLength(0);
+  });
+
+  // protects: the Approval waiting on them goes to the next Approver at once, with a full wait of their own
+  // fails_when: nobody is asked until the old timeout, the old timeout cuts the new wait short, or the next answer is refused
+  // no_claim: does not cover real scheduling
+  it("hands the Approval to the next Approver at once", async () => {
+    const pending = await openApproval();
+    await remove(alex);
+
+    expect(await reread(pending.id)).toMatchObject({
+      state: "pending",
+      askedPersonId: pat.id,
+      askedPosition: 2,
+    });
+    expect((await outbound("approval_request")).map((r) => r.personId)).toEqual(
+      [alex.id, pat.id],
+    );
+    expect(
+      harness.enqueued.filter((job) => job.queue === "approval.timeout"),
+    ).toHaveLength(1);
+
+    await runApprovalTimeout(harness.deps, {
+      approvalId: pending.id,
+      position: 1,
+    });
+    expect((await reread(pending.id)).state).toBe("pending");
+
+    await textFrom(SECOND, "YES");
+    expect(await reread(pending.id)).toMatchObject({
+      state: "approved",
+      decidedByPersonId: pat.id,
+    });
+  });
+
+  // protects: with nobody left to ask, the Monitor is alerted at the removal, not a timeout later
+  // fails_when: the Approval stays pending, or no alert is queued
+  // no_claim: does not cover the alert's delivery
+  it("denies at once and alerts the Monitor when nobody is left", async () => {
+    const pending = await openApproval();
+    await remove(pat);
+    expect((await reread(pending.id)).askedPersonId).toBe(alex.id);
+    await remove(alex);
+
+    expect(await reread(pending.id)).toMatchObject({
+      state: "denied",
+      denialCause: "no_approver",
+    });
+    expect(await outbound("monitor_alert_extension_denied")).toHaveLength(1);
+  });
+
+  // protects: a removal closes the gap in the list without anyone being passed over
+  // fails_when: the third Approver is never asked because the positions moved up
+  // no_claim: does not cover a reorder
+  it("still asks everyone left, in order", async () => {
+    const [kim] = await harness.db
+      .insert(person)
+      .values({
+        companyId: fixture.company.id,
+        name: "Kim Approver",
+        phone: "+14035550106",
+        role: "approver",
+        consent: "granted",
+      })
+      .returning();
+    await appendToList(harness.db, fixture.company.id, "approver", kim!.id);
+    const pending = await openApproval();
+    await remove(alex);
+    await runApprovalTimeout(harness.deps, {
+      approvalId: pending.id,
+      position: 2,
+    });
+
+    expect((await outbound("approval_request")).map((r) => r.personId)).toEqual(
+      [alex.id, pat.id, kim!.id],
+    );
+    expect(await reread(pending.id)).toMatchObject({
+      state: "pending",
+      askedPersonId: kim!.id,
+      askedPosition: 3,
+    });
   });
 });

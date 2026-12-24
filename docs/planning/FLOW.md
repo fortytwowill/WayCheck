@@ -110,7 +110,7 @@ A Company whose messaging check has never run can start Journeys (`src/server/in
 
 1. Needed when the Risk Score is above 5, phone coverage is no or unsure, part of the drive is outside the Daylight Window, or sun times could not be confirmed.
 2. The top Approver gets a text with the reasons and answers YES or NO. An unclear answer gets a reminder.
-3. After 15 minutes of silence the next Approver on the list is asked. When nobody is left, it is denied.
+3. After 15 minutes of silence, or at once if the Approver is removed from the list, the next Approver who has not been asked is asked. When nobody is left, it is denied.
 4. With no Approver on the list, it is denied at once.
 5. Approved: the Traveller is told to text START. Denied: the Journey is cancelled and the Traveller is told. The Monitor is not texted.
 
@@ -212,7 +212,7 @@ Every failure shows the server's sentence when there is one. No connection shows
 | Save services | Admin; key 8 to 200 characters, no spaces | Button spinner | "Services saved." | Red notice | Same page |
 | Test, or Send test email | Admin; a saved value | Button spinner | Icon and sentence beside the button | Icon and sentence | Same page |
 | Move up or down | Admin; list not changed by someone else | Shown at once | Order saved | Order returns and a red notice | Same page |
-| Remove from list | Admin; confirmation; not the last Monitor | Button spinner | Removed, and Console access ends | Red alert in the dialog | Same page |
+| Remove from list | Admin; confirmation; not the last Monitor | Button spinner | Removed, and Console access ends. An Approval waiting on a removed Approver goes to the next one | Red alert in the dialog | Same page |
 | Save Watchdog interval | Platform operator; 15 to 300 seconds | Button spinner | "Watchdog interval saved." | Field disabled for others | Same page |
 | Save acknowledgement wait | Admin; 1 to 60 minutes | Button spinner | "Monitor acknowledgement wait saved." | Red notice | Same page |
 
