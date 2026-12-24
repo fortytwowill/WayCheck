@@ -549,6 +549,8 @@ export const approval = pgTable(
   "approval",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    /** The number an Approver answers with, as in `YES 41`. Not a secret. */
+    reference: integer("reference").notNull().generatedAlwaysAsIdentity(),
     companyId: uuid("company_id")
       .notNull()
       .references(() => company.id, { onDelete: "restrict" }),

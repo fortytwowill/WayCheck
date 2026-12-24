@@ -133,11 +133,11 @@ beforeEach(async () => {
 });
 
 /** An extension to 5 h with an Approval open and the first Approver asked, as the Console route leaves it. */
-async function openApproval(): Promise<Approval> {
+async function openApproval(of: Journey = underway): Promise<Approval> {
   const extension = await insertArrivalExtension(
     harness.db,
     {
-      journeyId: underway.id,
+      journeyId: of.id,
       seq: 1,
       requestedByUserId: "auth-monitor",
       previousArrival: new Date(START.getTime() + 180 * 60_000),
@@ -152,7 +152,7 @@ async function openApproval(): Promise<Approval> {
     harness.db,
     {
       companyId: fixture.company.id,
-      journeyId: underway.id,
+      journeyId: of.id,
       arrivalExtensionId: extension.id,
     },
     START,
@@ -278,6 +278,7 @@ describe("an Approver answers", () => {
         travellerName: "Taylor Traveller",
         newArrival: new Date(START.getTime() + 300 * 60_000),
         zone: fixture.company.timeZone,
+        reference: pending.reference,
       }),
     );
   });
@@ -300,6 +301,95 @@ describe("an Approver answers", () => {
 
     expect(result).toEqual({ handled: false, reason: "no_pending_approval" });
     expect((await reread(pending.id)).state).toBe("pending");
+  });
+});
+
+describe("an Approver asked about two Approvals", () => {
+  let mine: Approval;
+  let other: Approval;
+
+  beforeEach(async () => {
+    const [kim] = await harness.db
+      .insert(person)
+      .values({
+        companyId: fixture.company.id,
+        name: "Kim Traveller",
+        phone: "+14035550107",
+        role: "traveller",
+        consent: "granted",
+      })
+      .returning();
+    const [second] = await harness.db
+      .insert(journey)
+      .values({
+        companyId: fixture.company.id,
+        travellerId: kim!.id,
+        monitorId: fixture.monitor.id,
+        state: "underway",
+        startPoint: "Calgary",
+        destination: "Banff",
+        plannedDeparture: START,
+        expectedArrival: new Date(START.getTime() + 180 * 60_000),
+        startedAt: START,
+        riskScore: 5,
+      })
+      .returning();
+    mine = await openApproval();
+    other = await openApproval(second!);
+  });
+
+  // protects: a bare answer is never applied to one of several Approvals by guess
+  // fails_when: either Approval changes, or the Approver is not told how to name one
+  // no_claim: does not cover an Approver who names the wrong number
+  it.each(["YES", "no"])("decides neither on a bare %s", async (answer) => {
+    expect(await textFrom(FIRST, answer)).toEqual({ handled: true });
+
+    expect((await reread(mine.id)).state).toBe("pending");
+    expect((await reread(other.id)).state).toBe("pending");
+    expect(await outbound("approval_answer_ack")).toHaveLength(0);
+    const [ask, ...extra] = await outbound("approval_reprompt");
+    expect(extra).toHaveLength(0);
+    for (const waiting of [mine, other]) {
+      expect(ask?.body).toContain(`YES ${String(waiting.reference)}`);
+      expect(ask?.body).toContain(`NO ${String(waiting.reference)}`);
+    }
+    expect(ask?.body).toContain("Taylor Traveller");
+    expect(ask?.body).toContain("Kim Traveller");
+  });
+
+  // protects: the number in the request picks the Approval, older or newer
+  // fails_when: the other one is decided, or the request does not carry the number
+  // no_claim: does not cover numbers of another Company (see the next test)
+  it("decides the one that is named", async () => {
+    const requests = await outbound("approval_request");
+    expect(requests.map((row) => row.body)).toEqual([
+      expect.stringContaining(`YES ${String(mine.reference)} to approve`),
+      expect.stringContaining(`YES ${String(other.reference)} to approve`),
+    ]);
+
+    await textFrom(FIRST, `no ${String(mine.reference)}.`);
+    expect((await reread(mine.id)).state).toBe("denied");
+    expect((await reread(other.id)).state).toBe("pending");
+
+    // One is left, so a bare answer is clear again.
+    await textFrom(FIRST, "YES");
+    expect((await reread(other.id)).state).toBe("approved");
+  });
+
+  // protects: a number that is not one of this Approver's waiting Approvals decides nothing
+  // fails_when: it falls back to another Approval
+  // no_claim: does not tell the Approver whether the number exists
+  it("decides nothing on a number that is not waiting", async () => {
+    await textFrom(FIRST, `YES ${String(other.reference + 1000)}`);
+
+    expect((await reread(mine.id)).state).toBe("pending");
+    expect((await reread(other.id)).state).toBe("pending");
+    expect(await outbound("approval_reprompt")).toHaveLength(1);
+
+    await textFrom(FIRST, `YES ${String(mine.reference)}`);
+    await textFrom(FIRST, `NO ${String(mine.reference)}`);
+    expect((await reread(mine.id)).state).toBe("approved");
+    expect((await reread(other.id)).state).toBe("pending");
   });
 });
 

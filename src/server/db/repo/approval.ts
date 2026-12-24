@@ -188,17 +188,16 @@ export async function lockPendingApprovalsAsking(
 }
 
 /**
- * The newest pending Approval of the Company that this person was ever asked
- * about, so a late YES from an Approver asked earlier still counts. Only while
+ * Every pending Approval of the Company that this person was ever asked about,
+ * oldest first, so a late YES from an Approver asked earlier still counts. Only while
  * they are on the Approver list: someone removed from it decides nothing.
  */
-// ponytail: two pending approvals for one Approver resolve to the newest; add a reference code to the text if that becomes common
-export async function findPendingApprovalAskedOf(
+export async function listPendingApprovalsAskedOf(
   exec: Executor,
   companyId: string,
   personId: string,
-): Promise<Approval | undefined> {
-  const [row] = await exec
+): Promise<readonly Approval[]> {
+  return exec
     .select()
     .from(approval)
     .where(
@@ -219,7 +218,5 @@ export async function findPendingApprovalAskedOf(
         )`,
       ),
     )
-    .orderBy(desc(approval.createdAt))
-    .limit(1);
-  return row;
+    .orderBy(asc(approval.createdAt), asc(approval.reference));
 }

@@ -122,7 +122,7 @@ Steps, in one transaction:
 4. Insert any outbound `message_log` rows as `pending`, with dedupe keys.
 5. Commit, then enqueue a `message.send` job per pending row.
 
-A Monitor's `ACK <id>` acknowledges the alert with that number, only when the sender is the person the alert is currently with (`src/server/inbound/monitor-ack-flow.ts`). Any other Monitor text is logged and ignored. An Approver's text is read as an answer to the Approval they were asked about (`src/server/inbound/approver-flow.ts`).
+A Monitor's `ACK <id>` acknowledges the alert with that number, only when the sender is the person the alert is currently with (`src/server/inbound/monitor-ack-flow.ts`). Any other Monitor text is logged and ignored. An Approver's text is read as an answer to an Approval they were asked about (`src/server/inbound/approver-flow.ts`). Every request carries the Approval's `reference`, and `YES <reference>` or `NO <reference>` decides that one. A bare `YES` or `NO` decides only when exactly one is waiting; with more, nothing is decided and the reply lists them with their numbers.
 
 ## Reply classification
 

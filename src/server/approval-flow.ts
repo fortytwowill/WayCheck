@@ -260,6 +260,7 @@ async function requestBody(
   ctx: ApprovalContext,
   parties: JourneyParties,
   subject: ApprovalSubject,
+  reference: number,
 ): Promise<string> {
   if (subject.kind === "departure") {
     return departureApprovalRequest({
@@ -274,6 +275,7 @@ async function requestBody(
       destination: parties.journey.destination ?? "their destination",
       departure: subject.departureAt,
       arrival: subject.arrivalAt,
+      reference,
     });
   }
   const requesterName = await findConsoleUserName(
@@ -289,6 +291,7 @@ async function requestBody(
     threshold: RISK_SCORE_THRESHOLD_DEFAULT,
     reason: subject.extension.reason,
     zone: parties.company.timeZone,
+    reference,
   });
 }
 
@@ -321,7 +324,7 @@ export async function askNextApprover(
 
 /**
  * Takes a person off the Approver list. Their answers stop counting with the
- * list row (`findPendingApprovalAskedOf`), so an Approval waiting on them moves
+ * list row (`listPendingApprovalsAskedOf`), so an Approval waiting on them moves
  * on in the same transaction instead of waiting out their timeout.
  */
 export async function removeApprover(
@@ -367,7 +370,7 @@ export async function askApprover(
       personId: entry.personId,
       journeyId: approval.journeyId,
       purpose: "approval_request",
-      body: await requestBody(ctx, parties, subject),
+      body: await requestBody(ctx, parties, subject, approval.reference),
       dedupeKey: `approval_request:${approval.id}:p${position}`,
     },
     ctx.now,

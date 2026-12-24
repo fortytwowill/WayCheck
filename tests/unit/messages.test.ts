@@ -14,6 +14,7 @@ import {
   checkInPrompt,
   checkInReprompt,
   monitorWillCall,
+  approvalChoice,
   approvalRequest,
   monitorAlertExtensionDenied,
   declarationBlocked,
@@ -323,6 +324,7 @@ describe("approval texts", () => {
       threshold: 5,
       reason: "x".repeat(300),
       zone,
+      reference: 41,
     });
     expect(body).toContain(`Reason: ${"x".repeat(99)}…. Reply YES`);
     expect(body).toContain("until 16:30");
@@ -347,6 +349,25 @@ describe("approval texts", () => {
     expect(bodies[1]).toContain("no Approver answered");
     expect(bodies[2]).toContain("no Approver is set up");
     for (const b of bodies) expect(b).toContain("Please call +14035550101.");
+  });
+});
+
+describe("approvalChoice", () => {
+  // protects: a text listing many waiting Approvals stays short and still says how many there are
+  // fails_when: every one is listed, or the count is the number shown
+  // no_claim: does not cover which Approvals are waiting
+  it("lists the first five and counts them all", () => {
+    const text = approvalChoice({
+      waiting: Array.from({ length: 7 }, (_, index) => ({
+        reference: 41 + index,
+        travellerName: "Taylor",
+        newArrival: null,
+        zone: "America/Edmonton",
+      })),
+    });
+    expect(text).toContain("7 Approvals");
+    expect(text).toContain("Taylor's Journey: YES 45 or NO 45.");
+    expect(text).not.toContain("46");
   });
 });
 

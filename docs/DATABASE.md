@@ -405,7 +405,7 @@ One row per Arrival Extension set from the Console, append-only, kept for the Re
 
 ### approval
 
-An Approver's sign-off on a departure that needs it, or on an Arrival Extension that raised the Risk Score above the threshold. One per extension (`arrival_extension_id` unique) and one departure Approval per Journey (`approval_departure_uniq`). `approval_subject` checks that a row is one or the other. `state` is `pending`, `approved`, `denied` or `withdrawn`, written only through `transitionApproval`. `asked_person_id` says who is being asked now and `asked_position` counts the asks of this Approval from 1; `decided_by_person_id` and `decided_at` say who decided. `denial_cause` is `approver_no`, `timeout` or `no_approver`, set exactly when `state = 'denied'`.
+An Approver's sign-off on a departure that needs it, or on an Arrival Extension that raised the Risk Score above the threshold. One per extension (`arrival_extension_id` unique) and one departure Approval per Journey (`approval_departure_uniq`). `approval_subject` checks that a row is one or the other. `reference` is the number an Approver answers with (`YES 41`). `state` is `pending`, `approved`, `denied` or `withdrawn`, written only through `transitionApproval`. `asked_person_id` says who is being asked now and `asked_position` counts the asks of this Approval from 1; `decided_by_person_id` and `decided_at` say who decided. `denial_cause` is `approver_no`, `timeout` or `no_approver`, set exactly when `state = 'denied'`.
 
 ### source_check
 

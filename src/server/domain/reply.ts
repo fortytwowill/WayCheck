@@ -49,6 +49,24 @@ export function normaliseReply(input: string): string {
     .replace(TRAILING_PUNCTUATION, "");
 }
 
+export interface ApprovalAnswer {
+  readonly approved: boolean;
+  /** The number of the Approval the answer names, or null for a bare YES or NO. */
+  readonly reference: number | null;
+}
+
+const APPROVAL_ANSWER = /^(YES|Y|NO|N)(?:\s+#?([1-9][0-9]{0,9}))?$/;
+
+/** An Approver's `YES`, `NO`, `YES 41` or `NO 41`, or undefined for anything else. */
+export function parseApprovalAnswer(input: string): ApprovalAnswer | undefined {
+  const match = APPROVAL_ANSWER.exec(normaliseReply(input));
+  if (!match) return undefined;
+  return {
+    approved: match[1]?.startsWith("Y") === true,
+    reference: match[2] === undefined ? null : Number(match[2]),
+  };
+}
+
 export function classifyReply(input: string): ReplyClass {
   return CLASSES.get(normaliseReply(input)) ?? "TEXT";
 }

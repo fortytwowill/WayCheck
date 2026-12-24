@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyReply } from "@/server/domain/reply";
+import { classifyReply, parseApprovalAnswer } from "@/server/domain/reply";
 
 /**
  * Criterion 8: every row of the table at docs/BACKEND.md:109, including lower
@@ -71,4 +71,25 @@ describe("classifyReply", () => {
   ])("classifies %s (%s) as TEXT", (input) => {
     expect(classifyReply(input)).toBe("TEXT");
   });
+});
+
+describe("parseApprovalAnswer", () => {
+  // protects: an Approver's answer and the Approval it names are read exactly
+  // fails_when: a number is dropped, or a text that only starts with YES or NO decides something
+  // no_claim: does not check that the number is a waiting Approval
+  it.each([
+    ["YES", { approved: true, reference: null }],
+    ["n.", { approved: false, reference: null }],
+    ["yes 41", { approved: true, reference: 41 }],
+    ["No  #7!", { approved: false, reference: 7 }],
+  ])("reads %s", (input, expected) => {
+    expect(parseApprovalAnswer(input)).toEqual(expected);
+  });
+
+  it.each(["", "OK", "YES41", "YES 0", "YES 41 42", "NO way", "41", "NOPE"])(
+    "does not read %j as an answer",
+    (input) => {
+      expect(parseApprovalAnswer(input)).toBeUndefined();
+    },
+  );
 });

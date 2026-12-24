@@ -1,4 +1,5 @@
 import {
+  APPROVAL_CHOICE_MAX,
   APPROVAL_REASON_SMS_MAX_CHARS,
   ENROLMENT_LINK_TTL_DAYS,
   MAX_JOURNEY_HOURS,
@@ -682,6 +683,11 @@ function cutReason(reason: string): string {
     : reason;
 }
 
+/** The number keeps the answer on this Approval when the Approver has more than one waiting. */
+function approvalInstruction(reference: number): string {
+  return `Reply YES ${String(reference)} to approve or NO ${String(reference)} to deny.`;
+}
+
 export function approvalRequest(input: {
   readonly requesterName: string;
   readonly travellerName: string;
@@ -691,12 +697,13 @@ export function approvalRequest(input: {
   readonly threshold: number;
   readonly reason: string;
   readonly zone: string;
+  readonly reference: number;
 }): string {
   return (
     `Waycheck APPROVAL: ${input.requesterName} extended ${input.travellerName}'s Journey to ` +
     `${input.destination} until ${formatWallTime(input.newArrival, input.zone)}. ` +
     `Risk Score is now ${input.riskScore ?? "unknown"}, above the threshold of ${input.threshold}. ` +
-    `Reason: ${cutReason(input.reason)}. Reply YES to approve or NO to deny.`
+    `Reason: ${cutReason(input.reason)}. ${approvalInstruction(input.reference)}`
   );
 }
 
@@ -704,10 +711,11 @@ export function approvalReprompt(input: {
   readonly travellerName: string;
   readonly newArrival: Date;
   readonly zone: string;
+  readonly reference: number;
 }): string {
   return (
-    `Waycheck: reply YES to approve ${input.travellerName}'s extension to ` +
-    `${formatWallTime(input.newArrival, input.zone)}, or NO to deny it.`
+    `Waycheck: reply YES ${String(input.reference)} to approve ${input.travellerName}'s extension to ` +
+    `${formatWallTime(input.newArrival, input.zone)}, or NO ${String(input.reference)} to deny it.`
   );
 }
 
@@ -794,12 +802,13 @@ export function departureApprovalRequest(
     readonly destination: string;
     readonly departure: Date;
     readonly arrival: Date;
+    readonly reference: number;
   },
 ): string {
   return (
     `Waycheck APPROVAL: ${input.travellerName} wants to drive ${input.startPoint} to ${input.destination}, ` +
     `leaving ${formatWallTime(input.departure, input.zone)}, arriving ${formatWallTime(input.arrival, input.zone)}. ` +
-    `Approval is needed because ${reasonPhrases(input)}. Reply YES to approve or NO to deny.`
+    `Approval is needed because ${reasonPhrases(input)}. ${approvalInstruction(input.reference)}`
   );
 }
 
@@ -837,8 +846,32 @@ export function departureApprovalAnswerAck(input: {
 
 export function departureApprovalReprompt(input: {
   readonly travellerName: string;
+  readonly reference: number;
 }): string {
-  return `Waycheck: reply YES to approve ${input.travellerName}'s Journey, or NO to deny it.`;
+  return `Waycheck: reply YES ${String(input.reference)} to approve ${input.travellerName}'s Journey, or NO ${String(input.reference)} to deny it.`;
+}
+
+/** Sent when an answer could be about more than one Approval, so none is decided. */
+export function approvalChoice(input: {
+  readonly waiting: readonly {
+    readonly reference: number;
+    readonly travellerName: string;
+    /** The time an Arrival Extension asks for, or null for a departure. */
+    readonly newArrival: Date | null;
+    readonly zone: string;
+  }[];
+}): string {
+  const shown = input.waiting.slice(0, APPROVAL_CHOICE_MAX);
+  const lines = shown.map((one) => {
+    const subject = one.newArrival
+      ? `extension to ${formatWallTime(one.newArrival, one.zone)}`
+      : "Journey";
+    return `${one.travellerName}'s ${subject}: YES ${String(one.reference)} or NO ${String(one.reference)}.`;
+  });
+  return (
+    `Waycheck: ${String(input.waiting.length)} Approvals are waiting for you, so please reply with the number too. ` +
+    lines.join(" ")
+  );
 }
 
 export function enrolmentInvitationText(input: {

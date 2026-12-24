@@ -3,28 +3,24 @@ import {
   decideApproval,
   type ApprovalSubject,
 } from "../approval-flow";
-import { findPendingApprovalAskedOf } from "../db/repo/approval";
+import { listPendingApprovalsAskedOf } from "../db/repo/approval";
 import { findJourneyParties, type JourneyParties } from "../db/repo/journey";
 import type { Executor } from "../db/client";
 import { linkInboundToJourney } from "../db/repo/message-log";
-import type { Company, Person } from "../db/schema";
+import type { Approval, Company, Person } from "../db/schema";
 import type { Deps } from "../deps";
 import {
   approvalAnswerAck,
+  approvalChoice,
   approvalReprompt,
   departureApprovalAnswerAck,
   departureApprovalReprompt,
 } from "../domain/messages";
-import { classifyReply } from "../domain/reply";
+import { parseApprovalAnswer } from "../domain/reply";
 import type { PendingJob } from "../jobs/queues";
 import { queueText } from "../outbox";
 
-/**
- * An Approver's text. The only thing it can mean is YES or NO to the Approval
- * they were asked about; anything else earns one reminder of the question.
- * Returns false when no Approval is waiting on this person.
- */
-export async function routeApproverText(input: {
+interface ApproverText {
   readonly deps: Deps;
   readonly exec: Executor;
   readonly company: Company;
@@ -33,14 +29,37 @@ export async function routeApproverText(input: {
   readonly inboundId: string;
   readonly now: Date;
   readonly jobs: PendingJob[];
-}): Promise<boolean> {
+}
+
+/**
+ * An Approver's text. The only thing it can mean is YES or NO to an Approval
+ * they were asked about; anything else earns one reminder of the question. With
+ * several waiting, only an answer that names one by its number decides it.
+ * Returns false when no Approval is waiting on this person.
+ */
+export async function routeApproverText(
+  input: ApproverText,
+): Promise<boolean> {
   const { deps, exec, company, approver, now, jobs } = input;
-  const pending = await findPendingApprovalAskedOf(
+  const waiting = await listPendingApprovalsAskedOf(
     exec,
     company.id,
     approver.id,
   );
-  if (!pending) return false;
+  if (waiting.length === 0) return false;
+
+  const answer = parseApprovalAnswer(input.body);
+  const named =
+    answer && answer.reference !== null
+      ? waiting.find((one) => one.reference === answer.reference)
+      : undefined;
+  const pending = named ?? (waiting.length === 1 ? waiting[0] : undefined);
+  if (!pending) {
+    await askWhichApproval(input, waiting);
+    return true;
+  }
+  // A number that names nothing waiting decides nothing, even with one Approval left.
+  const decision = answer && (named || answer.reference === null) ? answer : null;
 
   await linkInboundToJourney(exec, input.inboundId, pending.journeyId, now);
 
@@ -63,9 +82,8 @@ export async function routeApproverText(input: {
       now,
     );
 
-  const answer = classifyReply(input.body);
-  if (answer === "YES" || answer === "NO") {
-    const approved = answer === "YES";
+  if (decision) {
+    const { approved } = decision;
     await decideApproval(
       ctx,
       pending,
@@ -81,11 +99,44 @@ export async function routeApproverText(input: {
   } else {
     await send(
       "approval_reprompt",
-      repromptBody(subject, parties, company.timeZone),
+      repromptBody(subject, parties, company.timeZone, pending.reference),
       `approval_reprompt:${input.inboundId}`,
     );
   }
   return true;
+}
+
+/** Lists what is waiting, each with its number, and decides nothing. */
+async function askWhichApproval(
+  input: ApproverText,
+  waiting: readonly Approval[],
+): Promise<void> {
+  const { exec, company, approver, jobs, now } = input;
+  const choices = [];
+  for (const one of waiting) {
+    const parties = await findJourneyParties(exec, one.journeyId);
+    if (!parties) throw new Error(`approval ${one.id} lost its Journey`);
+    const subject = await approvalSubject(exec, one);
+    choices.push({
+      reference: one.reference,
+      travellerName: parties.traveller.name,
+      newArrival:
+        subject.kind === "extension" ? subject.extension.newArrival : null,
+      zone: company.timeZone,
+    });
+  }
+  await queueText(
+    exec,
+    jobs,
+    {
+      companyId: company.id,
+      personId: approver.id,
+      purpose: "approval_reprompt",
+      body: approvalChoice({ waiting: choices }),
+      dedupeKey: `approval_reprompt:${input.inboundId}`,
+    },
+    now,
+  );
 }
 
 function ackBody(
@@ -113,13 +164,18 @@ function repromptBody(
   subject: ApprovalSubject,
   parties: JourneyParties,
   zone: string,
+  reference: number,
 ): string {
   if (subject.kind === "departure") {
-    return departureApprovalReprompt({ travellerName: parties.traveller.name });
+    return departureApprovalReprompt({
+      travellerName: parties.traveller.name,
+      reference,
+    });
   }
   return approvalReprompt({
     travellerName: parties.traveller.name,
     newArrival: subject.extension.newArrival,
     zone,
+    reference,
   });
 }

@@ -172,6 +172,8 @@ export const RISK_SCORE_THRESHOLD_DEFAULT = 5;
 export const MONITOR_NOTE_MAX_CHARS = 500;
 /** An Approver's text carries the reason cut to this length, so it stays one SMS segment or so. */
 export const APPROVAL_REASON_SMS_MAX_CHARS = 100;
+/** Most waiting Approvals listed in one text to an Approver, oldest first. */
+export const APPROVAL_CHOICE_MAX = 5;
 /** Longest provider route description shown in the SMS route-choice prompt. */
 export const ROUTE_DESCRIPTION_MAX_CHARS = 100;
 /** Rows the Reports screen shows; the workbook always has every row. */
