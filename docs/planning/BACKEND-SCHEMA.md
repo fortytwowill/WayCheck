@@ -277,7 +277,7 @@ V view, C create, E edit, D delete. "None" means no access. Every Console right 
 | Approvals | V | V | V, E (by SMS, when asked) | None | None |
 | Condition answers, risk evaluation | V | V | V | C (own) | None |
 | Finished Journeys, Reports | V | V | V | None | None |
-| Travellers | V, C, E, D (revoke) | V, without email | V, without email | None | None |
+| Travellers | V, C, E, D (revoke) | V, without email | V, without email or emergency contact | None | None |
 | Enrolments | V, C, E (approve, reject, cancel) | None | None | None | E (submit once) |
 | Contact lists | V, E, D | None | None | None | None |
 | Service credentials | V (saved or not), C, E | None | None | None | None |

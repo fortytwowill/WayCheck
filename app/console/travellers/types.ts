@@ -33,14 +33,14 @@ export interface TravellerJson {
   readonly emergencyContactRelationship: string | null;
 }
 
-/** What a Monitor or Approver sees of a Traveller: no email. */
+/** What a Monitor or Approver sees of a Traveller: no email, and no emergency contact for an Approver. */
 export interface TravellerSummaryJson {
   readonly personId: string;
   readonly name: string;
   readonly phone: string;
-  readonly emergencyContactName: string | null;
-  readonly emergencyContactPhone: string | null;
-  readonly emergencyContactRelationship: string | null;
+  readonly emergencyContactName?: string | null;
+  readonly emergencyContactPhone?: string | null;
+  readonly emergencyContactRelationship?: string | null;
 }
 
 export type TravellersJson =

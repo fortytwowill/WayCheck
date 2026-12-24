@@ -184,7 +184,7 @@ Every failure shows the server's sentence when there is one. No connection shows
 | Refresh | Session | Button spinner, up to 20 seconds | Board reloads and the Watchdog runs a check | Stale warning in red; yellow notice when the Watchdog does not answer in 10 seconds | Same page |
 | Show phone number | None | None | Number appears as a call link | None | Same page |
 | Risk evaluation | Company, Journey | "Loading the evaluation" | Answers, points and sources side by side | Red alert | Dialog |
-| Timeline | Company, Journey | "Loading the timeline" | Emergency contact and every event | Red alert | Dialog |
+| Timeline | Company, Journey | "Loading the timeline" | Every event, and the emergency contact for an Admin or Monitor | Red alert | Dialog |
 | Acknowledge all flagged Check-ins | Admin or Monitor; Journey underway; something flagged | No spinner | Green notice; yellow when already acknowledged | Red notice | Board reloads |
 | Acknowledge one alert | Admin or Monitor; alert still open | No spinner | Green or yellow notice | Red notice | Board reloads |
 | Add time | Admin or Monitor; time later than now and the current arrival; at most 14 hours from the start; reason 1 to 500 characters | Button spinner | "Arrival moved to …", and whether an Approver was asked | Red alert in the dialog | Board reloads |

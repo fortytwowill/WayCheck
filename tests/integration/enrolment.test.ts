@@ -708,6 +708,23 @@ describe("the routes", () => {
     expect(body.travellers).toHaveLength(1);
   });
 
+  // protects: an Approver's Travellers list names and numbers Travellers only
+  // fails_when: any emergency contact field reaches an Approver
+  // no_claim: does not render the page
+  it("leaves emergency contacts out of an Approver's list", async () => {
+    await enrolledAndApproved();
+    await addUser("app", "approver", "approver-token");
+
+    const response = await get("approver-token");
+    expect(response.status).toBe(200);
+    const text = await response.text();
+    const body = JSON.parse(text) as { travellers: object[] };
+    expect(body.travellers).toHaveLength(2);
+    for (const who of body.travellers)
+      expect(Object.keys(who)).toEqual(["personId", "name", "phone"]);
+    expect(text).not.toContain("Sam Rookie");
+  });
+
   it("answers a token that never existed with 404 and the sentence a cancelled link gets", async () => {
     const response = await enrolRoute(
       new Request("http://localhost/api/enrol/not-a-real-token", {
@@ -723,7 +740,7 @@ describe("the routes", () => {
     });
   });
 
-  it("shows the Traveller's emergency contact on their Journey's Timeline", async () => {
+  it("shows the Traveller's emergency contact on their Journey's Timeline to an Admin and a Monitor, not an Approver", async () => {
     const { personId } = await enrolledAndApproved();
     const startedAt = new Date(now.getTime() - 30 * 60_000);
     const [row] = await harness.db
@@ -743,21 +760,27 @@ describe("the routes", () => {
       })
       .returning();
 
-    const response = await journeyRoute(
-      new Request(`http://localhost/api/console/journeys/${row!.id}`, {
-        headers: { cookie: "better-auth.session_token=admin-token" },
-      }),
-      { params: Promise.resolve({ journeyId: row!.id }) },
-    );
-    expect(response.status).toBe(200);
-    expect(
-      ((await response.json()) as { emergencyContact: unknown })
-        .emergencyContact,
-    ).toEqual({
+    const contactFor = async (token: string) => {
+      const response = await journeyRoute(
+        new Request(`http://localhost/api/console/journeys/${row!.id}`, {
+          headers: { cookie: `better-auth.session_token=${token}` },
+        }),
+        { params: Promise.resolve({ journeyId: row!.id }) },
+      );
+      expect(response.status).toBe(200);
+      return ((await response.json()) as { emergencyContact: unknown })
+        .emergencyContact;
+    };
+    const contact = {
       name: "Sam Rookie",
       phone: "+14035550199",
       relationship: "Spouse",
-    });
+    };
+    await addUser("mon", "monitor", "monitor-token");
+    await addUser("app", "approver", "approver-token");
+    expect(await contactFor("admin-token")).toEqual(contact);
+    expect(await contactFor("monitor-token")).toEqual(contact);
+    expect(await contactFor("approver-token")).toBeNull();
   });
 });
 
