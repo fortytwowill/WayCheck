@@ -16,6 +16,7 @@ import {
   findInviterEmail,
   findOpenEnrolments,
   insertEnrolment,
+  lockEnrolmentById,
   rotateEnrolmentToken,
   StaleEnrolmentError,
   transitionEnrolment,
@@ -447,137 +448,133 @@ export async function decideEnrolment(
   const signInUrl = `${publicBase(deps.config.publicBaseUrl)}/sign-in`;
 
   const result = await deps.db.transaction(async (tx) => {
-    const row = await findEnrolmentById(tx, input.companyId, input.enrolmentId);
+    // Locked, so of two Admins deciding at once the second reads the first's
+    // decision before it writes a person, a list position or a login.
+    const row = await lockEnrolmentById(tx, input.companyId, input.enrolmentId);
     if (!row) return { kind: "not_found" } as const;
     if (row.state !== "submitted") return { kind: "not_pending" } as const;
     const decided = { decidedByUserId: input.userId, decidedAt: now };
 
-    try {
-      if (input.decision === "reject") {
-        await transitionEnrolment(tx, row, "rejected", decided, now);
-        return { kind: "rejected" } as const;
-      }
+    if (input.decision === "reject") {
+      await transitionEnrolment(tx, row, "rejected", decided, now);
+      return { kind: "rejected" } as const;
+    }
 
-      const [name, phone, email] = [row.name, row.phone, row.email];
-      if (name === null || phone === null || email === null) {
-        throw new Error("a submitted enrolment has no name, phone or email");
-      }
-      const role = row.role;
-      const { existing, blocked } = await numberHolder(
+    const [name, phone, email] = [row.name, row.phone, row.email];
+    if (name === null || phone === null || email === null) {
+      throw new Error("a submitted enrolment has no name, phone or email");
+    }
+    const role = row.role;
+    const { existing, blocked } = await numberHolder(
+      tx,
+      input.companyId,
+      phone,
+      role,
+    );
+    if (existing && blocked) {
+      return {
+        kind: "conflict",
+        message: duplicatePhoneMessage(phone, existing.name),
+      } as const;
+    }
+    if (role !== "traveller") {
+      const membership = await findMembershipByEmail(
         tx,
         input.companyId,
-        phone,
-        role,
+        email,
       );
-      if (existing && blocked) {
+      if (membership && membership.role !== "admin") {
         return {
           kind: "conflict",
-          message: duplicatePhoneMessage(phone, existing.name),
+          message: `${email} already has Console access in this Company.`,
         } as const;
       }
-      if (role !== "traveller") {
-        const membership = await findMembershipByEmail(
-          tx,
-          input.companyId,
-          email,
-        );
-        if (membership && membership.role !== "admin") {
-          return {
-            kind: "conflict",
-            message: `${email} already has Console access in this Company.`,
-          } as const;
-        }
-      }
-      const company = await findCompanyById(tx, input.companyId);
-      if (!company)
-        throw new Error(
-          `decideEnrolment: Company ${input.companyId} does not exist`,
-        );
+    }
+    const company = await findCompanyById(tx, input.companyId);
+    if (!company)
+      throw new Error(
+        `decideEnrolment: Company ${input.companyId} does not exist`,
+      );
 
-      // A removed Traveller's row is reused: Journeys point at it (CONSENT_EDGES: revoked to granted).
-      assertConsentTransition(existing?.consent ?? null, "granted");
-      const values = {
-        name,
-        email: row.email,
-        emergencyContactName: row.emergencyContactName,
-        emergencyContactPhone: row.emergencyContactPhone,
-        emergencyContactRelationship: row.emergencyContactRelationship,
-        role,
-        consent: "granted",
-        updatedAt: now,
-      } as const;
-      const [saved] = existing
-        ? await tx
-            .update(person)
-            .set(values)
-            .where(eq(person.id, existing.id))
-            .returning()
-        : await tx
-            .insert(person)
-            .values({ companyId: input.companyId, phone, ...values })
-            .returning();
-      if (!saved)
-        throw new Error("decideEnrolment: the person write returned no row");
+    // A removed Traveller's row is reused: Journeys point at it (CONSENT_EDGES: revoked to granted).
+    assertConsentTransition(existing?.consent ?? null, "granted");
+    const values = {
+      name,
+      email: row.email,
+      emergencyContactName: row.emergencyContactName,
+      emergencyContactPhone: row.emergencyContactPhone,
+      emergencyContactRelationship: row.emergencyContactRelationship,
+      role,
+      consent: "granted",
+      updatedAt: now,
+    } as const;
+    const [saved] = existing
+      ? await tx
+          .update(person)
+          .set(values)
+          .where(eq(person.id, existing.id))
+          .returning()
+      : await tx
+          .insert(person)
+          .values({ companyId: input.companyId, phone, ...values })
+          .returning();
+    if (!saved)
+      throw new Error("decideEnrolment: the person write returned no row");
 
-      // A Monitor or Approver joins the bottom of their list and gets a Console login in the same commit.
-      if (role !== "traveller") {
-        await appendToList(tx, input.companyId, role, saved.id);
-        await grantConsoleAccess(
-          tx,
-          { companyId: input.companyId, email, name: saved.name, role },
-          now,
-        );
-      }
-
-      await transitionEnrolment(
+    // A Monitor or Approver joins the bottom of their list and gets a Console login in the same commit.
+    if (role !== "traveller") {
+      await appendToList(tx, input.companyId, role, saved.id);
+      await grantConsoleAccess(
         tx,
-        row,
-        "approved",
-        { ...decided, personId: saved.id },
+        { companyId: input.companyId, email, name: saved.name, role },
         now,
       );
-      if (role === "traveller") {
-        await queueText(
-          tx,
-          jobs,
-          {
-            companyId: input.companyId,
-            personId: saved.id,
-            purpose: "traveller_welcome",
-            body: travellerWelcomeText({
-              travellerName: saved.name,
-              companyName: company.name,
-              smsNumber: company.smsNumber,
-            }),
-            dedupeKey: `traveller_welcome:${row.id}`,
-          },
-          now,
-        );
-      } else {
-        await queueText(
-          tx,
-          jobs,
-          {
-            companyId: input.companyId,
-            personId: saved.id,
-            purpose: "contact_welcome",
-            body: contactWelcomeText({
-              personName: saved.name,
-              companyName: company.name,
-              role,
-              signInUrl,
-            }),
-            dedupeKey: `contact_welcome:${row.id}`,
-          },
-          now,
-        );
-      }
-      return { kind: "approved", saved, company, role } as const;
-    } catch (error) {
-      if (error instanceof StaleEnrolmentError)
-        return { kind: "not_pending" } as const;
-      throw error;
     }
+
+    await transitionEnrolment(
+      tx,
+      row,
+      "approved",
+      { ...decided, personId: saved.id },
+      now,
+    );
+    if (role === "traveller") {
+      await queueText(
+        tx,
+        jobs,
+        {
+          companyId: input.companyId,
+          personId: saved.id,
+          purpose: "traveller_welcome",
+          body: travellerWelcomeText({
+            travellerName: saved.name,
+            companyName: company.name,
+            smsNumber: company.smsNumber,
+          }),
+          dedupeKey: `traveller_welcome:${row.id}`,
+        },
+        now,
+      );
+    } else {
+      await queueText(
+        tx,
+        jobs,
+        {
+          companyId: input.companyId,
+          personId: saved.id,
+          purpose: "contact_welcome",
+          body: contactWelcomeText({
+            personName: saved.name,
+            companyName: company.name,
+            role,
+            signInUrl,
+          }),
+          dedupeKey: `contact_welcome:${row.id}`,
+        },
+        now,
+      );
+    }
+    return { kind: "approved", saved, company, role } as const;
   });
 
   if (result.kind !== "approved") return result;

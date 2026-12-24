@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetConfigCache } from "@/server/config";
@@ -12,6 +12,7 @@ import {
   submitEnrolment,
   updateTraveller,
 } from "@/server/console/enrolment";
+import { transitionEnrolment } from "@/server/db/repo/enrolment";
 import { createDeclaring } from "@/server/db/repo/journey";
 import {
   authMember,
@@ -211,6 +212,19 @@ async function personByPhone(phone: string) {
   return row;
 }
 
+/** Waits until another connection is queued behind a row lock this test holds. */
+async function untilBlocked(): Promise<void> {
+  for (let tries = 0; tries < 200; tries += 1) {
+    const [row] = await harness.db.execute<{ waiting: number }>(
+      sql`select count(*)::int as waiting from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`,
+    );
+    if ((row?.waiting ?? 0) > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("nothing waited for the lock");
+}
+
 const inbound = (from: string, body: string, providerSid: string) =>
   handleInbound(harness.deps, {
     to: fixture.company.smsNumber,
@@ -405,6 +419,94 @@ describe("approving and rejecting", () => {
     expect(await decide(outcome.enrolmentId, "reject")).toEqual({
       kind: "not_pending",
     });
+  });
+
+  // protects: an approval that overlaps another Admin's rejection leaves nothing behind
+  // fails_when: the enrolment ends rejected while the person, their list position or their Console login was written, or a welcome is queued
+  // no_claim: drives two connections with a held row lock, not two browsers
+  it("grants nothing when a rejection lands while an approval is running", async () => {
+    const { outcome, token } = await inviteForToken(
+      "+14035550145",
+      "monitor",
+      "drew@example.com",
+    );
+    expect(
+      await submit(token, {
+        name: "Drew Double",
+        phone: "403 555 0145",
+        email: "drew@example.com",
+        consent: true,
+        duties: true,
+      }),
+    ).toEqual({ kind: "submitted" });
+    const row = await enrolmentRow(outcome.enrolmentId);
+
+    let rejected!: () => void;
+    const rejection = new Promise<void>((resolve) => {
+      rejected = resolve;
+    });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const rejecting = harness.db.transaction(async (tx) => {
+      await transitionEnrolment(
+        tx,
+        row,
+        "rejected",
+        { decidedByUserId: ADMIN, decidedAt: now },
+        now,
+      );
+      rejected();
+      await gate;
+    });
+    await rejection;
+    const approving = decide(outcome.enrolmentId, "approve");
+    await untilBlocked();
+    release();
+    await rejecting;
+
+    expect(await approving).toEqual({ kind: "not_pending" });
+    expect((await enrolmentRow(outcome.enrolmentId)).state).toBe("rejected");
+    expect(await personByPhone("+14035550145")).toBeUndefined();
+    expect(
+      await harness.db
+        .select()
+        .from(authUser)
+        .where(eq(authUser.email, "drew@example.com")),
+    ).toHaveLength(0);
+    const list = await harness.db.select().from(fallback);
+    expect(list.map((entry) => entry.personId)).toEqual([fixture.monitor.id]);
+    expect(
+      await harness.db
+        .select()
+        .from(messageLog)
+        .where(eq(messageLog.purpose, "contact_welcome")),
+    ).toHaveLength(0);
+  });
+
+  // protects: two Admins approving the same person at once make one Traveller, and the second is told it was already decided
+  // fails_when: the second approval errors, or a second person or welcome is written
+  // no_claim: does not cover two different enrolments for the same number
+  it("answers the second of two approvals at once as already decided", async () => {
+    const { outcome, token } = await inviteForToken();
+    await submit(token);
+
+    const both = await Promise.all([
+      decide(outcome.enrolmentId, "approve"),
+      decide(outcome.enrolmentId, "approve"),
+    ]);
+
+    expect(both.map((result) => result.kind).sort()).toEqual([
+      "approved",
+      "not_pending",
+    ]);
+    expect(
+      await harness.db
+        .select()
+        .from(messageLog)
+        .where(eq(messageLog.purpose, "traveller_welcome")),
+    ).toHaveLength(1);
   });
 
   it("rejects without creating anyone or sending anything", async () => {

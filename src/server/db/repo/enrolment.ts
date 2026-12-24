@@ -82,6 +82,20 @@ export async function findEnrolmentById(
   return row;
 }
 
+/** The same row, locked until the transaction ends, for a decision that writes more than the state. */
+export async function lockEnrolmentById(
+  exec: Executor,
+  companyId: string,
+  id: string,
+): Promise<Enrolment | undefined> {
+  const [row] = await exec
+    .select()
+    .from(enrolment)
+    .where(and(eq(enrolment.id, id), eq(enrolment.companyId, companyId)))
+    .for("update");
+  return row;
+}
+
 /** Invited or submitted rows that share the phone or the email. At most two can exist (one per index). */
 export async function findOpenEnrolments(
   exec: Executor,
