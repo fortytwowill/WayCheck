@@ -6,6 +6,12 @@ const baseEnv = {
   DATABASE_URL: "postgres://waycheck:waycheck@localhost:5432/waycheck",
 } satisfies RawEnv;
 
+/** Production signs in as the app's role. */
+const productionEnv = {
+  ...baseEnv,
+  DATABASE_URL: "postgres://waycheck_app:waycheck_app@localhost:5432/waycheck",
+};
+
 describe("loadConfig", () => {
   // protects: invariant 7, a missing database URL stops the process at startup
   // fails_when: the process boots with no database and fails later, mid-Journey
@@ -166,16 +172,23 @@ describe("loadConfig", () => {
   });
 
   it("requires the trusted proxy secret in production", () => {
-    expect(() => loadConfig({ ...baseEnv, NODE_ENV: "production" })).toThrow(
+    expect(() => loadConfig({ ...productionEnv, NODE_ENV: "production" })).toThrow(
       /BUG_REPORT_PROXY_SECRET is required/,
     );
     expect(
       loadConfig({
-        ...baseEnv,
+        ...productionEnv,
         NODE_ENV: "production",
         BUG_REPORT_PROXY_SECRET: "a".repeat(32),
       }).bugReportProxySecret,
     ).toBe("a".repeat(32));
+  });
+
+  // protects: Row-Level Security is not bypassed by the owner's login
+  it("refuses the database owner in production", () => {
+    expect(() => loadConfig({ ...baseEnv, NODE_ENV: "production" })).toThrow(
+      /must use the waycheck_app login/,
+    );
   });
 
   // protects: a Twilio deployment refuses to start without the public origin it signs

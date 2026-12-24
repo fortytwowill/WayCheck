@@ -36,6 +36,9 @@ const envSchema = z.object({
     .string({ error: "is required" })
     .min(1, { error: "is required" }),
   DATABASE_URL_TEST: z.string().min(1).optional(),
+  /** The database owner, for migrations and owner tools. The app never needs it in production. */
+  MIGRATION_DATABASE_URL: z.string().min(1).optional(),
+  MIGRATION_DATABASE_URL_TEST: z.string().min(1).optional(),
   DEV_TOOLS_ENABLED: z
     .enum(["true", "false"], { error: 'must be "true" or "false"' })
     .optional(),
@@ -417,6 +420,7 @@ export interface Config {
   readonly logLevel: "debug" | "info" | "warn" | "error";
   readonly databaseUrl: string;
   readonly databaseUrlTest: string | undefined;
+  readonly migrationDatabaseUrl: string | undefined;
   readonly devToolsEnabled: boolean;
   readonly devToolsToken: string | undefined;
   readonly checkInReplyWindowMin: number;
@@ -459,6 +463,11 @@ export class ConfigError extends Error {
  */
 export type RawEnv = Readonly<Record<string, string | undefined>>;
 
+/** The user a connection string signs in as; empty when it cannot be read. */
+function databaseUser(url: string): string {
+  return URL.canParse(url) ? decodeURIComponent(new URL(url).username) : "";
+}
+
 /**
  * Validates an environment and returns the config. Exported so a test can feed
  * it an environment without touching `process.env`.
@@ -481,6 +490,16 @@ export function loadConfig(env: RawEnv): Config {
   if (nodeEnv === "production" && devToolsEnabled) {
     throw new ConfigError(
       "DEV_TOOLS_ENABLED must be false when NODE_ENV=production. Development tools never reach production.",
+    );
+  }
+
+  // Row-Level Security does not limit a superuser: production signs in as the app's own role.
+  if (
+    nodeEnv === "production" &&
+    databaseUser(value.DATABASE_URL) !== "waycheck_app"
+  ) {
+    throw new ConfigError(
+      "DATABASE_URL must use the waycheck_app login when NODE_ENV=production. Give the owner to the migrate step only, as MIGRATION_DATABASE_URL.",
     );
   }
 
@@ -528,6 +547,7 @@ export function loadConfig(env: RawEnv): Config {
     logLevel: value.LOG_LEVEL ?? "info",
     databaseUrl: value.DATABASE_URL,
     databaseUrlTest: value.DATABASE_URL_TEST,
+    migrationDatabaseUrl: value.MIGRATION_DATABASE_URL,
     devToolsEnabled,
     devToolsToken: value.DEV_TOOLS_TOKEN,
     checkInReplyWindowMin:

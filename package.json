@@ -23,7 +23,7 @@
     "typecheck": "bun --bun tsc --noEmit",
     "lint": "bun --bun eslint .",
     "db:generate": "bun --bun drizzle-kit generate",
-    "db:migrate": "bun --bun drizzle-kit migrate",
+    "db:migrate": "bun --bun --env-file=.env scripts/migrate.ts",
     "db:studio": "bun --bun drizzle-kit studio",
     "seed": "bun --env-file=.env scripts/seed.ts",
     "sim": "bun --env-file=.env scripts/sim.ts",
