@@ -67,6 +67,29 @@ afterEach(async () => {
   await boss.stop();
 });
 
+describe("repeated settings saves", () => {
+  it("leave at most one check now and one queued per Company", async () => {
+    const other = crypto.randomUUID();
+    const saves = [...Array<string>(20).fill(fixture.company.id), other];
+
+    for (const companyId of saves) {
+      await boss.enqueue(
+        "messaging.check",
+        { companyId },
+        { singletonKey: companyId, debounceSeconds: 60 },
+      );
+    }
+
+    const rows = await harness.db.execute<{ company: string; jobs: number }>(
+      sql`select data->>'companyId' as company, count(*)::int as jobs
+          from pgboss.job where name = 'messaging.check' group by 1`,
+    );
+    const jobs = new Map([...rows].map((row) => [row.company, row.jobs]));
+    expect(jobs.get(fixture.company.id)).toBeLessThanOrEqual(2);
+    expect(jobs.get(other)).toBe(1);
+  });
+});
+
 describe("a job outlives the worker that queued it", () => {
   it("runs exactly once after a stop and a restart", async () => {
     // One inbound text, so a real `message.send` job is waiting in the database.

@@ -308,6 +308,13 @@ export const MESSAGE_SWEEP_CRON = "* * * * *";
 /** The messaging health check runs at the top of every hour. Not editable per Company. */
 export const MESSAGING_CHECK_CRON = "0 * * * *";
 
+/**
+ * Saving settings queues a check at once, but at most one now and one more for
+ * the next window of this length per Company, so repeated saves cannot fill the
+ * queue every Company shares.
+ */
+export const MESSAGING_CHECK_DEBOUNCE_SEC = 60;
+
 /** Declared answers past their delete-by date are deleted once a day, at 09:20 UTC: night across Canada. */
 export const CONDITIONS_PURGE_CRON = "20 9 * * *";
 

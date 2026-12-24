@@ -232,6 +232,10 @@ describe("the settings API", () => {
     );
     expect(checks).toHaveLength(1);
     expect(checks[0]?.payload).toEqual({ companyId: fixture.company.id });
+    expect(checks[0]?.options).toEqual({
+      singletonKey: fixture.company.id,
+      debounceSeconds: 60,
+    });
   });
 
   it("never renders the token back in the settings payload", async () => {
