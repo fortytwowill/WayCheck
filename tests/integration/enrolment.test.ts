@@ -2,11 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetConfigCache } from "@/server/config";
-import {
-  ensureCompanyScope,
-  getDb,
-  runWithCompanyContext,
-} from "@/server/db/client";
+import { getDb, runWithCompanyContext } from "@/server/db/client";
 import { resolveBoardAccess } from "@/server/console/access";
 import {
   cancelEnrolment,
@@ -76,12 +72,7 @@ import { insertSession, sessionCookie } from "./support/session";
  */
 
 let harness: Harness;
-vi.mock("@/server/web-deps", () => ({
-  webDeps: async () => {
-    ensureCompanyScope(); // as the real webContext does
-    return appDeps();
-  },
-}));
+vi.mock("@/server/web-deps", () => ({ webDeps: async () => appDeps() }));
 
 const savedDatabaseUrl = process.env.DATABASE_URL;
 afterAll(() => {

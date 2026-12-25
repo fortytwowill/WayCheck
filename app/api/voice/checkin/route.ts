@@ -14,6 +14,7 @@ import {
   verifyTwilioWebhook,
 } from "@/server/gateway/twilio-webhook";
 import { webContext } from "@/server/web-context";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * The keypress on a Voice Confirmation. `GLOSSARY.md`: a Check-in is sent by
@@ -38,7 +39,7 @@ const bodySchema = z.object({
 /** The key that means "I am safe". One key, named twice in the script. */
 const SAFE_DIGIT = "1";
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const context = webContext();
   const { db, clock, log } = context;
 
@@ -105,3 +106,5 @@ export async function POST(request: Request): Promise<Response> {
 
   return twimlResponse(spokenReplyTwiml(voiceCheckInThanks()));
 }
+
+export const POST = withCompanyScope(handlePost);

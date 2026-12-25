@@ -3,6 +3,7 @@ import { submitEnrolment } from "@/server/console/enrolment";
 import { BodyTooLargeError, readBoundedJson } from "@/server/http-body";
 import { webDeps } from "@/server/web-deps";
 import { bodyTooLarge, noStoreJson } from "@/server/web-response";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * The public enrolment form's submit. No session: the link's token is the
@@ -12,7 +13,7 @@ import { bodyTooLarge, noStoreJson } from "@/server/web-response";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(
+async function handlePost(
   request: Request,
   { params }: { params: Promise<{ token: string }> },
 ): Promise<Response> {
@@ -52,3 +53,5 @@ export async function POST(
       return noStoreJson({ error: outcome.message }, 409);
   }
 }
+
+export const POST = withCompanyScope(handlePost);

@@ -11,6 +11,7 @@ import { authUser, company, type CompanyCredential } from "@/server/db/schema";
 import { MailFailedError } from "@/server/mail/mailer";
 import { createCompanyMailer } from "@/server/mail/company-mailer";
 import { probeSource, type ProbeSource } from "@/server/sources/probes";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * "Test" buttons on the Settings page: probe the saved value against the real
@@ -39,7 +40,7 @@ const KEY_COLUMN: Partial<Record<ProbeSource, keyof CompanyCredential>> = {
   road_manitoba: "roadManitobaKeyEncrypted",
 };
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const { config, db, log } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), ADMIN_ONLY);
   if (access instanceof Response) return access;
@@ -107,3 +108,5 @@ export async function POST(request: Request): Promise<Response> {
   log.info("source test", { source: body.source, ok: result.ok });
   return noStoreJson(result);
 }
+
+export const POST = withCompanyScope(handlePost);

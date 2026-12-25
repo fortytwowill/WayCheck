@@ -4,6 +4,7 @@ import { ADMIN_ONLY, consoleGate, readJson } from "@/server/console/api";
 import { noStoreJson } from "@/server/web-response";
 import { removeTraveller, updateTraveller } from "@/server/console/enrolment";
 import { webDeps } from "@/server/web-deps";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * One Traveller: edit their details and emergency contact (PATCH), or remove
@@ -17,7 +18,7 @@ type Params = { params: Promise<{ personId: string }> };
 const notFound = (): Response =>
   noStoreJson({ error: "No such Traveller" }, 404);
 
-export async function PATCH(
+async function handlePatch(
   request: Request,
   { params }: Params,
 ): Promise<Response> {
@@ -51,7 +52,7 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
+async function handleDelete(
   request: Request,
   { params }: Params,
 ): Promise<Response> {
@@ -79,3 +80,6 @@ export async function DELETE(
       return noStoreJson({ error: outcome.message }, 409);
   }
 }
+
+export const PATCH = withCompanyScope(handlePatch);
+export const DELETE = withCompanyScope(handleDelete);

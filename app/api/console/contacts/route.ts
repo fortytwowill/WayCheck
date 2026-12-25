@@ -16,6 +16,7 @@ import {
   removeFromList,
   reorderList,
 } from "@/server/db/repo/person";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * The Company's two contact lists (`SPEC.md` Company configuration): the Monitor
@@ -37,7 +38,7 @@ const ReorderBody = z.object({
 });
 const RemoveQuery = z.object({ ladder: Ladder, personId: z.string().uuid() });
 
-export async function PATCH(request: Request): Promise<Response> {
+async function handlePatch(request: Request): Promise<Response> {
   const { db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), ADMIN_ONLY);
   if (access instanceof Response) return access;
@@ -71,7 +72,7 @@ export async function PATCH(request: Request): Promise<Response> {
   return noStoreJson({ ok: true });
 }
 
-export async function DELETE(request: Request): Promise<Response> {
+async function handleDelete(request: Request): Promise<Response> {
   const { config, db, log } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), ADMIN_ONLY);
   if (access instanceof Response) return access;
@@ -127,3 +128,6 @@ export async function DELETE(request: Request): Promise<Response> {
   }
   return noStoreJson({ ok: true });
 }
+
+export const PATCH = withCompanyScope(handlePatch);
+export const DELETE = withCompanyScope(handleDelete);

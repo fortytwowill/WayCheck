@@ -14,6 +14,7 @@ import { createRateLimiter } from "@/server/rate-limit";
 import { redactText } from "@/server/redact";
 import { webContext } from "@/server/web-context";
 import { NO_STORE, noStoreJson } from "@/server/web-response";
+import { withCompanyScope } from "@/server/db/client";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +48,7 @@ const wholeProcess = createRateLimiter({
 /** A dropped report leaves a record, once per window. */
 const dropNotice = createRateLimiter({ max: 1, windowMs });
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const { config, clock, log } = webContext();
   if (!originAllowed(request, config.publicBaseUrl)) {
     return noStoreJson(
@@ -82,3 +83,5 @@ export async function POST(request: Request): Promise<Response> {
   });
   return new Response(null, { status: 204, headers: NO_STORE });
 }
+
+export const POST = withCompanyScope(handlePost);

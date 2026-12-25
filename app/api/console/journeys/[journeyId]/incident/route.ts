@@ -8,6 +8,7 @@ import { resolveIncidentByMonitor } from "@/server/console/incident-actions";
 import { webContext } from "@/server/web-context";
 import { webDeps } from "@/server/web-deps";
 import { noStoreJson } from "@/server/web-response";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * A Monitor resolves an open Incident (`docs/adr/0015`): `resume` lets the Journey
@@ -27,7 +28,7 @@ const Body = z.object({
   outcome: z.enum(["resume", "close"]),
 });
 
-export async function POST(
+async function handlePost(
   request: Request,
   { params }: { params: Promise<{ journeyId: string }> },
 ): Promise<Response> {
@@ -73,3 +74,5 @@ export async function POST(
       return noStoreJson({ error: "This Journey is no longer underway." }, 409);
   }
 }
+
+export const POST = withCompanyScope(handlePost);

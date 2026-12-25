@@ -14,6 +14,7 @@ import {
   SourceCheckResultSchema,
   type SourceCheckResult,
 } from "@/server/domain/source-check";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * One Traveller's risk evaluation (`docs/adr/0011`), for Monitors, Approvers and
@@ -27,7 +28,7 @@ export const dynamic = "force-dynamic";
 
 const NOT_FOUND = { error: "No such Journey" };
 
-export async function GET(
+async function handleGet(
   request: Request,
   { params }: { params: Promise<{ journeyId: string }> },
 ): Promise<Response> {
@@ -101,3 +102,5 @@ export async function GET(
     rows: evaluation.rows,
   });
 }
+
+export const GET = withCompanyScope(handleGet);

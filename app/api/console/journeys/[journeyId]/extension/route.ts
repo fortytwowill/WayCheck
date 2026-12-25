@@ -9,6 +9,7 @@ import { extendArrival } from "@/server/console/journey-actions";
 import { webContext } from "@/server/web-context";
 import { formatWallTime } from "@/server/domain/parse-time";
 import { webDeps } from "@/server/web-deps";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * A Monitor adds time to an underway Journey after agreeing a new arrival with
@@ -30,7 +31,7 @@ const Body = z.object({
     .max(MONITOR_NOTE_MAX_CHARS),
 });
 
-export async function POST(
+async function handlePost(
   request: Request,
   { params }: { params: Promise<{ journeyId: string }> },
 ): Promise<Response> {
@@ -85,3 +86,5 @@ export async function POST(
       return noStoreJson({ error: "This Journey is no longer underway." }, 409);
   }
 }
+
+export const POST = withCompanyScope(handlePost);

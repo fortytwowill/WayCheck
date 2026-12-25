@@ -24,6 +24,7 @@ import {
 import { handleAlertDeliveryReceipt } from "@/server/monitor-alerts";
 import { webContext } from "@/server/web-context";
 import { enqueueWebJob } from "@/server/web-deps";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * Twilio's delivery receipts. `SPEC.md` Reliability 1: an alert counts as
@@ -122,7 +123,7 @@ async function waitForRecordedSend(db: Database, sid: string): Promise<void> {
   }
 }
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const context = webContext();
   const { log } = context;
   const verified = await verifyTwilioWebhook(
@@ -219,3 +220,5 @@ export async function POST(request: Request): Promise<Response> {
 
   return new Response(null, { status: 204 });
 }
+
+export const POST = withCompanyScope(handlePost);

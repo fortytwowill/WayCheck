@@ -4,6 +4,7 @@ import { ADMIN_ONLY, consoleGate, readJson } from "@/server/console/api";
 import { noStoreJson } from "@/server/web-response";
 import { cancelEnrolment, decideEnrolment } from "@/server/console/enrolment";
 import { webDeps } from "@/server/web-deps";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * One invitation: approve or reject what the person sent (POST), or cancel an
@@ -19,7 +20,7 @@ type Params = { params: Promise<{ enrolmentId: string }> };
 const notFound = (): Response =>
   noStoreJson({ error: "No such enrolment" }, 404);
 
-export async function POST(
+async function handlePost(
   request: Request,
   { params }: Params,
 ): Promise<Response> {
@@ -59,7 +60,7 @@ export async function POST(
   }
 }
 
-export async function DELETE(
+async function handleDelete(
   request: Request,
   { params }: Params,
 ): Promise<Response> {
@@ -90,3 +91,6 @@ export async function DELETE(
       );
   }
 }
+
+export const POST = withCompanyScope(handlePost);
+export const DELETE = withCompanyScope(handleDelete);

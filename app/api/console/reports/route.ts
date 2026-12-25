@@ -13,6 +13,7 @@ import {
   reportOutcome,
   reportTotals,
 } from "@/server/domain/report";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * The Reports screen's data (`GLOSSARY.md`: Report): finished Journeys of the
@@ -25,7 +26,7 @@ export const dynamic = "force-dynamic";
 const BAD_PERIOD =
   "Choose dates as YYYY-MM-DD, with the start on or before the end.";
 
-export async function GET(request: Request): Promise<Response> {
+async function handleGet(request: Request): Promise<Response> {
   const { db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), {
     refusal: "Reports are for Monitors, Approvers and Admins",
@@ -80,3 +81,5 @@ export async function GET(request: Request): Promise<Response> {
     totalRows: journeys.length,
   });
 }
+
+export const GET = withCompanyScope(handleGet);

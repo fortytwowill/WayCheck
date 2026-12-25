@@ -7,7 +7,7 @@ import {
   sessionTokenFromCookieHeader,
 } from "@/server/console/access";
 import { authSecret } from "@/server/crypto/session-token";
-import { setCompanyContext } from "@/server/db/client";
+import { enterCompanyScope, setCompanyContext } from "@/server/db/client";
 import { webContext } from "@/server/web-context";
 
 /**
@@ -24,6 +24,7 @@ import { webContext } from "@/server/web-context";
  * the sign-in page can explain why they are there.
  */
 export async function consolePageAccess(linkFailed = false) {
+  enterCompanyScope();
   const { config, db, clock } = webContext();
   const token = sessionTokenFromCookieHeader(
     (await headers()).get("cookie"),
