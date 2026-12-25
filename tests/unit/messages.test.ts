@@ -19,10 +19,7 @@ import {
   monitorAlertExtensionDenied,
   declarationBlocked,
   declarationHint,
-  declarationQuestion,
-  routeQuestion,
-  routesPending,
-  routesTooLong,
+  routeLines,
   declarationSummary,
   idleHelp,
   journeyClosed,
@@ -31,6 +28,7 @@ import {
   startConfirmation,
   degradedModeEmail,
   monitoringRestoredEmail,
+  voiceAlertScript,
 } from "@/server/domain/messages";
 
 /**
@@ -63,8 +61,8 @@ describe("fixed wording from docs/BACKEND.md", () => {
   });
 
   it("check-in prompt matches the required wording", () => {
-    expect(checkInPrompt({ sequence: 2, total: 3 })).toBe(
-      "Waycheck check-in 2 of 3: reply OK if you are safe.",
+    expect(checkInPrompt({ sequence: 2, total: 3, replyWindowMin: 5 })).toBe(
+      "Waycheck check-in 2 of 3: reply OK if you are safe. No reply in 5 minutes and we will call you.",
     );
   });
 
@@ -138,31 +136,6 @@ describe("times in texts", () => {
 });
 
 describe("declaration copy", () => {
-  it("asks the five slice questions in the documented words", () => {
-    expect(declarationQuestion("start_point")).toBe(
-      "Where are you starting from?",
-    );
-    expect(declarationQuestion("destination")).toBe("Where are you going?");
-    expect(declarationQuestion("departure")).toBe(
-      "What time are you leaving today? For example 14:30 or 3pm.",
-    );
-    expect(declarationQuestion("route")).toBe(
-      "Reply with the number of the Route you will take.",
-    );
-    expect(declarationQuestion("weather")).toBe(
-      "How is the weather along your route, at its worst? Check the forecast if you can. Reply with a number: 1 clear, 2 rain, 3 snow, 4 fog or smoke, 5 ice or freezing rain, 6 strong wind, 7 other (reply 7 and a few words).",
-    );
-    expect(declarationQuestion("road_conditions")).toBe(
-      "How are the roads along your route, at their worst? Check 511 or DriveBC if you can. Reply with a number: 1 dry, 2 wet, 3 snow or slush, 4 icy, 5 closure or construction, 6 other (reply 6 and a few words).",
-    );
-    expect(declarationQuestion("night_travel")).toBe(
-      "Will any part of your Journey be in the dark, before sunrise or after sunset? Check today's sunrise and sunset if you are not sure. Reply YES, NO or UNSURE.",
-    );
-    expect(declarationQuestion("hands_free")).toBe(
-      "Will you use a hands-free (Bluetooth) device while driving? Reply YES or NO.",
-    );
-  });
-
   it("gives a hint that repeats the question and names the limit", () => {
     const hint = declarationHint("departure", "unparseable");
     expect(hint).toContain("What time are you leaving today?");
@@ -202,7 +175,9 @@ describe("declaration copy", () => {
   });
 
   it("tells an idle enrolled person how to begin", () => {
-    expect(idleHelp()).toBe("Text JOURNEY to declare a Journey.");
+    expect(idleHelp()).toBe(
+      "Waycheck did not recognize that. Text JOURNEY to declare a Journey.",
+    );
   });
 });
 
@@ -285,7 +260,6 @@ describe("Canadian English", () => {
     const bodies = [
       idleHelp(),
       declarationBlocked("no_hands_free"),
-      declarationQuestion("hands_free"),
       declarationHint("departure", "too_long"),
       arrivalPrompt({ destination: "Red Deer" }),
       arrivalThanks({ destination: "Red Deer" }),
@@ -406,14 +380,14 @@ describe("enrolment copy", () => {
     expect(text).toContain("https://w.example/sign-in");
   });
 
-  it("tells an approved Traveller which number to text and how to cancel", () => {
+  it("tells an approved Traveller which number to text and how to abort", () => {
     const input = {
       travellerName: "Riley",
       companyName: "Test Co",
       smsNumber: "+14035550100",
     };
     expect(travellerWelcomeText(input)).toContain("JOURNEY to +14035550100");
-    expect(travellerWelcomeEmail(input).text).toContain("CANCEL");
+    expect(travellerWelcomeEmail(input).text).toContain("ABORT");
   });
 });
 
@@ -471,24 +445,25 @@ describe("the Route list and the texts around it", () => {
   ];
 
   it("lists each Route with its driving time, its time with breaks and its arrival", () => {
-    const body = routeQuestion({
-      destination: "Red Deer",
-      departure: new Date("2026-07-15T20:30:00.000Z"),
-      routes,
-      zone: "America/Edmonton",
-    });
-    expect(body).toBe(
-      "Waycheck: Routes to Red Deer. " +
-        "1: Test Route A, 2 h 34 min driving, about 3 h with breaks, arriving 17:30. " +
-        "2: Test Route B, 3 h driving, about 3 h 30 min with breaks, arriving 18:00. " +
-        "Reply with one number.",
-    );
+    expect(
+      routeLines({
+        departure: new Date("2026-07-15T20:30:00.000Z"),
+        routes,
+        zone: "America/Edmonton",
+      }),
+    ).toEqual([
+      expect.stringContaining(
+        "Test Route A, 2 h 34 min driving, about 3 h with breaks, arriving 17:30.",
+      ),
+      expect.stringContaining(
+        "Test Route B, 3 h driving, about 3 h 30 min with breaks, arriving 18:00.",
+      ),
+    ]);
   });
 
-  it("collapses and caps provider route text while keeping choices, times and the reply instruction", () => {
+  it("collapses and caps provider route text while keeping choices and times", () => {
     const long = `Highway 1\n\t with control\u0007 and format\u202E ${"x".repeat(300)}`;
-    const body = routeQuestion({
-      destination: "Red Deer",
+    const body = routeLines({
       departure: new Date("2026-07-15T20:30:00.000Z"),
       routes: [
         {
@@ -507,38 +482,22 @@ describe("the Route list and the texts around it", () => {
         },
       ],
       zone: "America/Edmonton",
-    });
+    }).join("\n");
 
     expect(body).toContain(
-      "1: Route 1, 2 h 34 min driving, about 3 h with breaks, arriving 17:30.",
+      "Route 1, 2 h 34 min driving, about 3 h with breaks, arriving 17:30.",
     );
-    expect(body).toContain("2: Highway 1 with control and format");
+    expect(body).toContain("Highway 1 with control and format");
     expect(body).toContain(
       "3 h driving, about 3 h 30 min with breaks, arriving 18:00.",
     );
-    expect(body).toContain("Reply with one number.");
-    expect(body).not.toMatch(/[\u0000-\u001F\u007F\u202E]/);
+    expect(body).not.toMatch(/[\u0000-\u0009\u000B-\u001F\u007F\u202E]/);
 
-    const labelStart = body.indexOf("2: ") + 3;
+    const labelStart = body.indexOf("Highway 1");
     const labelEnd = body.indexOf(", 3 h driving");
     const label = body.slice(labelStart, labelEnd);
     expect([...label]).toHaveLength(100);
     expect(label.endsWith("...")).toBe(true);
-  });
-
-  it("says the list is on its way while the Routes are still being looked up", () => {
-    expect(routesPending()).toBe(
-      "Waycheck: still looking up your Routes. The list is on its way.",
-    );
-  });
-
-  it("says a drive does not fit in one day, and that a longer trip is one Journey per day", () => {
-    expect(routesTooLong({ destination: "Banff" })).toContain(
-      "does not fit in one day",
-    );
-    expect(routesTooLong({ destination: "Banff" })).toContain(
-      "one Journey per day",
-    );
   });
 
   it("tells the Traveller how to try again when no Routes could be had", () => {
@@ -581,5 +540,40 @@ describe("the Incident texts", () => {
     expect(incidentResumed({ nextCheckInAt: undefined, zone })).toContain(
       "Reply ARRIVED when you arrive.",
     );
+  });
+});
+
+describe("voiceAlertScript", () => {
+  const body =
+    "Waycheck ALERT: Taylor missed check-in 1. Their phone: +14035550101. Reply ACK to this Waycheck number to confirm you received it and will follow up.";
+
+  it("says what happened and how to acknowledge, without phone numbers", () => {
+    expect(
+      voiceAlertScript({
+        purpose: "monitor_alert_missed_checkin",
+        travellerName: "Taylor",
+        body,
+      }),
+    ).toBe("Waycheck alert. Taylor missed a check-in. Reply ACK by text.");
+  });
+
+  it("points to the text when the call has nothing to acknowledge", () => {
+    expect(
+      voiceAlertScript({
+        purpose: "approval_request",
+        travellerName: "Taylor",
+        body: "Call +14035550101.",
+      }),
+    ).toBe("Waycheck alert. Taylor needs your Approval. Check your texts.");
+  });
+
+  it("stays brief for an alert with no Traveller", () => {
+    expect(
+      voiceAlertScript({
+        purpose: "degraded_mode",
+        travellerName: undefined,
+        body: "Call +14035550101.",
+      }),
+    ).toBe("Waycheck alert. Check your texts.");
   });
 });

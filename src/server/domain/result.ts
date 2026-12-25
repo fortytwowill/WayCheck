@@ -2,8 +2,7 @@
  * A validation outcome that carries its reason.
  *
  * Domain validation of a Traveller's text is not exceptional: an unparseable
- * answer is an ordinary event that costs one of MAX_BAD_INPUT strikes and
- * produces a re-prompt. Returning the reason keeps that flow explicit, while
+ * answer is an ordinary event that the form shows back to them. Returning the reason keeps that flow explicit, while
  * CLAUDE.md's typed errors stay for programming faults such as a rejected
  * state transition.
  */

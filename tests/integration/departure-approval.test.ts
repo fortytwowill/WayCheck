@@ -260,7 +260,9 @@ describe("a drive outside the Daylight Window", () => {
     const asks = await sent("approval_request");
     expect(asks.map((ask) => ask.personId)).toEqual([first.id]);
     expect(asks[0]?.body).toContain("outside the Daylight Window");
-    expect(await sent("departure_approval_requested")).toHaveLength(1);
+    const told = await sent("departure_approval_requested");
+    expect(told).toHaveLength(1);
+    expect(told[0]?.body).toContain(`Alex Approver (${FIRST}) has been asked`);
 
     await startAt(DEPARTURE);
     expect(await sent("start_refused_approval_pending")).toHaveLength(1);
@@ -293,6 +295,11 @@ describe("a drive outside the Daylight Window", () => {
     expect(await sent("journey_cancelled")).toEqual([
       expect.objectContaining({ personId: fixture.traveller.id }),
     ]);
+    const [cancelled] = await sent("journey_cancelled");
+    expect(cancelled?.body).toContain(
+      `Call your Monitor, ${fixture.monitor.name}, at ${fixture.monitor.phone}`,
+    );
+    expect(cancelled?.body).toContain(`Alex Approver, at ${FIRST}`);
     const toMonitor = await harness.db
       .select({ id: messageLog.id })
       .from(messageLog)
@@ -326,7 +333,11 @@ describe("a drive outside the Daylight Window", () => {
     expect((await stateOf(declared.id)).closeReason).toBe("approval_denied");
     expect(await sent("departure_approval_requested")).toHaveLength(0);
     expect(await sent("approval_request")).toHaveLength(0);
-    expect(await sent("journey_cancelled")).toHaveLength(1);
+    const cancelled = await sent("journey_cancelled");
+    expect(cancelled).toHaveLength(1);
+    expect(cancelled[0]?.body).toContain(
+      `Call your Monitor, ${fixture.monitor.name}, at ${fixture.monitor.phone}. Text`,
+    );
   });
 
   it("asks the second Approver after silence, then denies by timeout", async () => {
@@ -414,7 +425,7 @@ describe("a drive outside the Daylight Window", () => {
     await handleInbound(harness.deps, {
       to: fixture.company.smsNumber,
       from: fixture.traveller.phone,
-      body: "CANCEL",
+      body: "ABORT",
       providerSid: `SMCANCEL${sid}`,
     });
     const late = await approverText(FIRST, "YES");
@@ -502,14 +513,15 @@ describe("a START that differs from what was approved", () => {
     const journeyId = await approvedForCoverage();
     await startAt(
       new Date(
-        DEPARTURE.getTime() - (harness.config.readyExpiryMin + 1) * MS_PER_MINUTE,
+        DEPARTURE.getTime() -
+          (harness.config.readyExpiryMin + 1) * MS_PER_MINUTE,
       ),
     );
 
     expect((await stateOf(journeyId)).state).toBe("ready");
-    expect((await approvalsOf(journeyId)).map((row) => row.state).sort()).toEqual(
-      ["approved", "pending"],
-    );
+    expect(
+      (await approvalsOf(journeyId)).map((row) => row.state).sort(),
+    ).toEqual(["approved", "pending"]);
   });
 
   // protects: an ordinary early or late START on an approved Journey is not held up

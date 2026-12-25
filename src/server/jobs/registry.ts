@@ -28,7 +28,6 @@ import {
   runMonitorAlertNotifyExhausted,
 } from "./handlers/monitor-alert";
 import { runReadyExpire } from "./handlers/ready-expire";
-import { runRoutesOffer } from "./handlers/routes-offer";
 import { runSourceCheck } from "./handlers/source-check";
 
 /**
@@ -57,8 +56,7 @@ async function jobCompanyId(
     case "ready.expire":
     case "arrival.prompt":
     case "arrival.alert":
-    case "sources.check":
-    case "routes.offer": {
+    case "sources.check": {
       const { journeyId } = QUEUE_PAYLOADS[queue].parse(payload);
       return companyIdByJourneyId(deps.db, journeyId);
     }
@@ -147,11 +145,6 @@ export function createRegistry(
     "sources.check": scoped(deps, "sources.check", (payload) =>
       withSpan("job sources.check", () =>
         runSourceCheck(deps, payload, fetchImpl),
-      ),
-    ),
-    "routes.offer": scoped(deps, "routes.offer", (payload) =>
-      withSpan("job routes.offer", () =>
-        runRoutesOffer(deps, payload, fetchImpl),
       ),
     ),
     "messaging.check": (payload) =>

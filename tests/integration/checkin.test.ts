@@ -157,7 +157,11 @@ describe("checkin.prompt", () => {
       journeyId: started.journey.id,
       status: "pending",
       direction: "outbound",
-      body: checkInPrompt({ sequence: 1, total: EXPECTED_CHECK_INS }),
+      body: checkInPrompt({
+        sequence: 1,
+        total: EXPECTED_CHECK_INS,
+        replyWindowMin: harness.config.checkInReplyWindowMin,
+      }),
       dedupeKey: `checkin_prompt:${first.id}`,
     });
 
@@ -337,7 +341,7 @@ describe("checkin.window", () => {
         destination: "Edmonton",
         dueAt: prompted.dueAt,
         zone: fixture.company.timeZone,
-      })} Text ACK ${String(alerts[0]?.monitorAlertId)} to this Waycheck number to confirm you received it and will follow up.`,
+      })} Reply ACK to this Waycheck number to confirm you received it and will follow up.`,
     );
 
     const alertId = alerts[0]?.id;

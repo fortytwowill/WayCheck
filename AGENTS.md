@@ -1,6 +1,6 @@
 # Waycheck agent instructions
 
-Journey management by SMS or Prompted Call for people who travel by road. A Traveller declares a Journey, checks in while driving, and the Monitor is alerted when a Check-in or an Arrival is missed. No app to install: everything the Traveller touches is a text message or a phone call.
+Journey management by SMS or Prompted Call for people who travel by road. A Traveller declares a Journey, checks in while driving, and the Monitor is alerted when a Check-in or an Arrival is missed. No app to install: the Traveller declares on a web page reached by a texted link (`docs/adr/0016`); everything after that is a text message or a phone call.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

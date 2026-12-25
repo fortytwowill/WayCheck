@@ -23,7 +23,8 @@ The whole product loop exists in code and is tested against a fake gateway: decl
 | Feature | Status | Evidence |
 | --- | --- | --- |
 | Declaration in twelve steps | Done | `src/server/domain/declaration.ts`, `tests/integration/declaration.test.ts` |
-| Numbered Routes | Done | `src/server/jobs/handlers/routes-offer.ts`, `tests/integration/routes-offer.test.ts` |
+| Declaration on a web form, from a temporary link | Done, the only way to declare (`docs/adr/0016`) | `src/server/inbound/declaration-web.ts`, `app/journey/[token]/`, `tests/integration/declaration-web.test.ts` |
+| Numbered Routes | Done | `src/server/sources/route-offer.ts`, `tests/integration/declaration-web.test.ts` |
 | Risk Score | Done | `src/server/domain/risk-score.ts`, `tests/unit/risk-score.test.ts` |
 | Daylight Window gate and Approval before departure | Done | `src/server/inbound/departure-gate.ts`, `tests/integration/departure-approval.test.ts` |
 | Approval of an Arrival Extension by Risk Score | Done | `src/server/approval-flow.ts`, `tests/e2e/approval.test.ts` |

@@ -1,8 +1,12 @@
 import { z } from "zod";
 
 import { findAwaitingReply } from "@/server/db/repo/check-in";
+import { findJourneyParties } from "@/server/db/repo/journey";
 import { findById } from "@/server/db/repo/message-log";
-import { voiceCheckInScript } from "@/server/domain/messages";
+import {
+  voiceAlertScript,
+  voiceCheckInScript,
+} from "@/server/domain/messages";
 import { alertCallTwiml, checkInCallTwiml } from "@/server/domain/voice";
 import {
   companyOfMessageId,
@@ -81,7 +85,18 @@ async function handle(request: Request): Promise<Response> {
   }
 
   log.info("voice script served", { messageId: row.id, purpose: row.purpose });
-  return twimlResponse(alertCallTwiml(row.body));
+  const parties = row.journeyId
+    ? await findJourneyParties(db, row.journeyId)
+    : undefined;
+  return twimlResponse(
+    alertCallTwiml(
+      voiceAlertScript({
+        purpose: row.purpose,
+        travellerName: parties?.traveller.name,
+        body: row.body,
+      }),
+    ),
+  );
 }
 
 const scoped = withCompanyScope(handle);

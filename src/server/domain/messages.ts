@@ -68,8 +68,9 @@ const QUESTIONS: Readonly<Record<DeclarationStep, string>> = {
     "Will you use a hands-free (Bluetooth) device while driving? Reply YES or NO.",
 };
 
-export function declarationQuestion(step: DeclarationStep): string {
-  return QUESTIONS[step];
+/** The only way to declare: the form behind the Journey's own link. */
+export function declarationLink(url: string): string {
+  return `Waycheck: declare your Journey here: ${url} Text ABORT to call it off.`;
 }
 
 /**
@@ -131,7 +132,7 @@ export function declarationSummary(input: DeclarationSummaryInput): string {
   const arrival = formatWallTime(input.arrival, input.zone);
   return (
     `Waycheck: ${input.startPoint} to ${input.destination}, leaving ${departure}, ` +
-    `arriving ${arrival}. Reply START when you set off, or CANCEL to call it off.`
+    `arriving ${arrival}. Reply START when you set off, or ABORT to call it off.`
   );
 }
 
@@ -147,8 +148,7 @@ export function declarationBlocked(reason: BlockReason): string {
   return reasons[reason];
 }
 
-export interface RouteQuestionInput {
-  readonly destination: string;
+export interface RouteLinesInput {
   readonly departure: Date;
   readonly routes: readonly RouteOption[];
   readonly zone: string;
@@ -183,9 +183,9 @@ function routeLabel(description: string, index: number): string {
   return `${head}...`;
 }
 
-/** The numbered Routes, each with its driving time, its time with breaks and its arrival. */
-export function routeQuestion(input: RouteQuestionInput): string {
-  const lines = input.routes.map((route, index) => {
+/** Each Route with its driving time, its time with breaks and its arrival. */
+export function routeLines(input: RouteLinesInput): string[] {
+  return input.routes.map((route, index) => {
     const driving = formatDuration(Math.round(route.durationSec / 60));
     const estimated = formatDuration(
       Math.round(route.estimatedDurationSec / 60),
@@ -193,25 +193,47 @@ export function routeQuestion(input: RouteQuestionInput): string {
     const arrival = new Date(
       input.departure.getTime() + route.estimatedDurationSec * 1000,
     );
-    return `${String(index + 1)}: ${routeLabel(route.description, index)}, ${driving} driving, about ${estimated} with breaks, arriving ${formatWallTime(arrival, input.zone)}.`;
+    return `${routeLabel(route.description, index)}, ${driving} driving, about ${estimated} with breaks, arriving ${formatWallTime(arrival, input.zone)}.`;
   });
-  return `Waycheck: Routes to ${input.destination}. ${lines.join(" ")} Reply with one number.`;
 }
 
-export function routesPending(): string {
-  return "Waycheck: still looking up your Routes. The list is on its way.";
-}
-
-/** A drive that cannot be declared because no Route fits in one day. */
-export function routesTooLong(input: { readonly destination: string }): string {
-  return (
-    `Waycheck: the drive to ${input.destination} does not fit in one day, so this Journey cannot be declared. ` +
-    "A longer trip is one Journey per day."
-  );
+/**
+ * Every text Waycheck cannot act on says so, then what it can read. Only
+ * enrolled people get it: unknown numbers are never answered.
+ */
+export function notRecognized(next: string): string {
+  const rest = next.replace(/^Waycheck: /, "");
+  return `Waycheck did not recognize that. ${rest.charAt(0).toUpperCase()}${rest.slice(1)}`;
 }
 
 export function idleHelp(): string {
-  return "Text JOURNEY to declare a Journey.";
+  return notRecognized("Text JOURNEY to declare a Journey.");
+}
+
+export function readyHelp(): string {
+  return notRecognized("Reply START when you set off.");
+}
+
+export function underwayHelp(): string {
+  return notRecognized(
+    "Reply OK to check in, ARRIVED when you get there, or INCIDENT to report a problem.",
+  );
+}
+
+export function arrivalHelp(): string {
+  return notRecognized("Reply YES if you have arrived, or NO if not.");
+}
+
+export function approverNothingWaiting(): string {
+  return notRecognized("Nothing is waiting for your answer.");
+}
+
+export function monitorHelp(): string {
+  return notRecognized("To confirm you received an alert, reply ACK.");
+}
+
+export function monitorNothingWaiting(): string {
+  return "Waycheck: no alert is waiting for you.";
 }
 
 /**
@@ -269,8 +291,9 @@ export function startConfirmation(input: StartConfirmationInput): string {
 export function checkInPrompt(input: {
   readonly sequence: number;
   readonly total: number;
+  readonly replyWindowMin: number;
 }): string {
-  return `Waycheck check-in ${input.sequence} of ${input.total}: reply OK if you are safe.`;
+  return `Waycheck check-in ${input.sequence} of ${input.total}: reply OK if you are safe. No reply in ${input.replyWindowMin} minutes and we will call you.`;
 }
 
 /**
@@ -279,7 +302,7 @@ export function checkInPrompt(input: {
  * this text has to make the single word that works unmistakable.
  */
 export function checkInReprompt(): string {
-  return "Waycheck: I did not understand that. Reply OK if you are safe.";
+  return notRecognized("Reply OK if you are safe.");
 }
 
 /** An `OK` with nothing awaiting it. Wording fixed by docs/BACKEND.md:154. */
@@ -465,20 +488,60 @@ export function voiceCheckInNoneDue(): string {
   return "Your check-in is already recorded. Thank you.";
 }
 
+/** What an alert call says happened, by the purpose of the message it voices. */
+const SPOKEN_EVENTS: Readonly<Record<string, string>> = {
+  monitor_alert_missed_checkin: "missed a check-in",
+  monitor_alert_not_arrived: "has not confirmed arrival",
+  monitor_alert_incident: "reported an Incident",
+  monitor_alert_extension_denied: "was not approved for a later arrival",
+  approval_request: "needs your Approval",
+};
+
 /**
- * Every linked Monitor alert carries the alert's database id as a correlation
- * reference, not a credential: the Monitor texts `ACK <id>` back from the
- * number Waycheck already has on file for them (Issue C2a).
+ * The call to a Monitor or Approver: what happened and what to do, nothing
+ * else. Phone numbers and places stay in the text, which may be read privately.
  */
-export function monitorAckInstruction(alertId: number): string {
-  return ` Text ACK ${String(alertId)} to this Waycheck number to confirm you received it and will follow up.`;
+export function voiceAlertScript(input: {
+  readonly purpose: string;
+  readonly travellerName: string | undefined;
+  readonly body: string;
+}): string {
+  const event = SPOKEN_EVENTS[input.purpose];
+  const what =
+    event && input.travellerName ? ` ${input.travellerName} ${event}.` : "";
+  const next = input.purpose.startsWith("monitor_alert_")
+    ? "Reply ACK by text."
+    : "Check your texts.";
+  return `Waycheck alert.${what} ${next}`;
 }
 
-/** The Monitor's reply when their `ACK <id>` text acknowledged the alert. */
+/**
+ * Ends every alert a Monitor can acknowledge. A bare `ACK` takes the alert that
+ * has waited longest, so there is no number to copy while busy.
+ */
+export function monitorAckInstruction(): string {
+  return " Reply ACK to this Waycheck number to confirm you received it and will follow up.";
+}
+
+/** One alert still waiting, named the way a Monitor knows it. */
+export interface WaitingAlert {
+  readonly travellerName: string;
+  readonly purpose: string;
+}
+
+function alertName(alert: WaitingAlert): string {
+  return `${alert.travellerName} (${SPOKEN_EVENTS[alert.purpose] ?? "needs you"})`;
+}
+
+/** Says whose alert the `ACK` stopped, and what it did not. */
 export function monitorAckConfirmation(input: {
-  readonly alertId: number;
+  readonly acknowledged: WaitingAlert;
+  readonly waiting: readonly WaitingAlert[];
 }): string {
-  return `Waycheck: alert ${String(input.alertId)} acknowledged.`;
+  const rest = input.waiting.length
+    ? ` Still waiting: ${input.waiting.map(alertName).join(", ")}. Reply ACK again for the next one.`
+    : " No other alert is waiting for you.";
+  return `Waycheck: you acknowledged the alert for ${alertName(input.acknowledged)}.${rest}`;
 }
 
 export interface ExhaustedAlertEmailInput {
@@ -813,11 +876,14 @@ export function departureApprovalRequest(
 }
 
 export function departureApprovalRequested(
-  input: ApprovalReasonsInput & { readonly approverName: string },
+  input: ApprovalReasonsInput & {
+    readonly approverName: string;
+    readonly approverPhone: string;
+  },
 ): string {
   return (
     `Waycheck: your Journey needs Approval before you can start, because ${reasonPhrases(input)}. ` +
-    `${input.approverName} has been asked. You will get a text with the answer.`
+    `${input.approverName} (${input.approverPhone}) has been asked. You will get a text with the answer.`
   );
 }
 
@@ -828,10 +894,25 @@ export function departureApproved(input: {
   return `Waycheck: ${input.approverName} approved your Journey to ${input.destination}. Text START when you set off.`;
 }
 
-export function departureDenied(input: ApprovalReasonsInput): string {
+/** Who a Traveller can call, so a refusal names a person and a number. */
+export interface Contact {
+  readonly name: string;
+  readonly phone: string;
+}
+
+export function departureDenied(
+  input: ApprovalReasonsInput & {
+    readonly monitor: Contact;
+    readonly approver: Contact | undefined;
+  },
+): string {
+  const approver = input.approver
+    ? `, or the Approver, ${input.approver.name}, at ${input.approver.phone}`
+    : "";
   return (
     `Waycheck: your Journey needed Approval because ${reasonPhrases(input)}, and it was not approved, ` +
-    "so it is cancelled. Text JOURNEY to declare again, or call your Monitor."
+    `so it is cancelled. Call your Monitor, ${input.monitor.name}, at ${input.monitor.phone}${approver}. ` +
+    "Text JOURNEY to declare again."
   );
 }
 
@@ -995,7 +1076,7 @@ export function travellerWelcomeEmail(input: {
       "2. Text START when you leave.",
       "3. Reply OK to each Check-in text. If you miss one, Waycheck calls you; press any key to answer.",
       "4. Text ARRIVED when you get there.",
-      "5. Text CANCEL before you start if your plans change.",
+      "5. Text ABORT before you start if your plans change.",
       "",
       "Never text while driving. Pull over somewhere safe to reply.",
     ].join("\n"),

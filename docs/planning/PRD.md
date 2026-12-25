@@ -8,7 +8,7 @@ This file owns what Waycheck does, for whom, and what is out of scope. The detai
 
 ## Name and idea
 
-**Waycheck** is journey management by SMS or phone call for people who travel by road. A Traveller declares a Journey by text, checks in while on the road, and the Monitor is alerted when a Check-in or an Arrival is missed. The Traveller installs nothing.
+**Waycheck** is journey management by SMS or phone call for people who travel by road. A Traveller declares a Journey on a web form, checks in while on the road, and the Monitor is alerted when a Check-in or an Arrival is missed. The Traveller installs nothing.
 
 The promise is that someone is watching. A failure must be visible, never silent, and a Journey that cannot be monitored must not start (`AGENTS.md`, "Safety invariants").
 
@@ -18,7 +18,7 @@ Waycheck is open source under the MIT licence and serves many Companies from one
 
 | Person | How they use Waycheck | What they need |
 | --- | --- | --- |
-| Traveller | SMS and voice calls only, no login | To declare a Journey, confirm they are safe with one short reply, and know who is watching |
+| Traveller | SMS, voice calls and a temporary web form, no login | To declare a Journey, confirm they are safe with one short reply, and know who is watching |
 | Monitor | SMS, voice calls and the Console | To be told quickly when a Traveller is silent, with the number to call, and to record what happened |
 | Fallback | Same as the Monitor or Approver above them | To be tried in order when the person above does not respond |
 | Approver | SMS, and a read-only Console | To approve or refuse a higher-risk Journey or Arrival Extension with YES or NO |
@@ -35,7 +35,7 @@ A Company with people driving alone needs to know they are still fine (Inferred 
 
 The status of each feature is in [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md). The order below is Inferred from `SPEC.md` and `AGENTS.md`; the owner has not ranked the features.
 
-1. **Declare a Journey by text.** `JOURNEY` starts twelve steps: start, destination, departure, Route, hours slept, physical condition, mental condition, weather, roads, driving in the dark, phone coverage, hands-free device (`src/server/domain/declaration.ts`).
+1. **Declare a Journey.** `JOURNEY` is answered with a temporary link to a web form. Twelve steps: start, destination, departure, Route, hours slept, physical condition, mental condition, weather, roads, driving in the dark, phone coverage, hands-free device (`src/server/domain/declaration.ts`).
 2. **Check-ins with escalation.** A text, then a Voice Confirmation call, then an alert to the Monitor (`src/server/jobs/handlers/`).
 3. **Arrival.** Waycheck asks "Have you arrived?" at the expected time. NO, or silence, alerts the Monitor.
 4. **Monitor alerts that keep climbing.** SMS, one SMS retry when delivery fails, a voice call, then the next Fallback, until someone acknowledges. If nobody does, the Company's Admins and the operator are emailed (`src/server/monitor-alerts.ts`).
@@ -79,7 +79,7 @@ Working target, chosen on 2026-12-23 and not yet measured. Change it here once r
 1. As a Traveller, I text `JOURNEY` and answer short questions so that someone knows my route and arrival time.
 2. As a Traveller, I reply `OK` at a Check-in, or press 1 on a call, so that my Monitor is not alerted.
 3. As a Traveller, I text `INCIDENT` when something goes wrong so that my Monitor calls and the Check-ins pause.
-4. As a Traveller, I text `CANCEL` before I start so that nobody expects me.
+4. As a Traveller, I text `ABORT` before I start so that nobody expects me.
 5. As a Monitor, I get a text with the Traveller's name, Journey and number when a Check-in is missed, so that I can call at once.
 6. As a Monitor, I text `ACK` with the alert number, or press Acknowledge on the Live Board, so that Waycheck stops trying other people.
 7. As a Monitor, I add time or close a Journey with a note so that the record shows what the Traveller told me.

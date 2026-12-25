@@ -11,7 +11,8 @@ describe("classifyReply", () => {
   // no_claim: says nothing about what any class causes to happen
   it.each([
     ["JOURNEY", "JOURNEY"],
-    ["CANCEL", "CANCEL"],
+    ["ABORT", "ABORT"],
+    ["CANCEL", "TEXT"],
     ["START", "START"],
     ["OK", "OK"],
     ["OKAY", "OK"],

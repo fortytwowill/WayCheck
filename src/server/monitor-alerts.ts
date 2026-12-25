@@ -128,7 +128,7 @@ export async function queueMonitorAlert(
       personId: input.personId,
       journeyId: input.journeyId,
       purpose: input.purpose,
-      body: `${input.body}${monitorAckInstruction(alert.id)}`,
+      body: `${input.body}${monitorAckInstruction()}`,
       dedupeKey: input.originKey,
       monitorAlert: { id: alert.id, step: 1 },
     },

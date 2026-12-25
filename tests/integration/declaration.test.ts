@@ -1,7 +1,6 @@
 import { asc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { MAX_BAD_INPUT } from "@/server/config";
 import { findDeclaredCondition } from "@/server/db/repo/declared-condition";
 import {
   declaredCondition,
@@ -14,7 +13,11 @@ import {
   type Person,
 } from "@/server/db/schema";
 import { removeFromList, reorderList } from "@/server/db/repo/person";
-import { declarationQuestion, journeyClosed } from "@/server/domain/messages";
+import {
+  journeyClosed,
+  notRecognized,
+  idleHelp,
+} from "@/server/domain/messages";
 import { handleInbound } from "@/server/inbound/handle-inbound";
 import { runDeclarationExpire } from "@/server/jobs/handlers/declaration-expire";
 import { runReadyExpire } from "@/server/jobs/handlers/ready-expire";
@@ -26,15 +29,15 @@ import {
   type Fixture,
   type Harness,
 } from "./support/harness";
-import { offerRoutes } from "./support/declare";
+import { fillForm } from "./support/declare";
 
 /**
  * card:
- *   protects: the declaration, end to end over SMS. The five questions in order,
- *     every answer validated, the hands-free block, the bad-input and idle limits,
- *     and the rule that one Traveller has at most one live Journey
+ *   protects: the declaration: JOURNEY answers with the form link, the form's
+ *     answers make the Journey ready, the hands-free block, the idle limit, and
+ *     the rule that one Traveller has at most one live Journey
  *   fails_when: a declaration reaches `ready` without every declared value, the
- *     hands-free block stops blocking, a bad answer never costs a strike, an idle
+ *     hands-free block stops blocking, a text is read as an answer, an idle
  *     declaration lives forever, or a second JOURNEY opens a second Journey
  *   no_claim: does not prove a text reaches a phone (FakeGateway stands in for
  *     Twilio), does not exercise real pg-boss, and says nothing about START,
@@ -92,89 +95,47 @@ function queued(queue: string): readonly unknown[] {
   return harness.enqueued.filter((job) => job.queue === queue);
 }
 
-/**
- * Sleep 7 h, rested, calm, clear weather, dry roads, no night driving, covered:
- * the seven Risk Score answers.
- */
-async function answerRiskQuestions(
-  answers: readonly string[] = ["7", "1", "1", "1", "1", "NO", "YES"],
-): Promise<void> {
-  for (const answer of answers) await text(answer);
-}
-
 async function declareFully(): Promise<void> {
   await text("JOURNEY");
-  await text("Calgary");
-  await text("Red Deer");
-  await text("14:30");
-  await chooseRoute("2");
-  await answerRiskQuestions();
-  await text("YES");
+  await fillForm(harness, (await soleJourney()).id);
 }
 
-/** Looks up the Routes as the worker does, then answers with the number of the one taken. */
-async function chooseRoute(answer: string) {
-  await offerRoutes(harness, (await soleJourney()).id);
-  return text(answer);
-}
-
-describe("the five questions", () => {
-  it("asks question one as soon as a Traveller texts JOURNEY", async () => {
+describe("the link", () => {
+  it("is all that JOURNEY gets back", async () => {
     const result = await text("JOURNEY");
 
     expect(result).toEqual({ handled: true });
     const row = await soleJourney();
     expect(row.state).toBe("declaring");
-    expect(row.declarationStep).toBe("start_point");
-    expect(row.badInputCount).toBe(0);
 
     const sent = await outbound();
     expect(sent).toHaveLength(1);
     expect(sent[0]?.purpose).toBe("declaration_question");
-    expect(sent[0]?.body).toBe(declarationQuestion("start_point"));
-    expect(sent[0]?.status).toBe("pending");
+    expect(sent[0]?.body).toMatch(/\/journey\/[\w.-]+ Text ABORT/);
   });
 
-  it("walks the steps in the documented order, one question per answer", async () => {
+  // protects: answers are only taken on the form; a text while it is open gets the link again and changes nothing
+  // fails_when: a text is stored as an answer, costs a strike, or cancels the declaration
+  // no_claim: ABORT is covered below
+  it("is sent again for any other text, however many there are", async () => {
     await text("JOURNEY");
-    await text("Calgary");
-    expect((await soleJourney()).declarationStep).toBe("destination");
-    await text("Red Deer");
-    expect((await soleJourney()).declarationStep).toBe("departure");
-    await text("14:30");
-    expect((await soleJourney()).declarationStep).toBe("route");
-    await chooseRoute("2");
-    expect((await soleJourney()).declarationStep).toBe("hours_slept");
-    await text("7");
-    expect((await soleJourney()).declarationStep).toBe("physical_condition");
-    await text("1");
-    expect((await soleJourney()).declarationStep).toBe("mental_condition");
-    await text("1");
-    expect((await soleJourney()).declarationStep).toBe("weather");
-    await text("1");
-    expect((await soleJourney()).declarationStep).toBe("road_conditions");
-    await text("1");
-    expect((await soleJourney()).declarationStep).toBe("night_travel");
-    await text("NO");
-    expect((await soleJourney()).declarationStep).toBe("phone_coverage");
-    await text("YES");
-    expect((await soleJourney()).declarationStep).toBe("hands_free");
+    for (const body of ["Calgary", "7", "what?", "CANCEL"]) await text(body);
 
-    const bodies = (await outbound()).map((row) => row.body);
-    expect(bodies).toEqual([
-      declarationQuestion("start_point"),
-      declarationQuestion("destination"),
-      declarationQuestion("departure"),
-      expect.stringMatching(/^Waycheck: Routes to Red Deer\. /),
-      declarationQuestion("hours_slept"),
-      declarationQuestion("physical_condition"),
-      declarationQuestion("mental_condition"),
-      declarationQuestion("weather"),
-      declarationQuestion("road_conditions"),
-      declarationQuestion("night_travel"),
-      declarationQuestion("phone_coverage"),
-      declarationQuestion("hands_free"),
-    ]);
+    const row = await soleJourney();
+    expect(row.state).toBe("declaring");
+    expect(row.declarationStep).toBe("start_point");
+    expect(row.startPoint).toBeNull();
+    expect(row.badInputCount).toBe(0);
+    const [link, ...again] = (await outbound()).map((sent) => sent.body);
+    expect(again).toEqual(Array(4).fill(notRecognized(link ?? "")));
+  });
+
+  it("is sent again, without complaint, for another JOURNEY", async () => {
+    await text("JOURNEY");
+    await text("JOURNEY");
+
+    const [first, second] = (await outbound()).map((sent) => sent.body);
+    expect(second).toBe(first);
   });
 });
 
@@ -269,12 +230,14 @@ describe("a complete declaration", () => {
 
   it("stores the weather, road, night, coverage and condition answers and the Risk Score", async () => {
     await text("JOURNEY");
-    await text("Calgary");
-    await text("Red Deer");
-    await text("14:30");
-    await chooseRoute("2");
-    await answerRiskQuestions(["3", "2", "1", "5", "3", "UNSURE", "UNSURE"]);
-    await text("YES");
+    await fillForm(harness, (await soleJourney()).id, {
+      hoursSlept: "3",
+      physical: "2",
+      weather: "5",
+      road: "3",
+      night: "UNSURE",
+      coverage: "UNSURE",
+    });
 
     const row = await soleJourney();
     expect(row.declaredWeather).toBe("ice");
@@ -303,20 +266,12 @@ describe("a complete declaration", () => {
 
   it('keeps the words of an "other" weather or road answer and scores each as one point', async () => {
     await text("JOURNEY");
-    await text("Calgary");
-    await text("Red Deer");
-    await text("14:30");
-    await chooseRoute("2");
-    await answerRiskQuestions([
-      "7",
-      "1",
-      "1",
-      "7 smoke from fires",
-      "6 gravel section",
-      "NO",
-      "YES",
-    ]);
-    await text("YES");
+    await fillForm(harness, (await soleJourney()).id, {
+      weather: "7",
+      weatherNote: "smoke from fires",
+      road: "6",
+      roadNote: "gravel section",
+    });
 
     const row = await soleJourney();
     expect(row.declaredWeather).toBe("other");
@@ -326,53 +281,13 @@ describe("a complete declaration", () => {
     expect(row.riskScore).toBe(2);
   });
 
-  // protects: a declaration that was waiting on its last question when the road and night questions were added is asked only those two, then goes ready, instead of being scored with a hole in it or re-asked what it already answered
-  // fails_when: the Journey reaches ready with no road or night answer, scores early, or is asked phone coverage or hands-free again after the road question
-  // no_claim: the in-flight state is made by hand; no real old declaration is replayed
-  it("asks only the road and night questions of a declaration that was waiting on hands-free", async () => {
-    await text("JOURNEY");
-    await text("Calgary");
-    await text("Red Deer");
-    await text("14:30");
-    await chooseRoute("2");
-    await answerRiskQuestions(["7", "1", "1", "1"]);
-    // As if the Traveller had already answered phone coverage and was waiting on
-    // the hands-free question, in the days before road and night were questions.
-    await harness.db
-      .update(journey)
-      .set({ phoneCoverage: "yes", declarationStep: "hands_free" });
-    await text("YES");
-
-    const held = await soleJourney();
-    expect(held.state).toBe("declaring");
-    expect(held.declarationStep).toBe("road_conditions");
-    expect(held.riskScore).toBeNull();
-    expect((await outbound()).at(-1)?.body).toBe(
-      declarationQuestion("road_conditions"),
-    );
-
-    await text("1");
-    expect((await soleJourney()).declarationStep).toBe("night_travel");
-    await text("NO");
-
-    const ready = await soleJourney();
-    expect(ready.state).toBe("ready");
-    expect(ready.riskScore).toBe(0);
-    const bodies = (await outbound()).map((row) => row.body);
-    const afterRoad = bodies.slice(
-      bodies.indexOf(declarationQuestion("road_conditions")) + 1,
-    );
-    expect(afterRoad).not.toContain(declarationQuestion("phone_coverage"));
-    expect(afterRoad).not.toContain(declarationQuestion("hands_free"));
-    expect(bodies.at(-1)).toContain("Reply START");
-  });
-
   it("queues one send per outbound row, and only after the row exists", async () => {
     await declareFully();
 
     const rows = await outbound();
-    expect(rows).toHaveLength(13);
-    expect(queued("message.send")).toHaveLength(13);
+    // The link and the summary: nothing is asked by text.
+    expect(rows).toHaveLength(2);
+    expect(queued("message.send")).toHaveLength(2);
     expect(harness.gateway.sent).toHaveLength(0);
   });
 
@@ -393,9 +308,9 @@ describe("a complete declaration", () => {
   it("arms the idle timer while declaring and the not-started timer once ready", async () => {
     await declareFully();
 
-    // One per declaring inbound text, and one more from the Route job. The hands-free
-    // answer leaves `declaring`, so it arms the other.
-    expect(queued("declaration.expire")).toHaveLength(13);
+    // One for the JOURNEY text and one when the form asked for the Routes. The
+    // submit leaves `declaring`, so it arms the other.
+    expect(queued("declaration.expire")).toHaveLength(2);
 
     const readyExpiry = harness.enqueued.filter(
       (job) => job.queue === "ready.expire",
@@ -413,15 +328,12 @@ describe("a complete declaration", () => {
 describe("the hands-free question", () => {
   it("cancels the Journey on NO and says why", async () => {
     await text("JOURNEY");
-    await text("Calgary");
-    await text("Red Deer");
-    await text("14:30");
-    await chooseRoute("2");
-    await answerRiskQuestions();
 
-    const result = await text("NO");
+    const result = await fillForm(harness, (await soleJourney()).id, {
+      handsFree: "NO",
+    });
 
-    expect(result).toEqual({ handled: true });
+    expect(result.kind).toBe("blocked");
     const row = await soleJourney();
     expect(row.state).toBe("cancelled");
     expect(row.closeReason).toBe("no_hands_free");
@@ -436,74 +348,11 @@ describe("the hands-free question", () => {
   });
 });
 
-describe("answers Waycheck cannot read", () => {
-  it("re-asks with a hint and counts the strike", async () => {
-    await text("JOURNEY");
-    await text("C");
-
-    const row = await soleJourney();
-    expect(row.state).toBe("declaring");
-    expect(row.declarationStep).toBe("start_point");
-    expect(row.badInputCount).toBe(1);
-
-    const hints = (await outbound()).filter(
-      (m) => m.purpose === "declaration_hint",
-    );
-    expect(hints).toHaveLength(1);
-    expect(hints[0]?.body).toContain(declarationQuestion("start_point"));
-  });
-
-  it(`cancels the Journey after ${MAX_BAD_INPUT} in a row`, async () => {
-    await text("JOURNEY");
-    for (let strike = 0; strike < MAX_BAD_INPUT; strike += 1) {
-      await text("C");
-    }
-
-    const row = await soleJourney();
-    expect(row.state).toBe("cancelled");
-    expect(row.closeReason).toBe("bad_input");
-
-    const closings = (await outbound()).filter(
-      (m) => m.purpose === "journey_cancelled",
-    );
-    expect(closings).toHaveLength(1);
-    expect(closings[0]?.body).toBe(journeyClosed("bad_input"));
-  });
-
-  it("forgives the strikes once an answer lands", async () => {
-    await text("JOURNEY");
-    await text("C");
-    await text("C");
-    await text("Calgary");
-
-    expect((await soleJourney()).badInputCount).toBe(0);
-
-    await text("D");
-    await text("D");
-
-    const row = await soleJourney();
-    expect(row.state).toBe("declaring");
-    expect(row.badInputCount).toBe(2);
-  });
-
-  it("counts a bad time answer the same way", async () => {
-    await text("JOURNEY");
-    await text("Calgary");
-    await text("Red Deer");
-    await text("3");
-
-    const row = await soleJourney();
-    expect(row.declarationStep).toBe("departure");
-    expect(row.badInputCount).toBe(1);
-  });
-});
-
-describe("CANCEL", () => {
+describe("ABORT", () => {
   it("closes a declaration the Traveller changed their mind about", async () => {
     await text("JOURNEY");
-    await text("Calgary");
 
-    const result = await text("CANCEL");
+    const result = await text("ABORT");
 
     expect(result).toEqual({ handled: true });
     const row = await soleJourney();
@@ -519,7 +368,7 @@ describe("CANCEL", () => {
   it("closes a ready Journey that has not started", async () => {
     await declareFully();
 
-    await text("CANCEL");
+    await text("ABORT");
 
     const row = await soleJourney();
     expect(row.state).toBe("cancelled");
@@ -572,7 +421,7 @@ describe("an enrolled Traveller with no Journey", () => {
     const sent = await outbound();
     expect(sent).toHaveLength(1);
     expect(sent[0]?.purpose).toBe("idle_help");
-    expect(sent[0]?.body).toBe("Text JOURNEY to declare a Journey.");
+    expect(sent[0]?.body).toBe(idleHelp());
     expect(await harness.db.select().from(journey)).toHaveLength(0);
   });
 });
@@ -626,8 +475,8 @@ describe("a declaration nobody finishes", () => {
     const live = await soleJourney();
 
     harness.clock.advanceMinutes(harness.config.declarationIdleMin + 1);
-    // The answer resets the idle clock, and the already-scheduled job still runs.
-    await text("Calgary");
+    // The text resets the idle clock, and the already-scheduled job still runs.
+    await text("still here");
     await runDeclarationExpire(harness.deps, { journeyId: live.id });
 
     expect((await soleJourney()).state).toBe("declaring");

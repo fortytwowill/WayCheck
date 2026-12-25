@@ -1,21 +1,52 @@
+import { authSecret } from "@/server/crypto/session-token";
+import { declarationToken } from "@/server/crypto/declaration-token";
 import { findById } from "@/server/db/repo/journey";
 import { MS_PER_HOUR } from "@/server/clock";
-import { runRoutesOffer } from "@/server/jobs/handlers/routes-offer";
+import {
+  planWebDeclaration,
+  submitWebDeclaration,
+  type SubmitOutcome,
+} from "@/server/inbound/declaration-web";
 import { runSourceCheck } from "@/server/jobs/handlers/source-check";
 
 import type { Harness } from "./harness";
 
+/** The answers of a Journey that needs no Approval; a test overrides what it is about. */
+export const FORM_ANSWERS = {
+  startPoint: "Calgary",
+  destination: "Red Deer",
+  departure: "14:30",
+  route: "2",
+  hoursSlept: "7",
+  physical: "1",
+  mental: "1",
+  weather: "1",
+  road: "1",
+  night: "NO",
+  coverage: "YES",
+  handsFree: "YES",
+};
+
 /**
- * Looks up the numbered Routes for a Journey waiting on its Route choice, as the
- * worker's `routes.offer` job does. The harness runs the fake maps provider, so
- * the Routes are the fixed test offer: 3 h, 3 h 30 min and 1 h 30 min from a
- * 14:30 departure, arriving 17:30, 18:00 and 16:00.
+ * Fills the form behind a declaring Journey's link, as a Traveller does. The
+ * harness runs the fake maps provider, so the Routes are the fixed test offer:
+ * 3 h, 3 h 30 min and 1 h 30 min, arriving 17:30, 18:00 and 16:00.
  */
-export async function offerRoutes(
+export async function fillForm(
   harness: Harness,
   journeyId: string,
-): Promise<void> {
-  await runRoutesOffer(harness.deps, { journeyId });
+  overrides: Partial<typeof FORM_ANSWERS> & {
+    readonly weatherNote?: string;
+    readonly roadNote?: string;
+  } = {},
+): Promise<SubmitOutcome> {
+  const token = declarationToken(journeyId, authSecret(harness.config));
+  const answers = { ...FORM_ANSWERS, ...overrides };
+  const planned = await planWebDeclaration(harness.deps, token, answers);
+  if (planned.kind !== "routes") {
+    throw new Error(`the form showed no Routes: ${JSON.stringify(planned)}`);
+  }
+  return submitWebDeclaration(harness.deps, token, answers);
 }
 
 /**

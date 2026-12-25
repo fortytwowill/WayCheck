@@ -148,6 +148,7 @@ export interface JourneyPatch {
   readonly closedByUserId?: string | undefined;
   readonly closeNote?: string | undefined;
   readonly lastInboundAt?: Date | undefined;
+  readonly routeOffer?: RouteOffer | undefined;
 }
 
 /**
@@ -180,32 +181,6 @@ export async function transitionJourney(
     .returning();
 
   if (!row) throw new StaleJourneyError(current.id, current.state);
-  return row;
-}
-
-/**
- * Stores the Routes offered to a Journey waiting on its Route choice. Conditional
- * on exactly that still being true, so a second offer cannot overwrite the first:
- * returns undefined when the Journey moved on or already has a list.
- */
-export async function saveRouteOffer(
-  exec: Executor,
-  journeyId: string,
-  offer: RouteOffer,
-  now: Date,
-): Promise<Journey | undefined> {
-  const [row] = await exec
-    .update(journey)
-    .set({ routeOffer: offer, updatedAt: now })
-    .where(
-      and(
-        eq(journey.id, journeyId),
-        eq(journey.state, "declaring"),
-        eq(journey.declarationStep, "route"),
-        isNull(journey.routeOffer),
-      ),
-    )
-    .returning();
   return row;
 }
 

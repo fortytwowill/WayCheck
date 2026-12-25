@@ -1,36 +1,26 @@
 import { withdrawPendingApproval } from "../approval-flow";
-import { MAX_BAD_INPUT } from "../config";
+import { declarationToken } from "../crypto/declaration-token";
+import { authSecret } from "../crypto/session-token";
 import {
   createDeclaring,
   findActiveByTraveller,
   transitionJourney,
   type JourneyPatch,
 } from "../db/repo/journey";
-import {
-  findDeclaredCondition,
-  upsertDeclaredCondition,
-  type StoredAnswers,
-} from "../db/repo/declared-condition";
 import { linkInboundToJourney } from "../db/repo/message-log";
 import { findCompanyMonitor } from "../db/repo/person";
-import type { DeclarationStep, Journey } from "../db/schema";
+import type { Journey } from "../db/schema";
+import { type DeclaredSoFar } from "../domain/declaration";
 import {
-  answerStep,
-  firstUnansweredStep,
-  type DeclaredSoFar,
-  type StepOutcome,
-} from "../domain/declaration";
-import {
-  declarationBlocked,
-  declarationQuestion,
+  declarationLink,
   declarationSummary,
   idleHelp,
+  notRecognized,
   journeyClosed,
-  routesPending,
 } from "../domain/messages";
-import { classifyReply } from "../domain/reply";
+import { publicBase } from "../domain/enrolment";
+import { classifyReply, type ReplyClass } from "../domain/reply";
 import { riskScore } from "../domain/risk-score";
-import { RouteOfferSchema } from "../domain/route";
 import { reply, type FlowContext } from "./flow-context";
 import { addMinutes } from "../clock";
 import { routeJourneyText } from "./journey-flow";
@@ -44,7 +34,7 @@ import { routeJourneyText } from "./journey-flow";
  * `handleInbound` enqueues them after the commit (safety invariant 2).
  */
 
-function armIdleTimer(ctx: FlowContext, journeyId: string): void {
+export function armIdleTimer(ctx: FlowContext, journeyId: string): void {
   ctx.jobs.push({
     queue: "declaration.expire",
     payload: { journeyId },
@@ -54,29 +44,14 @@ function armIdleTimer(ctx: FlowContext, journeyId: string): void {
   });
 }
 
-/** The Routes are looked up asynchronously; the job asks the question when they are in. */
-function queueRoutesOffer(ctx: FlowContext, journeyId: string): void {
-  ctx.jobs.push({
-    queue: "routes.offer",
-    payload: { journeyId },
-    options: { singletonKey: `routes.offer:${journeyId}` },
-  });
-}
-
 /** The answers already on the row, in the shape the domain function expects. */
-function declaredSoFar(
-  row: Journey,
-  condition: StoredAnswers | undefined,
-): DeclaredSoFar {
+export function declaredSoFar(row: Journey): DeclaredSoFar {
   return {
     startPoint: row.startPoint ?? undefined,
     destination: row.destination ?? undefined,
     departure: row.plannedDeparture ?? undefined,
     arrival: row.expectedArrival ?? undefined,
     routeChoice: row.routeChoice ?? undefined,
-    minutesSlept: condition?.minutesSlept ?? undefined,
-    physicalCondition: condition?.physicalCondition ?? undefined,
-    mentalCondition: condition?.mentalCondition ?? undefined,
     declaredWeather: row.declaredWeather ?? undefined,
     declaredWeatherNote: row.declaredWeatherNote ?? undefined,
     declaredRoad: row.declaredRoad ?? undefined,
@@ -87,7 +62,7 @@ function declaredSoFar(
   };
 }
 
-function patchFrom(declared: DeclaredSoFar): JourneyPatch {
+export function patchFrom(declared: DeclaredSoFar): JourneyPatch {
   return {
     startPoint: declared.startPoint,
     destination: declared.destination,
@@ -102,6 +77,11 @@ function patchFrom(declared: DeclaredSoFar): JourneyPatch {
     phoneCoverage: declared.phoneCoverage,
     handsFree: declared.handsFree,
   };
+}
+
+function declarationUrl(ctx: FlowContext, journeyId: string): string {
+  const token = declarationToken(journeyId, authSecret(ctx.deps.config));
+  return `${publicBase(ctx.deps.config.publicBaseUrl)}/journey/${token}`;
 }
 
 async function openDeclaration(ctx: FlowContext): Promise<void> {
@@ -120,14 +100,14 @@ async function openDeclaration(ctx: FlowContext): Promise<void> {
   await reply(
     ctx,
     "declaration_question",
-    declarationQuestion("start_point"),
+    declarationLink(declarationUrl(ctx, opened.id)),
     opened.id,
   );
   armIdleTimer(ctx, opened.id);
 }
 
 /** A declaration that reached the last answer. Nothing is watched until START. */
-async function makeReady(
+export async function makeReady(
   ctx: FlowContext,
   active: Journey,
   declared: DeclaredSoFar,
@@ -227,105 +207,7 @@ async function makeReady(
   });
 }
 
-async function acceptAnswer(
-  ctx: FlowContext,
-  active: Journey,
-  step: DeclarationStep,
-  outcome: Extract<StepOutcome, { kind: "accepted" }>,
-): Promise<void> {
-  if (
-    step === "hours_slept" ||
-    step === "physical_condition" ||
-    step === "mental_condition"
-  ) {
-    const { minutesSlept, physicalCondition, mentalCondition } =
-      outcome.declared;
-    await upsertDeclaredCondition(
-      ctx.exec,
-      ctx.deps.config,
-      ctx.company.id,
-      active.id,
-      { minutesSlept, physicalCondition, mentalCondition },
-      ctx.now,
-    );
-  }
-
-  const patch: JourneyPatch = {
-    ...patchFrom(outcome.declared),
-    badInputCount: 0,
-    lastInboundAt: ctx.now,
-  };
-
-  // Ask the first step still unanswered. Normally that is simply the next
-  // question. A declaration begun before the road and night questions existed
-  // reaches its last answer without them: it is asked those two, and nothing it
-  // already answered, rather than being scored with a hole in it.
-  const next = firstUnansweredStep(outcome.declared);
-  if (!next) {
-    await makeReady(ctx, active, outcome.declared, patch);
-    return;
-  }
-
-  const updated = await transitionJourney(
-    ctx.exec,
-    active,
-    "declaring",
-    { ...patch, declarationStep: next },
-    ctx.now,
-  );
-  if (next === "route") {
-    queueRoutesOffer(ctx, updated.id);
-  } else {
-    await reply(
-      ctx,
-      "declaration_question",
-      declarationQuestion(next),
-      updated.id,
-    );
-  }
-  armIdleTimer(ctx, updated.id);
-}
-
-/**
- * An answer Waycheck could not read. The strike count is what stops an endless
- * exchange with a phone that is answering something else.
- */
-async function recordStrike(
-  ctx: FlowContext,
-  active: Journey,
-  hint: string,
-): Promise<void> {
-  const badInputCount = active.badInputCount + 1;
-
-  if (badInputCount >= MAX_BAD_INPUT) {
-    await transitionJourney(
-      ctx.exec,
-      active,
-      "cancelled",
-      { badInputCount, closeReason: "bad_input", lastInboundAt: ctx.now },
-      ctx.now,
-    );
-    await reply(
-      ctx,
-      "journey_cancelled",
-      journeyClosed("bad_input"),
-      active.id,
-    );
-    return;
-  }
-
-  const updated = await transitionJourney(
-    ctx.exec,
-    active,
-    "declaring",
-    { badInputCount, lastInboundAt: ctx.now },
-    ctx.now,
-  );
-  await reply(ctx, "declaration_hint", hint, updated.id);
-  armIdleTimer(ctx, updated.id);
-}
-
-async function closeJourney(
+export async function closeJourney(
   ctx: FlowContext,
   active: Journey,
   purpose: "journey_cancelled" | "declaration_blocked",
@@ -344,10 +226,14 @@ async function closeJourney(
 }
 
 /**
- * A text while the Routes are still on their way: the Traveller is told so and
- * nothing is counted against them. The idle clock restarts with the text.
+ * A text while the form is open. Answers are only taken on the form, so the link
+ * is sent again; the idle clock restarts with the text.
  */
-async function waitForRoutes(ctx: FlowContext, active: Journey): Promise<void> {
+async function resendLink(
+  ctx: FlowContext,
+  active: Journey,
+  replyClass: ReplyClass,
+): Promise<void> {
   const updated = await transitionJourney(
     ctx.exec,
     active,
@@ -355,67 +241,19 @@ async function waitForRoutes(ctx: FlowContext, active: Journey): Promise<void> {
     { lastInboundAt: ctx.now },
     ctx.now,
   );
-  queueRoutesOffer(ctx, updated.id);
-  await reply(ctx, "declaration_hint", routesPending(), updated.id);
+  const link = declarationLink(declarationUrl(ctx, updated.id));
+  await reply(
+    ctx,
+    "declaration_hint",
+    replyClass === "JOURNEY" ? link : notRecognized(link),
+    updated.id,
+  );
   armIdleTimer(ctx, updated.id);
 }
 
-async function answerDeclaration(
-  ctx: FlowContext,
-  active: Journey,
-): Promise<void> {
-  const step = active.declarationStep;
-  if (!step) {
-    // The journey_declaring_has_step check constraint makes this unreachable.
-    throw new Error(`Journey ${active.id} is declaring with no step`);
-  }
-
-  if (step === "route" && !active.routeOffer) {
-    await waitForRoutes(ctx, active);
-    return;
-  }
-
-  const outcome = answerStep(step, ctx.body, {
-    now: ctx.now,
-    zone: ctx.company.timeZone,
-    declared: declaredSoFar(
-      active,
-      await findDeclaredCondition(
-        ctx.exec,
-        ctx.deps.config,
-        ctx.company.id,
-        active.id,
-      ),
-    ),
-    routes: active.routeOffer
-      ? RouteOfferSchema.parse(active.routeOffer).routes
-      : [],
-  });
-
-  switch (outcome.kind) {
-    case "accepted":
-      await acceptAnswer(ctx, active, step, outcome);
-      return;
-    case "blocked":
-      await closeJourney(
-        ctx,
-        active,
-        "declaration_blocked",
-        declarationBlocked(outcome.reason),
-        outcome.reason,
-      );
-      return;
-    case "invalid":
-      await recordStrike(ctx, active, outcome.hint);
-      return;
-  }
-}
-
 /**
- * Routes one text from a consenting Traveller.
- *
- * During a declaration the text is read as the answer to the current question
- * and reply classification is skipped, except for CANCEL (docs/BACKEND.md:120).
+ * Routes one text from a consenting Traveller. While they are declaring, only
+ * ABORT does anything; every other text gets the form link again.
  */
 export async function routeTravellerText(ctx: FlowContext): Promise<void> {
   const active = await findActiveByTraveller(ctx.exec, ctx.traveller.id);
@@ -434,7 +272,7 @@ export async function routeTravellerText(ctx: FlowContext): Promise<void> {
   }
 
   if (
-    replyClass === "CANCEL" &&
+    replyClass === "ABORT" &&
     (active.state === "declaring" || active.state === "ready")
   ) {
     await closeJourney(
@@ -448,7 +286,7 @@ export async function routeTravellerText(ctx: FlowContext): Promise<void> {
   }
 
   if (active.state === "declaring") {
-    await answerDeclaration(ctx, active);
+    await resendLink(ctx, active, replyClass);
     return;
   }
 

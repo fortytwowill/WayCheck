@@ -63,7 +63,7 @@ export function checkInCallTwiml(input: {
     `<Say voice="alice">${escapeXml(input.script)}</Say>` +
     "</Gather>" +
     // Reached only when no key is pressed. The call ends and T2 decides.
-    `<Say voice="alice">${escapeXml("No key was pressed. Waycheck will tell your Monitor.")}</Say>` +
+    `<Say voice="alice">${escapeXml("No key was pressed. Waycheck will contact your Monitor.")}</Say>` +
     "</Response>"
   );
 }

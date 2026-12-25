@@ -18,7 +18,11 @@ import {
   type MessageLog,
   type Person,
 } from "@/server/db/schema";
-import { approvalAnswerAck, approvalReprompt } from "@/server/domain/messages";
+import {
+  approvalAnswerAck,
+  approvalReprompt,
+  notRecognized,
+} from "@/server/domain/messages";
 import { askApprover, removeApprover } from "@/server/approval-flow";
 import { appendToList, findList } from "@/server/db/repo/person";
 import { handleInbound } from "@/server/inbound/handle-inbound";
@@ -274,12 +278,14 @@ describe("an Approver answers", () => {
     const [reprompt, ...extra] = await outbound("approval_reprompt");
     expect(extra).toHaveLength(0);
     expect(reprompt?.body).toBe(
-      approvalReprompt({
-        travellerName: "Taylor Traveller",
-        newArrival: new Date(START.getTime() + 300 * 60_000),
-        zone: fixture.company.timeZone,
-        reference: pending.reference,
-      }),
+      notRecognized(
+        approvalReprompt({
+          travellerName: "Taylor Traveller",
+          newArrival: new Date(START.getTime() + 300 * 60_000),
+          zone: fixture.company.timeZone,
+          reference: pending.reference,
+        }),
+      ),
     );
   });
 
