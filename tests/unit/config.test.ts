@@ -191,6 +191,45 @@ describe("loadConfig", () => {
     );
   });
 
+  // protects: production does not talk to a database on another machine in clear text
+  // fails_when: a remote URL without sslmode is accepted, or the bundled
+  //   database, which needs none, is refused
+  it("requires sslmode for a remote database in production", () => {
+    const load = (url: string) =>
+      loadConfig({
+        ...productionEnv,
+        NODE_ENV: "production",
+        BUG_REPORT_PROXY_SECRET: "a".repeat(32),
+        DATABASE_URL: url,
+      });
+    const base = "postgres://waycheck_app:pw@";
+
+    for (const url of [
+      `${base}db.example.com/waycheck`,
+      `${base}10.0.0.5:5432/waycheck`,
+      `${base}localhost/waycheck?host=db.example.com`,
+    ]) {
+      expect(() => load(url), url).toThrow(/DATABASE_URL reaches another/);
+    }
+    for (const url of [
+      `${base}db:5432/waycheck`,
+      `${base}localhost/waycheck`,
+      `${base}[::1]/waycheck`,
+      `${base}db.example.com/waycheck?sslmode=verify-full`,
+    ]) {
+      expect(() => load(url), url).not.toThrow();
+    }
+    expect(() =>
+      loadConfig({
+        ...productionEnv,
+        NODE_ENV: "production",
+        BUG_REPORT_PROXY_SECRET: "a".repeat(32),
+        WORKER_DATABASE_URL:
+          "postgres://waycheck_worker:pw@db.example.com/waycheck",
+      }),
+    ).toThrow(/WORKER_DATABASE_URL reaches another/);
+  });
+
   // protects: a Twilio deployment refuses to start without the public origin it signs
   // fails_when: the signature would be checked against a URL the process invented
   // no_claim: does not prove Twilio reaches the URL

@@ -64,6 +64,16 @@ another origin needs that origin added to the policy first.
 No route reads a body over 4 MiB (`src/server/config.ts`), so the proxy can refuse
 anything larger.
 
+## A database on another machine
+
+The bundled `db` service is reached over the compose network and needs no TLS.
+For a database elsewhere, put `?sslmode=verify-full` on every database URL
+(`DATABASE_URL`, `AUTH_DATABASE_URL`, `WORKER_DATABASE_URL` and
+`MIGRATION_DATABASE_URL`), and `&sslrootcert=<path>` as well when the server's
+certificate comes from a private authority. In production the app refuses to
+start with a remote host and no `sslmode`. Use `verify-full`: with `require`,
+the app's driver encrypts but does not check the certificate.
+
 ## Build
 
 ```bash

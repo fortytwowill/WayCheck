@@ -491,6 +491,32 @@ function databaseUser(url: string): string {
   return URL.canParse(url) ? decodeURIComponent(new URL(url).username) : "";
 }
 
+/** Database hosts that stay on this machine or the compose network: no wire to protect. */
+const LOCAL_DATABASE_HOSTS: ReadonlySet<string> = new Set([
+  "db",
+  "localhost",
+  "127.0.0.1",
+  "[::1]",
+  "::1",
+]);
+
+/**
+ * Whether a connection string reaches another machine without saying how to
+ * protect the connection. Both drivers connect in clear text then. One that
+ * cannot be read counts, so that it cannot slip past.
+ */
+function remoteWithoutSslmode(url: string): boolean {
+  if (!URL.canParse(url)) return true;
+  const { hostname, searchParams } = new URL(url);
+  // `?host=` wins over the authority in both drivers; a path is a local socket.
+  const host = searchParams.get("host") ?? hostname;
+  return (
+    !host.startsWith("/") &&
+    !LOCAL_DATABASE_HOSTS.has(host) &&
+    !searchParams.get("sslmode")
+  );
+}
+
 /**
  * Validates an environment and returns the config. Exported so a test can feed
  * it an environment without touching `process.env`.
@@ -534,6 +560,20 @@ export function loadConfig(env: RawEnv): Config {
     if (nodeEnv === "production" && url && databaseUser(url) !== role) {
       throw new ConfigError(
         `${variable} must use the ${role} login when NODE_ENV=production.`,
+      );
+    }
+  }
+
+  for (const variable of [
+    "DATABASE_URL",
+    "AUTH_DATABASE_URL",
+    "WORKER_DATABASE_URL",
+    "MIGRATION_DATABASE_URL",
+  ] as const) {
+    const url = value[variable];
+    if (nodeEnv === "production" && url && remoteWithoutSslmode(url)) {
+      throw new ConfigError(
+        `${variable} reaches another machine: in production add ?sslmode=verify-full to it (docs/DEPLOYMENT.md).`,
       );
     }
   }
