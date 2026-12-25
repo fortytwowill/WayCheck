@@ -1272,7 +1272,8 @@ export const authMember = pgTable(
   },
   (t) => [
     uniqueIndex("auth_member_org_user_uniq").on(t.organizationId, t.userId),
-    index("auth_member_user_idx").on(t.userId),
+    // One Company per login: the Console serves a person from one membership.
+    uniqueIndex("auth_member_user_uniq").on(t.userId),
     authOrganizationIdPolicy(),
     // Admins are removed by the database owner, never by the app.
     pgPolicy("no_admin_delete", {

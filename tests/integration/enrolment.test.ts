@@ -1032,6 +1032,17 @@ describe("inviting a Monitor or an Approver", () => {
     expect(await membershipsFor("casey@work.example.com")).toEqual([
       { role: "monitor" },
     ]);
+
+    // The database holds the rule too, for a path that skips the check above.
+    await expect(
+      harness.db.insert(authMember).values({
+        id: "member-casey-again",
+        organizationId: fixture.company.id,
+        userId: "casey",
+        role: "monitor",
+        createdAt: now,
+      }),
+    ).rejects.toMatchObject({ cause: { code: "23505" } });
   });
 
   it("refuses a second invitation for the same number under another role", async () => {

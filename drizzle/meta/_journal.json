@@ -302,6 +302,13 @@
       "when": 1798162482780,
       "tag": "0042_auth_login",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798162875431,
+      "tag": "0043_one_company_per_user",
+      "breakpoints": true
     }
   ]
 }

@@ -116,6 +116,14 @@ Upgrading from an earlier release: add `APP_DB_PASSWORD` and `AUTH_DB_PASSWORD`
 to `.env.production`, run the migrate service, then start the new images. Nobody
 is signed out.
 
+A login now belongs to one Company only. The migrate step stops, changing
+nothing, when one already has two; this lists them:
+
+```bash
+$P exec -T db psql -U waycheck -d waycheck -c \
+  'select user_id from auth_member group by 1 having count(*) > 1;'
+```
+
 Never run `scripts/seed.ts` in production: it writes test people.
 
 ## Start and health
