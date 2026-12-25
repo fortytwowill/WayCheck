@@ -425,7 +425,7 @@ export const journey = pgTable(
 
 /**
  * Sleep and condition answers are sensitive, so they live apart from the
- * Journey with a delete-by date. The daily
+ * Journey, sealed (`crypto/field-seal.ts`), with a delete-by date. The daily
  * `conditions.purge` job deletes the rows past `retain_until`.
  */
 export const declaredCondition = pgTable(
@@ -434,28 +434,14 @@ export const declaredCondition = pgTable(
     journeyId: uuid("journey_id")
       .primaryKey()
       .references(() => journey.id, { onDelete: "restrict" }),
-    minutesSlept: integer("minutes_slept"),
-    physicalCondition: integer("physical_condition"),
-    mentalCondition: integer("mental_condition"),
+    minutesSlept: text("minutes_slept"),
+    physicalCondition: text("physical_condition"),
+    mentalCondition: text("mental_condition"),
     retainUntil: timestamp("retain_until", { withTimezone: true }).notNull(),
     createdAt,
     updatedAt,
   },
-  (t) => [
-    check(
-      "declared_condition_minutes_range",
-      sql`${t.minutesSlept} is null or ${t.minutesSlept} between 0 and 1440`,
-    ),
-    check(
-      "declared_condition_physical_range",
-      sql`${t.physicalCondition} is null or ${t.physicalCondition} between 1 and 3`,
-    ),
-    check(
-      "declared_condition_mental_range",
-      sql`${t.mentalCondition} is null or ${t.mentalCondition} between 1 and 3`,
-    ),
-    journeyTenantPolicy(),
-  ],
+  () => [journeyTenantPolicy()],
 ).enableRLS();
 
 export type DeclaredCondition = typeof declaredCondition.$inferSelect;

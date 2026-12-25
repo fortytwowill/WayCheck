@@ -135,6 +135,7 @@ function testConfig(overrides: Readonly<Record<string, string>> = {}): Config {
     NODE_ENV: "test",
     DATABASE_URL: testDbUrl(),
     AUTH_DATABASE_URL: authTestDbUrl(),
+    WAYCHECK_CREDENTIALS_KEY: process.env.WAYCHECK_CREDENTIALS_KEY,
     ...overrides,
   });
 }

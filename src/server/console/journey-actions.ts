@@ -196,7 +196,12 @@ export async function extendArrival(
       }
       const newArrival = parsed.value;
 
-      const condition = await findDeclaredCondition(tx, journey.id);
+      const condition = await findDeclaredCondition(
+        tx,
+        deps.config,
+        journey.companyId,
+        journey.id,
+      );
       const { declaredWeather, declaredRoad, nightTravel, phoneCoverage } =
         journey;
       const answers =

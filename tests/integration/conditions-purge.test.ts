@@ -88,6 +88,8 @@ async function finishedJourney(
     .returning();
   await upsertDeclaredCondition(
     harness.db,
+    harness.config,
+    row!.companyId,
     row!.id,
     { minutesSlept: 420, physicalCondition: 1, mentalCondition: 2 },
     at,

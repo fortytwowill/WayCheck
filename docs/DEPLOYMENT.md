@@ -29,7 +29,7 @@ app container gets it through `env_file`.
 | `AUTH_DB_PASSWORD`                                                    | password of the sign-in login `waycheck_auth` (`openssl rand -hex 24`)                                                           |
 | `WORKER_DB_PASSWORD`                                                  | password of the queue login `waycheck_worker` (`openssl rand -hex 24`)                                                           |
 | `BETTER_AUTH_SECRET`                                                  | at least 32 characters (`openssl rand -hex 32`)                                                                                  |
-| `WAYCHECK_CREDENTIALS_KEY`                                            | at least 16 characters; generate with `openssl rand -base64 32`. Changing it makes every stored Company credential unreadable    |
+| `WAYCHECK_CREDENTIALS_KEY`                                            | required, at least 16 characters; `openssl rand -base64 32`. Seals Company credentials and sensitive data; see "The credentials key"|
 | `BUG_REPORT_RETENTION_DAYS`                                           | optional; days a bug report is kept, 90 when unset                                                                              |
 | `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go. To sign in, this address needs a Console user like anybody else                                    |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Resend: `smtp.resend.com`, `465`, `true`, `resend`, the API key (ADR 0009)                                                       |
@@ -74,6 +74,20 @@ For a database elsewhere, put `?sslmode=verify-full` on every database URL
 certificate comes from a private authority. In production the app refuses to
 start with a remote host and no `sslmode`. Use `verify-full`: with `require`,
 the app's driver encrypts but does not check the certificate.
+
+## The credentials key
+
+`WAYCHECK_CREDENTIALS_KEY` seals each Company's service keys, and the emergency
+contacts and sleep and condition answers, so that a database dump does not show
+them. Production refuses to start without it, and the migrate step needs it to
+seal what was stored before.
+
+- Keep a copy of it apart from the database dumps: a dump and its key together
+  are as readable as the database.
+- Restoring a dump needs the key the dump was written with.
+- Losing it loses the sealed values for good: Companies enter their keys again,
+  and emergency contacts and condition answers cannot be recovered.
+- Changing it has the same effect. There is no rotation yet.
 
 ## Build
 
@@ -125,9 +139,11 @@ worker and watchdog use (they refuse to start as anyone else);
 read sessions and sign-in links; and `waycheck_worker`, which only the worker gets,
 as `WORKER_DATABASE_URL`, to run the job queue.
 
-Upgrading from an earlier release: add `APP_DB_PASSWORD`, `AUTH_DB_PASSWORD`
-and `WORKER_DB_PASSWORD` to `.env.production`, run the migrate service, then start the new images. Nobody
-is signed out.
+Upgrading from an earlier release: add `APP_DB_PASSWORD`, `AUTH_DB_PASSWORD`,
+`WORKER_DB_PASSWORD` and `WAYCHECK_CREDENTIALS_KEY` to `.env.production`, take a
+dump, stop `web`, `worker` and `watchdog`, run the migrate service, then start
+the new images. Nobody is signed out. An image from before these changes does not
+work against the migrated database.
 
 A login now belongs to one Company only. The migrate step stops, changing
 nothing, when one already has two; this lists them:
@@ -256,6 +272,9 @@ between were additive. Otherwise restore the dump taken before the migration.
 
 Changes an image from before them does not know:
 
+- After migrations `0042` to `0049` an older image cannot sign anybody in, run
+  the job queue or read condition answers and emergency contacts. Rolling back
+  across them means restoring the dump taken before the migration.
 - A Company key is stored in the format of the image that saved it. An image from
   before the `v3:` format cannot open a `v3:` value, and one from before `v2:`
   opens neither, so that Company's texts would fail. Enter the key again in

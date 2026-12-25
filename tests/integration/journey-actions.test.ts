@@ -97,6 +97,8 @@ async function underwayJourney(risk = 5, calm = false): Promise<Journey> {
   if (!row) throw new Error("fixture: the Journey insert returned no row");
   await upsertDeclaredCondition(
     harness.db,
+    harness.config,
+    row.companyId,
     row.id,
     { minutesSlept: 480, physicalCondition: 1, mentalCondition: 1 },
     START,

@@ -32,7 +32,7 @@ async function handleGet(
   request: Request,
   { params }: { params: Promise<{ journeyId: string }> },
 ): Promise<Response> {
-  const { db, log } = webContext();
+  const { config, db, log } = webContext();
   const now = systemClock.now();
 
   const access = await consoleGate(request, db, now, {
@@ -48,7 +48,7 @@ async function handleGet(
 
   const [traveller, condition, company, stored] = await Promise.all([
     findPersonById(db, journey.companyId, journey.travellerId),
-    findDeclaredCondition(db, journey.id),
+    findDeclaredCondition(db, config, journey.companyId, journey.id),
     findCompanyById(db, journey.companyId),
     findSourceCheck(db, journey.id),
   ]);

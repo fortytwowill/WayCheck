@@ -110,6 +110,7 @@ describe("startup guard", () => {
         NODE_ENV: "production",
         DEV_TOOLS_ENABLED: "false",
         BUG_REPORT_PROXY_SECRET: "x".repeat(32),
+        WAYCHECK_CREDENTIALS_KEY: "k".repeat(32),
       }).devToolsEnabled,
     ).toBe(false);
   });

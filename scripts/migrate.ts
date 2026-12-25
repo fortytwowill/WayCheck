@@ -1,6 +1,7 @@
 /**
  * `bun run db:migrate`: as the database owner (MIGRATION_DATABASE_URL), applies the
- * migrations, installs pg-boss's schema and gives the logins their passwords:
+ * migrations, seals sensitive values that are not sealed yet, installs
+ * pg-boss's schema and gives the logins their passwords:
  * `waycheck_app` (DATABASE_URL), `waycheck_auth` (AUTH_DATABASE_URL), Better
  * Auth's, and `waycheck_worker` (WORKER_DATABASE_URL), which runs the job queue.
  *
@@ -18,6 +19,7 @@ import {
   assertLocalDatabaseTarget,
   sameDatabase,
 } from "../src/server/db/target";
+import { sealSensitiveColumns } from "../src/server/db/seal-backfill";
 import { installBoss } from "../src/server/jobs/boss";
 
 interface Login {
@@ -95,6 +97,15 @@ try {
   } else {
     await migrate(drizzle(owner), { migrationsFolder: "./drizzle" });
     await installBoss(ownerUrl);
+    const credentialsKey = process.env.WAYCHECK_CREDENTIALS_KEY;
+    if (credentialsKey) {
+      const sealed = await sealSensitiveColumns(owner, credentialsKey);
+      console.log(`Sealed the sensitive values of ${sealed} row(s).`);
+    } else {
+      console.warn(
+        "WAYCHECK_CREDENTIALS_KEY is not set: emergency contacts and condition answers stay readable.",
+      );
+    }
   }
   for (const login of logins) await setLogin(owner, login);
   console.log("Database is up to date.");

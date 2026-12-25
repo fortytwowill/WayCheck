@@ -133,6 +133,7 @@ Setting names and defaults are in `.env.example` and [`docs/BACKEND.md`](../BACK
 Rules that protect it:
 
 - Secrets come from the environment and are validated at startup. Company keys are sealed with AES-256-GCM under a key that scrypt derives from `WAYCHECK_CREDENTIALS_KEY` and a salt per value (`src/server/crypto/credentials.ts`).
+- Emergency contacts and the sleep and condition answers are sealed with AES-256-GCM under a key per Company that HKDF derives from the same secret (`src/server/crypto/field-seal.ts`). Production requires it. This protects dumps and backups, not a compromised app.
 - Logs mask phone numbers to the last four digits and email addresses to the first character and domain (`src/server/log.ts`).
 - Unknown senders are logged and get no reply.
 - Condition answers carry a delete-by date 365 days after they are given. The daily `conditions.purge` job deletes them, and the bug reports older than `BUG_REPORT_RETENTION_DAYS` (default 90).

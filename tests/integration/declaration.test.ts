@@ -2,6 +2,7 @@ import { asc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { MAX_BAD_INPUT } from "@/server/config";
+import { findDeclaredCondition } from "@/server/db/repo/declared-condition";
 import {
   declaredCondition,
   fallback,
@@ -284,9 +285,15 @@ describe("a complete declaration", () => {
     expect(row.riskScore).toBe(10);
 
     const [condition] = await harness.db.select().from(declaredCondition);
-    expect(condition?.minutesSlept).toBe(180);
-    expect(condition?.physicalCondition).toBe(2);
-    expect(condition?.mentalCondition).toBe(1);
+    expect(condition?.minutesSlept).toMatch(/^enc:v1:/);
+    expect(
+      await findDeclaredCondition(
+        harness.db,
+        harness.config,
+        row.companyId,
+        row.id,
+      ),
+    ).toEqual({ minutesSlept: 180, physicalCondition: 2, mentalCondition: 1 });
     // Set when the first answer arrived, a few clock-seconds before now.
     const keptFor =
       (condition?.retainUntil.getTime() ?? 0) - harness.clock.now().getTime();

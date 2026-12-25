@@ -32,6 +32,7 @@ import {
   isReenrollableTraveller,
   isReusableContact,
 } from "../db/repo/person";
+import { sealContact } from "../crypto/field-seal";
 import { setCompanyContext } from "../db/client";
 import { companyIdByEnrolmentTokenHash } from "../db/repo/company-scope";
 import { person, type Person, type PersonRole } from "../db/schema";
@@ -377,10 +378,7 @@ export async function submitEnrolment(
           name: details.name,
           phone: details.phone,
           email: details.email,
-          emergencyContactName: details.emergencyContact?.name ?? null,
-          emergencyContactPhone: details.emergencyContact?.phone ?? null,
-          emergencyContactRelationship:
-            details.emergencyContact?.relationship ?? null,
+          ...sealContact(deps.config, row.companyId, details.emergencyContact),
           consentedAt: now,
           dutiesAcceptedAt: row.role === "traveller" ? null : now,
           submittedAt: now,
@@ -679,10 +677,7 @@ export async function updateTraveller(
         name: details.name,
         phone: details.phone,
         email: details.email,
-        emergencyContactName: details.emergencyContact?.name ?? null,
-        emergencyContactPhone: details.emergencyContact?.phone ?? null,
-        emergencyContactRelationship:
-          details.emergencyContact?.relationship ?? null,
+        ...sealContact(deps.config, input.companyId, details.emergencyContact),
         updatedAt: now,
       })
       .where(eq(person.id, who.id));

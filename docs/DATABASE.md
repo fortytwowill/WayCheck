@@ -107,7 +107,7 @@ CREATE TABLE person (
   phone         text NOT NULL,                 -- E.164
   role          person_role NOT NULL,
   consent       consent_status NOT NULL DEFAULT 'pending',
-  emergency_contact_name         text,                -- all three or none: check person_emergency_contact_complete
+  emergency_contact_name         text,                -- all three or none: check person_emergency_contact_complete; sealed
   emergency_contact_phone        text,                -- E.164
   emergency_contact_relationship text,
   created_at    timestamptz NOT NULL DEFAULT now(),
@@ -394,7 +394,7 @@ These are fictional numbers. Running the seed twice creates nothing new.
 
 ## Other domain tables
 
-- `declared_condition` holds the sensitive sleep and condition answers, one row per Journey, apart from `journey`. `retain_until` records the delete-by date, and the daily `conditions.purge` job deletes the rows past it.
+- `declared_condition` holds the sensitive sleep and condition answers, one row per Journey, apart from `journey`. `retain_until` records the delete-by date, and the daily `conditions.purge` job deletes the rows past it. The three answers are text holding sealed numbers (`src/server/crypto/field-seal.ts`), as are the emergency contact columns of `person` and `enrolment`.
 - Declared weather and road answers are not sensitive and stay on `journey`. The `*_note` columns hold the Traveller's words after "other". `risk_score` is null for a Journey declared before the score counted only the Traveller's answers. The outside sources never score (`docs/adr/0011`).
 - `company_credential` holds the sealed Twilio token, Google Maps key, road-condition keys and Resend key, plus the DriveBC switch and the Resend From address (`docs/adr/0010`). A sealed value starts with `v3:` and is bound to its `company_id`, so it does not open in another Company's row. Its key is derived with scrypt from `WAYCHECK_CREDENTIALS_KEY` and a random salt stored in the value. Values that start with `v2:`, or have no version, were stored by earlier builds; they still open, and saving that key again in Settings writes the current format (`src/server/crypto/credentials.ts`). Texts and calls go from `company.sms_number`.
 - `platform_setting` is one row (`id = 1`) holding `watchdog_interval_sec` (15 to 300) and `watchdog_check_requested_at`, set when a Monitor presses refresh or the operator saves an interval and cleared by the Watchdog when it wakes (`docs/BACKEND.md`, Watchdog).

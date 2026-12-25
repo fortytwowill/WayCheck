@@ -589,6 +589,13 @@ export function loadConfig(env: RawEnv): Config {
     }
   }
 
+  // Emergency contacts and condition answers are sealed with it at rest.
+  if (nodeEnv === "production" && !value.WAYCHECK_CREDENTIALS_KEY) {
+    throw new ConfigError(
+      "WAYCHECK_CREDENTIALS_KEY is required in production: sensitive columns are sealed with it.",
+    );
+  }
+
   if (devToolsEnabled && !value.DEV_TOOLS_TOKEN) {
     throw new ConfigError("DEV_TOOLS_ENABLED=true requires DEV_TOOLS_TOKEN.");
   }

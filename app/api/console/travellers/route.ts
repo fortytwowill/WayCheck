@@ -4,6 +4,7 @@ import { canActOnJourneys, isAdmin } from "@/server/console/access";
 import { ADMIN_ONLY, consoleGate, readJson } from "@/server/console/api";
 import { noStoreJson } from "@/server/web-response";
 import { sendInvitation } from "@/server/console/enrolment";
+import { openContact } from "@/server/crypto/field-seal";
 import { listEnrolments } from "@/server/db/repo/enrolment";
 import { listTravellers } from "@/server/db/repo/person";
 import { parseInvite } from "@/server/domain/enrolment";
@@ -29,7 +30,9 @@ async function handleGet(request: Request): Promise<Response> {
   });
   if (access instanceof Response) return access;
 
-  const travellers = await listTravellers(deps.db, access.companyId);
+  const travellers = (await listTravellers(deps.db, access.companyId)).map(
+    (who) => openContact(deps.config, who),
+  );
 
   if (!isAdmin(access.role)) {
     const callsPeople = canActOnJourneys(access.role);
@@ -50,10 +53,11 @@ async function handleGet(request: Request): Promise<Response> {
     });
   }
 
-  const [invited, submitted] = await Promise.all([
+  const [invited, sealed] = await Promise.all([
     listEnrolments(deps.db, access.companyId, ["invited"]),
     listEnrolments(deps.db, access.companyId, ["submitted"]),
   ]);
+  const submitted = sealed.map((row) => openContact(deps.config, row));
 
   return noStoreJson({
     manage: true,

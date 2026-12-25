@@ -24,6 +24,7 @@ function configFor(nodeEnv: "development" | "test" | "production"): Config {
     NODE_ENV: nodeEnv,
     DATABASE_URL: "postgres://waycheck_app@localhost/unused",
     BUG_REPORT_PROXY_SECRET: "x".repeat(32),
+    WAYCHECK_CREDENTIALS_KEY: "k".repeat(32),
   });
 }
 

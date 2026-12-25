@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetConfigCache } from "@/server/config";
+import { openContact } from "@/server/crypto/field-seal";
 import { getDb, runWithCompanyContext } from "@/server/db/client";
 import { resolveBoardAccess } from "@/server/console/access";
 import {
@@ -214,7 +215,7 @@ async function enrolmentRow(id: string) {
     .select()
     .from(enrolment)
     .where(eq(enrolment.id, id));
-  return row!;
+  return openContact(harness.config, row!);
 }
 
 async function personByPhone(phone: string) {
@@ -222,7 +223,7 @@ async function personByPhone(phone: string) {
     .select()
     .from(person)
     .where(eq(person.phone, phone));
-  return row;
+  return row && openContact(harness.config, row);
 }
 
 /** Waits until another connection is queued behind a row lock this test holds. */
@@ -437,6 +438,13 @@ describe("approving and rejecting", () => {
       emergencyContactRelationship: "Spouse",
     });
     expect((await enrolmentRow(outcome.enrolmentId)).personId).toBe(riley!.id);
+    // What the database itself holds is sealed.
+    const [stored] = await harness.db
+      .select()
+      .from(person)
+      .where(eq(person.id, riley!.id));
+    expect(stored!.emergencyContactName).toMatch(/^enc:v1:/);
+    expect(stored!.emergencyContactPhone).toMatch(/^enc:v1:/);
 
     const welcomes = await harness.db
       .select()

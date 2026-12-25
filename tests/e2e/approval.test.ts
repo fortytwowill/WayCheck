@@ -161,6 +161,8 @@ async function underwayJourney(): Promise<string> {
     .returning();
   await upsertDeclaredCondition(
     harness.db,
+    harness.config,
+    row!.companyId,
     row!.id,
     { minutesSlept: 480, physicalCondition: 1, mentalCondition: 1 },
     START,

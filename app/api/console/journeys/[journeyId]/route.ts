@@ -23,7 +23,7 @@ async function handleGet(
   request: Request,
   { params }: { params: Promise<{ journeyId: string }> },
 ): Promise<Response> {
-  const { db } = webContext();
+  const { config, db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), {
     refusal: "Journey timelines are for Monitors, Approvers and Admins",
   });
@@ -57,7 +57,12 @@ async function handleGet(
     closedByName: j.closedByName,
     closeNote: j.closeNote,
     emergencyContact: canActOnJourneys(access.role)
-      ? await findEmergencyContactForJourney(db, id.data, access.companyId)
+      ? await findEmergencyContactForJourney(
+          db,
+          config,
+          id.data,
+          access.companyId,
+        )
       : null,
     timeline: buildJourneyTimeline(detail).map((e) => ({
       ...e,

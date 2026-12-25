@@ -10,6 +10,7 @@ const baseEnv = {
 const productionEnv = {
   ...baseEnv,
   DATABASE_URL: "postgres://waycheck_app:waycheck_app@localhost:5432/waycheck",
+  WAYCHECK_CREDENTIALS_KEY: "k".repeat(32),
 };
 
 describe("loadConfig", () => {
@@ -189,6 +190,18 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...baseEnv, NODE_ENV: "production" })).toThrow(
       /must use the waycheck_app login/,
     );
+  });
+
+  // protects: production never stores emergency contacts or condition answers readable
+  it("requires the credentials key in production", () => {
+    expect(() =>
+      loadConfig({
+        ...productionEnv,
+        NODE_ENV: "production",
+        BUG_REPORT_PROXY_SECRET: "a".repeat(32),
+        WAYCHECK_CREDENTIALS_KEY: undefined,
+      }),
+    ).toThrow(/WAYCHECK_CREDENTIALS_KEY is required/);
   });
 
   // protects: production does not talk to a database on another machine in clear text
