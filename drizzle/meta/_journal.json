@@ -351,6 +351,13 @@
       "when": 1798164716043,
       "tag": "0049_seal_sensitive_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798165303980,
+      "tag": "0050_bug_report_delete_floor",
+      "breakpoints": true
     }
   ]
 }

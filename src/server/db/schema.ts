@@ -18,6 +18,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+import { BUG_REPORT_RETENTION_DAYS_MIN } from "../config";
+
 /**
  * Schema per docs/DATABASE.md. Table and column names are snake_case;
  * TypeScript fields are camelCase. Every timestamp is timestamptz holding UTC,
@@ -1361,7 +1363,18 @@ export const bugReport = pgTable(
     ipAddress: text("ip_address").notNull(),
     createdAt,
   },
-  () => [appAccessPolicy()],
+  () => [
+    appAccessPolicy(),
+    // The purge needs DELETE; this keeps SQL run as the app from erasing new reports.
+    pgPolicy("bug_report_delete_floor", {
+      as: "restrictive",
+      for: "delete",
+      to: appRole,
+      using: sql.raw(
+        `created_at < now() - interval '${BUG_REPORT_RETENTION_DAYS_MIN} days'`,
+      ),
+    }),
+  ],
 ).enableRLS();
 
 export type BugReport = typeof bugReport.$inferSelect;

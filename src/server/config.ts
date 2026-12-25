@@ -16,6 +16,12 @@ const minutesSchema = z.coerce
   .int({ error: "must be a whole number of minutes" })
   .positive({ error: "must be greater than zero" });
 
+/**
+ * The database refuses the app any bug report younger than this (`schema.ts`),
+ * so changing it needs a migration.
+ */
+export const BUG_REPORT_RETENTION_DAYS_MIN = 30;
+
 /** Days a record is kept. */
 const daysSchema = z.coerce
   .number({ error: "must be a whole number of days" })
@@ -115,7 +121,11 @@ const envSchema = z.object({
    */
   BUG_REPORT_PROXY_SECRET: z.string().min(32).optional(),
   /** Days a bug report is kept before the daily purge deletes it. */
-  BUG_REPORT_RETENTION_DAYS: daysSchema.optional(),
+  BUG_REPORT_RETENTION_DAYS: daysSchema
+    .min(BUG_REPORT_RETENTION_DAYS_MIN, {
+      error: `must be at least ${BUG_REPORT_RETENTION_DAYS_MIN}: the database deletes nothing newer`,
+    })
+    .optional(),
   /**
    * The delivery wait D from `SPEC.md` Reliability 1: how long an alert may go
    * without a `delivered` receipt before it counts as unconfirmed.

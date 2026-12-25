@@ -30,7 +30,7 @@ app container gets it through `env_file`.
 | `WORKER_DB_PASSWORD`                                                  | password of the queue login `waycheck_worker` (`openssl rand -hex 24`)                                                           |
 | `BETTER_AUTH_SECRET`                                                  | at least 32 characters (`openssl rand -hex 32`)                                                                                  |
 | `WAYCHECK_CREDENTIALS_KEY`                                            | required, at least 16 characters; `openssl rand -base64 32`. Seals Company credentials and sensitive data; see "The credentials key"|
-| `BUG_REPORT_RETENTION_DAYS`                                           | optional; days a bug report is kept, 90 when unset                                                                              |
+| `BUG_REPORT_RETENTION_DAYS`                                           | optional; days a bug report is kept, 90 when unset, at least 30                                                                 |
 | `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go. To sign in, this address needs a Console user like anybody else                                    |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Resend: `smtp.resend.com`, `465`, `true`, `resend`, the API key (ADR 0009)                                                       |
 | `MAIL_FROM`                                                           | sender address on a domain verified in Resend                                                                                    |

@@ -1,11 +1,14 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
+import { MS_PER_DAY } from "@/server/clock";
+import { BUG_REPORT_RETENTION_DAYS_MIN } from "@/server/config";
 import { getDb, runWithCompanyContext } from "@/server/db/client";
 import {
   authMember,
   authOrganization,
   authUser,
+  bugReport,
   company,
   journey,
   person,
@@ -125,6 +128,30 @@ describe("the app role's grants", () => {
       expect(row?.allowed, column).toBe(false);
     }
     expect(await may("bug_report", "UPDATE")).toBe(false);
+  });
+
+  // protects: the purge's DELETE grant cannot be used to erase recent reports
+  it("cannot delete a bug report younger than the retention floor", async () => {
+    const owner = testDb();
+    await truncateAll(owner);
+    const aged = (description: string, days: number) => ({
+      description,
+      route: "/console/live-board",
+      ipAddress: "203.0.113.7",
+      createdAt: new Date(Date.now() - days * MS_PER_DAY),
+    });
+    await owner
+      .insert(bugReport)
+      .values([
+        aged("new", 0),
+        aged("young", BUG_REPORT_RETENTION_DAYS_MIN - 1),
+        aged("old", BUG_REPORT_RETENTION_DAYS_MIN + 1),
+      ]);
+
+    await getDb(testDbUrl()).db.delete(bugReport);
+
+    const left = await owner.select().from(bugReport);
+    expect(left.map((row) => row.description).sort()).toEqual(["new", "young"]);
   });
 
   // A foreign key check ignores the policies, so the Company is part of the key.

@@ -217,6 +217,17 @@ describe("loadConfig", () => {
     ).toBeUndefined();
   });
 
+  // protects: a retention the database would not carry out is refused at start
+  it("refuses a bug report retention below the database's floor", () => {
+    expect(() =>
+      loadConfig({ ...baseEnv, BUG_REPORT_RETENTION_DAYS: "29" }),
+    ).toThrow(/BUG_REPORT_RETENTION_DAYS must be at least 30/);
+    expect(
+      loadConfig({ ...baseEnv, BUG_REPORT_RETENTION_DAYS: "30" })
+        .bugReportRetentionDays,
+    ).toBe(30);
+  });
+
   // protects: production does not talk to a database on another machine in clear text
   // fails_when: a remote URL without sslmode is accepted, or the bundled
   //   database, which needs none, is refused
