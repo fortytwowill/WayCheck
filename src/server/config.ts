@@ -180,12 +180,6 @@ const envSchema = z.object({
     .optional(),
 });
 
-/**
- * Constants with no environment override. These are product rules, not
- * deployment settings: changing one changes what Waycheck promises, so it
- * belongs in a commit and not in a shell.
- */
-export const MAX_BAD_INPUT = 3;
 export const MAX_SEND_ATTEMPTS = 5;
 export const MAX_JOURNEY_HOURS = 14;
 export const DEPARTURE_PAST_TOLERANCE_MIN = 15;
@@ -275,6 +269,10 @@ export const CONSOLE_JSON_MAX_BYTES = 256 * 1024;
 
 /** Largest body the public Enrolment form, the sign-in routes and the dev simulator read. */
 export const SMALL_FORM_MAX_BYTES = 16 * 1024;
+
+/** Route lookups one declaration link may ask for; each one is a paid Google call. */
+export const DECLARATION_PLAN_RATE_LIMIT_MAX = 10;
+export const DECLARATION_PLAN_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 
 /**
  * A Watchdog check this many seconds past due is late: a cycle that texts every
@@ -372,9 +370,9 @@ export const CONDITIONS_PURGE_CRON = "20 9 * * *";
 
 /** Defaults for the overridable timings. Minutes. */
 const DEFAULTS = {
-  // Amended from 10 by the spec decision recorded on issue #2: a driver needs
-  // longer than ten minutes to find a safe place to stop and reply.
-  CHECKIN_REPLY_WINDOW_MIN: 15,
+  // Owner's decision on issue #61 (was 15): the call follows five minutes after
+  // the text, so a silent Traveller reaches the Monitor about ten minutes sooner.
+  CHECKIN_REPLY_WINDOW_MIN: 5,
   // Amended from 30 by the same decision.
   ARRIVAL_ALERT_WAIT_MIN: 45,
   APPROVAL_TIMEOUT_MIN: 15,

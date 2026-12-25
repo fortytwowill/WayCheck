@@ -118,7 +118,7 @@ Every text and call, both directions. Outbound rows are the outbox.
 
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `id` | integer | Yes | The number in `ACK {number}` |
+| `id` | integer | Yes | Alert reference; Monitors text a bare `ACK` |
 | `company_id`, `journey_id`, `subject_id` | uuid | Yes | |
 | `purpose` | text | Yes | Missed Check-in, not arrived, Incident, or extension denied |
 | `origin_key` | text | Yes | Unique in the Company |

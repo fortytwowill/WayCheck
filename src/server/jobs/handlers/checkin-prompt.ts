@@ -52,7 +52,11 @@ export async function runCheckInPrompt(
         personId: journey.travellerId,
         journeyId: journey.id,
         purpose: "checkin_prompt",
-        body: checkInPrompt({ sequence: current.seq, total: current.total }),
+        body: checkInPrompt({
+          sequence: current.seq,
+          total: current.total,
+          replyWindowMin: deps.config.checkInReplyWindowMin,
+        }),
         dedupeKey: `checkin_prompt:${current.id}`,
       },
       now,

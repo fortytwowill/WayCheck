@@ -62,7 +62,7 @@ import { insertSession, sessionCookie } from "./support/session";
  *   protects: Issue C2a. A delivered Monitor alert is not finished until a
  *     person acknowledges it: silence calls the same person once and then
  *     advances through the Company's Monitor Fallback order. A failed delivery
- *     retries SMS once before the call. SMS `ACK <id>` and the Console
+ *     retries SMS once before the call. SMS `ACK` and the Console
  *     per-alert action stop the same alert through one operation, and
  *     exhaustion emails the Admins and operator once.
  *   fails_when: a delivered alert calls nobody, a completed call counts as
@@ -522,7 +522,7 @@ describe("the delivered alert acknowledgement ladder", () => {
     const ack = await handleInbound(harness.deps, {
       to: fixture.company.smsNumber,
       from: fixture.monitor.phone,
-      body: `ACK ${String(alert.id)}`,
+      body: "ACK",
       providerSid: "SM-ack-before-receipt",
     });
     expect(ack.handled).toBe(true);
@@ -748,10 +748,10 @@ describe("exhaustion with no acknowledgement", () => {
 });
 
 describe("SMS acknowledgement", () => {
-  // protects: `ACK <id>` acknowledges only that alert, by the current recipient, with one confirmation
-  // fails_when: two concurrent alerts both stop, bare or out-of-range text is accepted, a wrong Monitor or Company stops an alert, or a repeat sends a second confirmation
+  // protects: a bare `ACK` acknowledges one alert, the longest waiting on the sender, and names it and the rest
+  // fails_when: one ACK stops both waiting alerts, a numbered or wordy text is accepted, a wrong Monitor or Company stops an alert, or a repeat sends a second confirmation
   // no_claim: FakeGateway records the confirmation; real carrier delivery is out of scope
-  it("acknowledges only the named alert and refuses malformed, wrong-person and wrong-Company texts", async () => {
+  it("takes one alert per ACK and refuses other words, the wrong person and the wrong Company", async () => {
     const second = await addTraveller("Sam Second", "+14035550103");
     const journey1 = await underwayJourney();
     const journey2 = await underwayJourney({}, second.id);
@@ -781,7 +781,7 @@ describe("SMS acknowledgement", () => {
     const wrongCompany = await handleInbound(harness.deps, {
       to: fixture.company.smsNumber,
       from: otherMonitor!.phone,
-      body: `ACK ${String(incident.alert.id)}`,
+      body: "ACK",
       providerSid: `SM-wrong-company-${String(sid)}`,
     });
     expect(wrongCompany).toEqual({ handled: false, reason: "unknown_sender" });
@@ -801,7 +801,7 @@ describe("SMS acknowledgement", () => {
     const wrongMonitor = await handleInbound(harness.deps, {
       to: fixture.company.smsNumber,
       from: stranger!.phone,
-      body: `ACK ${String(incident.alert.id)}`,
+      body: "ACK",
       providerSid: `SM-wrong-monitor-${String(sid)}`,
     });
     expect(wrongMonitor).toEqual({
@@ -810,16 +810,8 @@ describe("SMS acknowledgement", () => {
     });
     expect((await alertById(incident.alert.id)).acknowledgedAt).toBeNull();
 
-    // Malformed and bare texts never acknowledge anything.
-    for (const body of [
-      "ACK",
-      "ACK 0",
-      "ACK 2147483648",
-      "ACK 99999999999",
-      "OK",
-      "YES",
-      "STOP",
-    ]) {
+    // Other words never acknowledge anything.
+    for (const body of ["ACK 3", "ACK please", "OK", "YES", "STOP"]) {
       sid += 1;
       const result = await handleInbound(harness.deps, {
         to: fixture.company.smsNumber,
@@ -831,12 +823,12 @@ describe("SMS acknowledgement", () => {
     }
     expect((await alertById(first.alert.id)).acknowledgedAt).toBeNull();
 
-    // The named alert is acknowledged; the other stays open.
+    // The longest waiting alert is acknowledged; the other stays open.
     const providerSid = "SM-ack-first";
     const ack = await handleInbound(harness.deps, {
       to: fixture.company.smsNumber,
       from: fixture.monitor.phone,
-      body: `ACK ${String(first.alert.id)}`,
+      body: "ACK",
       providerSid,
     });
     expect(ack).toEqual({ handled: true });
@@ -864,26 +856,30 @@ describe("SMS acknowledgement", () => {
       .where(eq(messageLog.purpose, "monitor_alert_acknowledged"));
     expect(outbound).toHaveLength(1);
     expect(outbound[0]?.body).toBe(
-      `Waycheck: alert ${String(first.alert.id)} acknowledged.`,
+      `Waycheck: you acknowledged the alert for ${fixture.traveller.name} (missed a check-in). ` +
+        "Still waiting: Sam Second (reported an Incident). Reply ACK again for the next one.",
     );
 
     // A replayed provider SID is a duplicate and adds nothing.
     const replay = await handleInbound(harness.deps, {
       to: fixture.company.smsNumber,
       from: fixture.monitor.phone,
-      body: `ACK ${String(first.alert.id)}`,
+      body: "ACK",
       providerSid,
     });
     expect(replay).toEqual({ handled: false, reason: "duplicate" });
 
-    // A repeated valid ACK with a new SID is already acknowledged, with no second text.
-    const repeat = await handleInbound(harness.deps, {
-      to: fixture.company.smsNumber,
-      from: fixture.monitor.phone,
-      body: `ACK ${String(first.alert.id)}`,
-      providerSid: "SM-ack-first-repeat",
-    });
-    expect(repeat).toEqual({
+    // The next ACK takes the other one, and a third finds nothing.
+    const send = (providerSid: string) =>
+      handleInbound(harness.deps, {
+        to: fixture.company.smsNumber,
+        from: fixture.monitor.phone,
+        body: "ack",
+        providerSid,
+      });
+    expect(await send("SM-ack-second")).toEqual({ handled: true });
+    expect((await alertById(incident.alert.id)).acknowledgedAt).toEqual(NOW);
+    expect(await send("SM-ack-third")).toEqual({
       handled: false,
       reason: "no_pending_monitor_alert",
     });
@@ -891,7 +887,10 @@ describe("SMS acknowledgement", () => {
       .select()
       .from(messageLog)
       .where(eq(messageLog.purpose, "monitor_alert_acknowledged"));
-    expect(after).toHaveLength(1);
+    expect(after).toHaveLength(2);
+    expect(after.map((row) => row.body)).toContain(
+      "Waycheck: you acknowledged the alert for Sam Second (reported an Incident). No other alert is waiting for you.",
+    );
   });
 
   // protects: after the alert advances to a Fallback, only the current recipient's ACK stops it, and the Console still can
@@ -910,7 +909,7 @@ describe("SMS acknowledgement", () => {
     const prior = await handleInbound(harness.deps, {
       to: fixture.company.smsNumber,
       from: fixture.monitor.phone,
-      body: `ACK ${String(alert.id)}`,
+      body: "ACK",
       providerSid: `SM-prior-${String(sid)}`,
     });
     expect(prior).toEqual({
@@ -925,7 +924,7 @@ describe("SMS acknowledgement", () => {
     const accepted = await handleInbound(harness.deps, {
       to: fixture.company.smsNumber,
       from: frankie.phone,
-      body: `ACK ${String(alert.id)}`,
+      body: "ACK",
       providerSid: `SM-frankie-${String(sid)}`,
     });
     expect(accepted).toEqual({ handled: true });
@@ -1197,7 +1196,7 @@ describe("source resolution", () => {
     const ack = await handleInbound(harness.deps, {
       to: fixture.company.smsNumber,
       from: fixture.monitor.phone,
-      body: `ACK ${String(alert.id)}`,
+      body: "ACK",
       providerSid: `SM-late-ok-ack-${String(sid)}`,
     });
     expect(ack).toEqual({ handled: false, reason: "no_pending_monitor_alert" });
@@ -1221,7 +1220,7 @@ describe("source resolution", () => {
     const arrivedAck = await handleInbound(harness.deps, {
       to: fixture.company.smsNumber,
       from: fixture.monitor.phone,
-      body: `ACK ${String(arrivalAlert.alert.id)}`,
+      body: "ACK",
       providerSid: `SM-arrived-ack`,
     });
     expect(arrivedAck).toEqual({
@@ -1286,7 +1285,7 @@ describe("source resolution", () => {
     const staleAck = await handleInbound(harness.deps, {
       to: fixture.company.smsNumber,
       from: fixture.monitor.phone,
-      body: `ACK ${String(round0?.id)}`,
+      body: "ACK",
       providerSid: `SM-stale-round-${String(sid)}`,
     });
     expect(staleAck).toEqual({

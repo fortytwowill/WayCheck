@@ -9,7 +9,7 @@
 
 export type ReplyClass =
   | "JOURNEY"
-  | "CANCEL"
+  | "ABORT"
   | "START"
   | "OK"
   | "YES"
@@ -22,7 +22,7 @@ const THUMBS_UP = "\u{1F44D}";
 
 const CLASSES: ReadonlyMap<string, ReplyClass> = new Map([
   ["JOURNEY", "JOURNEY"],
-  ["CANCEL", "CANCEL"],
+  ["ABORT", "ABORT"],
   ["START", "START"],
   ["OK", "OK"],
   ["OKAY", "OK"],

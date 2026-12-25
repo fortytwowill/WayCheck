@@ -16,11 +16,16 @@ import { transitionJourney } from "../db/repo/journey";
 import { findMessagingHealth } from "../db/repo/messaging-health";
 import { findPersonById } from "../db/repo/person";
 import { findOpenOutage } from "../db/repo/watchdog";
-import type { Journey, Person } from "../db/schema";
+import type { Journey, Person, Incident } from "../db/schema";
 import {
   arrivalThanks,
   checkInNoneDue,
+  arrivalHelp,
   checkInReprompt,
+  incidentTypeQuestion,
+  notRecognized,
+  readyHelp,
+  underwayHelp,
   monitorAlertNotArrived,
   monitorArrivalNotice,
   monitorWillCall,
@@ -344,40 +349,35 @@ async function reportNotArrived(
 }
 
 /**
- * A reply Waycheck could not read. One re-prompt while a Check-in is awaiting an
- * answer; a second unclear reply is ignored and counts as no reply
- * (docs/BACKEND.md:152), which leaves the window job to flag it.
+ * A text that answers nothing. It always gets a reply naming what Waycheck can
+ * read right now; an unclear reply never confirms a Check-in.
  */
 async function handleUnclear(
   ctx: FlowContext,
   active: Journey,
-  replyClass: ReplyClass,
+  open: Incident | undefined,
 ): Promise<void> {
-  const awaiting = await findAwaitingReply(ctx.exec, active.id);
-
-  if (awaiting?.state === "prompted") {
-    const claimed = await markReprompted(ctx.exec, awaiting.id, ctx.now);
-    if (claimed) {
-      await reply(ctx, "checkin_reprompt", checkInReprompt(), active.id);
-      return;
-    }
+  if (open && !open.type) {
+    const monitor = await journeyMonitor(ctx, active);
+    const body = incidentTypeQuestion({ monitorName: monitor.name });
+    await reply(ctx, "not_recognized", notRecognized(body), active.id);
+    return;
   }
-
-  // Invariant 1: the text was not acted on, so it leaves a record.
-  ctx.deps.log.info(
-    "text not acted on: unclear reply with nothing awaiting it",
-    {
-      journeyId: active.id,
-      state: active.state,
-      replyClass,
-    },
-  );
+  if (active.arrivalPromptSentAt) {
+    await reply(ctx, "not_recognized", arrivalHelp(), active.id);
+    return;
+  }
+  const awaiting = await findAwaitingReply(ctx.exec, active.id);
+  if (!awaiting) {
+    await reply(ctx, "not_recognized", underwayHelp(), active.id);
+    return;
+  }
+  if (awaiting.state === "prompted") {
+    await markReprompted(ctx.exec, awaiting.id, ctx.now);
+  }
+  await reply(ctx, "checkin_reprompt", checkInReprompt(), active.id);
 }
 
-/**
- * Routes one text from a consenting Traveller whose Journey is `ready` or
- * `underway`. `declaring` is handled by `declaration-flow.ts`.
- */
 export async function routeJourneyText(
   ctx: FlowContext,
   active: Journey,
@@ -389,14 +389,8 @@ export async function routeJourneyText(
       return;
     }
     // Invariant 1: nothing is owed, but the text leaves a record. The summary
-    // already told the Traveller to reply START or CANCEL.
-    ctx.deps.log.info(
-      "text not acted on: a ready Journey answers only START or CANCEL",
-      {
-        journeyId: active.id,
-        replyClass,
-      },
-    );
+    // already told the Traveller to reply START or ABORT.
+    await reply(ctx, "not_recognized", readyHelp(), active.id);
     return;
   }
 
@@ -422,20 +416,20 @@ export async function routeJourneyText(
         await markArrived(ctx, active);
         return;
       }
-      await handleUnclear(ctx, active, replyClass);
+      await handleUnclear(ctx, active, open);
       return;
     case "NO":
       if (active.arrivalPromptSentAt) {
         await reportNotArrived(ctx, active);
         return;
       }
-      await handleUnclear(ctx, active, replyClass);
+      await handleUnclear(ctx, active, open);
       return;
     default:
-      // JOURNEY, CANCEL, START and free text. A Journey underway is not
+      // JOURNEY, ABORT, START and free text. A Journey underway is not
       // cancelled by text: closing it belongs to the Monitor, in the console
       // child issue.
-      await handleUnclear(ctx, active, replyClass);
+      await handleUnclear(ctx, active, open);
       return;
   }
 }

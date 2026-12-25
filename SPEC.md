@@ -11,7 +11,7 @@ Open-source (MIT), multi-Company SaaS. Travellers use SMS and voice only. Admin,
 ## Journey lifecycle
 
 1. **Enrol.** Admin adds a Traveller by name and mobile number. First text asks for YES. STOP ends all texts and notifies the Monitor and Admin.
-2. **Declare** by SMS, in this order: starting point, destination, departure time, Route, hours slept, physical condition (1 to 3), mental condition (1 to 3), Declared Weather (1 to 7, a few words after 7), road conditions (1 to 6, a few words after 6), driving in the dark (yes, no, unsure), phone coverage (yes, no, unsure), hands-free device (yes, no). The weather, road and dark questions ask the Traveller to check the forecast, 511 or DriveBC, and sunrise and sunset first. Hands-free "no" blocks the Journey. One declared, approved or underway Journey per Traveller.
+2. **Declare** on a web form reached by a temporary link that `JOURNEY` is answered with (`docs/adr/0016`), in this order: starting point, destination, departure time, Route, hours slept, physical condition (1 to 3), mental condition (1 to 3), Declared Weather (1 to 7, a few words after 7), road conditions (1 to 6, a few words after 6), driving in the dark (yes, no, unsure), phone coverage (yes, no, unsure), hands-free device (yes, no). The weather, road and dark questions ask the Traveller to check the forecast, 511 or DriveBC, and sunrise and sunset first. Hands-free "no" blocks the Journey. One declared, approved or underway Journey per Traveller.
 3. **Route choice.** Google Maps returns up to three numbered driving Routes with Estimated Duration (driving time plus Break Allowance, default 10 minutes per driving hour). Each shows Road Conditions. The Traveller replies with one number. The expected arrival is the departure plus the chosen Route's Estimated Duration; the Traveller does not type an arrival time (`docs/adr/0014-the-route-sets-the-expected-arrival.md`).
 4. **Checks.** The Daylight Window comes from a sunrise and sunset API for the start and destination and is shown to the Traveller. Risk Score is computed. Approval is required if any of these hold: Risk Score above threshold, any part outside the Daylight Window, phone coverage not full.
 5. **Approval.** Approver gets an SMS and a web card, replies YES or NO. No answer within the timeout moves to the next Fallback, then auto-denies. The Traveller is told and may resubmit.
@@ -23,13 +23,13 @@ A multi-day trip is one new Journey per day.
 
 ## Escalation ladders
 
-Check-in: text "Reply OK" at due time. If that text is known to be undelivered, skip to the Voice Confirmation. No reply within T1: Voice Confirmation, answered by keypress. No keypress within T2: alert the Monitor, who calls. The Check-in stays flagged until the Traveller confirms or the Monitor closes it with a description of the call.
+Check-in: text "Reply OK" at due time, saying a call follows. T1 is 5 minutes by default. If that text is known to be undelivered, skip to the Voice Confirmation. No reply within T1: Voice Confirmation, answered by keypress. No keypress within T2: alert the Monitor, who calls. The Check-in stays flagged until the Traveller confirms or the Monitor closes it with a description of the call.
 
 Acknowledgement: a Monitor or Approver alert not acknowledged within the Company-set time moves to the next Fallback.
 
 Incident: the Traveller texts INCIDENT and picks a type (breakdown, road closure, accident, weather change, other). Check-in and arrival ladders pause. The Monitor calls and resolves with a mandatory note. The Journey then resumes or closes.
 
-Replies are parsed leniently ("ok", "OK.", "okay", thumbs-up). Unclear replies get one re-prompt, then count as no reply. Sender identity is the enrolled number only. Spoofing is an accepted v1 risk, with a PIN later.
+Replies are parsed leniently ("ok", "OK.", "okay", thumbs-up). Every text Waycheck cannot act on is answered with "did not recognize" and what it can read; it never confirms anything, so an unclear reply counts as no reply. Sender identity is the enrolled number only. Spoofing is an accepted v1 risk, with a PIN later.
 
 ## Risk Score
 

@@ -3,11 +3,12 @@ import { companyIdBySmsNumber } from "../db/repo/company-scope";
 import { insertInbound } from "../db/repo/message-log";
 import { findCompanyById, findPersonByPhone } from "../db/repo/person";
 import type { Deps } from "../deps";
+import { approverNothingWaiting, monitorHelp } from "../domain/messages";
 import type { PendingJob } from "../jobs/queues";
-import { enqueueAll } from "../outbox";
+import { enqueueAll, queueReply } from "../outbox";
 import { routeApproverText } from "./approver-flow";
 import { routeTravellerText } from "./declaration-flow";
-import { handleMonitorAck, parseMonitorAck } from "./monitor-ack-flow";
+import { handleMonitorAck, isMonitorAck } from "./monitor-ack-flow";
 
 /**
  * The only entry for an inbound text, whether it comes from `bun run sim` or, in a
@@ -98,6 +99,21 @@ export async function handleInbound(
       return IGNORED("unknown_sender");
     }
 
+    const refuse = (body: string) =>
+      queueReply(
+        tx,
+        jobs,
+        {
+          companyId: company.id,
+          personId: sender.id,
+          purpose: "not_recognized",
+          body,
+          dedupeKey: `not_recognized:${inbound.id}`,
+        },
+        now,
+        log,
+      );
+
     if (sender.role === "approver") {
       const handled = await routeApproverText({
         deps,
@@ -110,26 +126,23 @@ export async function handleInbound(
         jobs,
       });
       if (handled) return { handled: true } satisfies InboundResult;
-      log.info(
-        "inbound text from an Approver with no Approval waiting, logged and ignored",
-        {
-          personId: sender.id,
-        },
-      );
+      await refuse(approverNothingWaiting());
+      log.info("inbound text from an Approver with no Approval waiting", {
+        personId: sender.id,
+      });
       return IGNORED("no_pending_approval");
     }
 
     if (sender.role === "monitor") {
-      // Issue C2a: only an exact `ACK <id>` reference acknowledges an alert.
-      // Every other Monitor text keeps the old ignored result.
-      const alertId = parseMonitorAck(msg.body);
-      if (alertId === undefined) {
+      // Issue C2a: only an exact `ACK` acknowledges an alert.
+      if (!isMonitorAck(msg.body)) {
         log.info(
           "inbound text from a Monitor that is not an alert acknowledgement",
           {
             personId: sender.id,
           },
         );
+        await refuse(monitorHelp());
         return IGNORED("not_a_traveller");
       }
       return handleMonitorAck({
@@ -137,7 +150,6 @@ export async function handleInbound(
         exec: tx,
         company,
         monitor: sender,
-        alertId,
         inboundId: inbound.id,
         now,
         jobs,

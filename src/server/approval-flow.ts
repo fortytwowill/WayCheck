@@ -271,6 +271,7 @@ export async function requestDepartureApproval(
       body: departureApprovalRequested({
         ...(await reasonsInput(ctx.exec, journey, zone, request.reasons)),
         approverName: first.name,
+        approverPhone: first.phone,
       }),
       dedupeKey: `departure_approval_requested:${approval.id}`,
     },
@@ -569,6 +570,10 @@ async function tellTravellerOfDeparture(
     return;
   }
 
+  // Whoever refused; after silence, the first Approver on the list.
+  const approver =
+    decision.by ??
+    (await findList(ctx.exec, approval.companyId, "approver"))[0];
   await transitionJourney(
     ctx.exec,
     journey,
@@ -584,7 +589,7 @@ async function tellTravellerOfDeparture(
       personId: journey.travellerId,
       journeyId: journey.id,
       purpose: "journey_cancelled",
-      body: departureDenied(input),
+      body: departureDenied({ ...input, monitor: parties.monitor, approver }),
       dedupeKey: `departure_denied:${approval.id}`,
     },
     ctx.now,

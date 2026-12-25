@@ -79,6 +79,39 @@ export async function isAlertSourceActive(
   return rows[0]?.active === true;
 }
 
+export interface WaitingAlertRow extends Record<string, unknown> {
+  readonly id: number;
+  readonly purpose: MonitorAlertPurpose;
+  readonly travellerName: string;
+}
+
+/**
+ * The alerts an `ACK` from this person can stop: unacknowledged, still needing
+ * somebody, and currently on them. Longest waiting first.
+ */
+export async function findAlertsWaitingFor(
+  exec: Executor,
+  companyId: string,
+  personId: string,
+): Promise<readonly WaitingAlertRow[]> {
+  const rows = await exec.execute<WaitingAlertRow>(sql`
+    select a.id, a.purpose, t.name as "travellerName"
+    from monitor_alert a
+    join journey j on j.id = a.journey_id
+    join person t on t.id = j.traveller_id
+    where a.company_id = ${companyId}
+      and a.acknowledged_at is null
+      and ${monitorAlertSourceActiveSql(sql.raw("a"), sql.raw("j"))}
+      and exists (
+        select 1 from message_log m
+        where m.monitor_alert_id = a.id
+          and m.monitor_alert_step = a.current_step
+          and m.person_id = ${personId})
+    order by a.created_at, a.id
+  `);
+  return [...rows];
+}
+
 /** Inserts one alert header, or `undefined` when its `(company, originKey)` already exists. */
 export async function insertAlert(
   exec: Executor,

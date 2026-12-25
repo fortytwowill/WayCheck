@@ -17,6 +17,7 @@ import {
   checkInReprompt,
   monitorArrivalNotice,
   monitorWillCall,
+  underwayHelp,
 } from "@/server/domain/messages";
 import { handleInbound } from "@/server/inbound/handle-inbound";
 import { runArrivalAlert } from "@/server/jobs/handlers/arrival-alert";
@@ -32,7 +33,7 @@ import {
   type Fixture,
   type Harness,
 } from "./support/harness";
-import { checkSourcesInDaylight, offerRoutes } from "./support/declare";
+import { checkSourcesInDaylight, fillForm } from "./support/declare";
 
 /**
  * card:
@@ -113,15 +114,9 @@ function queued(queue: string) {
  */
 async function declareReady(route = "1"): Promise<Journey> {
   harness.clock.set(START);
-  for (const body of ["JOURNEY", "Calgary", "Red Deer", "14:30"]) {
-    harness.clock.advanceSeconds(1);
-    await text(body);
-  }
-  await offerRoutes(harness, (await soleJourney()).id);
-  for (const body of [route, "7", "1", "1", "1", "1", "NO", "YES", "YES"]) {
-    harness.clock.advanceSeconds(1);
-    await text(body);
-  }
+  harness.clock.advanceSeconds(1);
+  await text("JOURNEY");
+  await fillForm(harness, (await soleJourney()).id, { route });
   const ready = await soleJourney();
   expect(ready.state).toBe("ready");
   return ready;
@@ -319,7 +314,7 @@ describe("OK", () => {
 });
 
 describe("an unclear reply", () => {
-  it("re-prompts once while a Check-in is awaiting an answer, then stays quiet", async () => {
+  it("re-prompts every unclear reply while a Check-in is awaiting an answer", async () => {
     await startJourney();
     const prompted = await promptCheckIn(firstCheckIn(await checkIns()));
 
@@ -333,9 +328,9 @@ describe("an unclear reply", () => {
 
     harness.clock.advanceMinutes(1);
     await text("still talking");
-    expect(await outbound("checkin_reprompt")).toHaveLength(1);
+    expect(await outbound("checkin_reprompt")).toHaveLength(2);
 
-    // A second unclear reply counts as no reply, so the window still flags it.
+    // An unclear reply never confirms, so the window still flags it.
     // The full ladder: the SMS window places the Voice Confirmation, and only
     // the keypress window flags and alerts (`SPEC.md` "Escalation ladders").
     harness.clock.advanceMinutes(harness.config.checkInReplyWindowMin);
@@ -347,14 +342,16 @@ describe("an unclear reply", () => {
     expect(await outbound("monitor_alert_missed_checkin")).toHaveLength(1);
   });
 
-  it("is logged and left alone when nothing is awaiting a reply", async () => {
+  it("says it did not understand when nothing is awaiting a reply", async () => {
     await startJourney();
     const before = (await outbound()).length;
 
     harness.clock.advanceMinutes(1);
     await text("are we there yet");
 
-    expect(await outbound()).toHaveLength(before);
+    expect(await outbound()).toHaveLength(before + 1);
+    const [help] = await outbound("not_recognized");
+    expect(help?.body).toBe(underwayHelp());
     expect((await soleJourney()).state).toBe("underway");
   });
 });
@@ -489,7 +486,8 @@ describe("inbound texts and their Journey", () => {
       .select()
       .from(messageLog)
       .where(eq(messageLog.direction, "inbound"));
-    expect(inbound.length).toBeGreaterThan(13);
+    // JOURNEY, START and OK.
+    expect(inbound).toHaveLength(3);
     expect(inbound.every((row) => row.journeyId === underway.id)).toBe(true);
   });
 });

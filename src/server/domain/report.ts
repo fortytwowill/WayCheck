@@ -81,6 +81,7 @@ const PURPOSE_LABELS: Readonly<Record<string, string>> = {
   approval_reprompt: "Approval reminder",
   approval_answer_ack: "Approval thanks",
   idle_help: "Help",
+  not_recognized: "Help",
   undelivered_alert: "Undelivered Alert",
   degraded_mode_traveller: "Monitoring down",
   degraded_mode_monitor: "Monitoring down",

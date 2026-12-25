@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { messageLog, person } from "@/server/db/schema";
 import { handleInbound } from "@/server/inbound/handle-inbound";
 
+import { monitorHelp } from "@/server/domain/messages";
+
 import {
   createHarness,
   seedFixture,
@@ -179,11 +181,13 @@ describe("a text the provider delivers twice", () => {
 });
 
 describe("a Monitor texting in", () => {
-  it("is logged and ignored in the slice, and gets no reply", async () => {
+  it("is not acted on, and is told what Waycheck can read", async () => {
     const result = await inbound(fixture.monitor.phone, "OK");
 
     expect(result).toEqual({ handled: false, reason: "not_a_traveller" });
-    expect(await outboundRows()).toHaveLength(0);
+    expect((await outboundRows()).map((row) => row.body)).toEqual([
+      monitorHelp(),
+    ]);
 
     const inboundRows = await harness.db
       .select()

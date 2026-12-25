@@ -214,9 +214,7 @@ describe("a job outlives the worker that queued it", () => {
 
     expect(await boss.runDue("message.send", registry["message.send"])).toBe(1);
     expect(harness.gateway.sent).toHaveLength(1);
-    expect(harness.gateway.sent[0]?.body).toContain(
-      "Where are you starting from?",
-    );
+    expect(harness.gateway.sent[0]?.body).toContain("/journey/");
 
     // Nothing is left for a third run to send.
     expect(await boss.runDue("message.send", registry["message.send"])).toBe(0);

@@ -73,14 +73,17 @@ export interface DeclarationContext {
   readonly routes?: readonly RouteOption[] | undefined;
 }
 
+export type RefusedStep =
+  | { readonly kind: "invalid"; readonly hint: string }
+  | { readonly kind: "blocked"; readonly reason: BlockReason };
+
 export type StepOutcome =
   | {
       readonly kind: "accepted";
       readonly declared: DeclaredSoFar;
       readonly nextStep: DeclarationStep | null;
     }
-  | { readonly kind: "invalid"; readonly hint: string }
-  | { readonly kind: "blocked"; readonly reason: BlockReason };
+  | RefusedStep;
 
 const PLACE_MIN_LENGTH = 2;
 const PLACE_MAX_LENGTH = 100;
@@ -314,29 +317,4 @@ export function answerStep(
     case "hands_free":
       return answerHandsFree(answer, ctx);
   }
-}
-
-/**
- * The first step, in order, whose answer is still missing, or null when every
- * answer is in. A declaration begun before the road and night questions existed
- * reaches its last answer with those two missing; asking the first unanswered
- * step rather than the next one in order means the Traveller is asked only
- * those, and is never asked again what they already answered.
- */
-export function firstUnansweredStep(d: DeclaredSoFar): DeclarationStep | null {
-  const answers: readonly (readonly [DeclarationStep, unknown])[] = [
-    ["start_point", d.startPoint],
-    ["destination", d.destination],
-    ["departure", d.departure],
-    ["route", d.routeChoice],
-    ["hours_slept", d.minutesSlept],
-    ["physical_condition", d.physicalCondition],
-    ["mental_condition", d.mentalCondition],
-    ["weather", d.declaredWeather],
-    ["road_conditions", d.declaredRoad],
-    ["night_travel", d.nightTravel],
-    ["phone_coverage", d.phoneCoverage],
-    ["hands_free", d.handsFree],
-  ];
-  return answers.find(([, answer]) => answer === undefined)?.[0] ?? null;
 }

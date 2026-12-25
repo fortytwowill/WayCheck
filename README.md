@@ -45,7 +45,7 @@ example of a no-silent-failure escalation system.**
 
 - **Enrolment.** An Admin sends a link by text or email. The Traveller fills in a
   short form and gives consent, and the Admin approves it.
-- **Declare a Journey** by text: start, destination, departure time, Route,
+- **Declare a Journey** on a web page reached by a texted link: start, destination, departure time, Route,
   hours slept, physical and mental condition, Declared Weather, road conditions,
   driving in the dark, phone coverage and hands-free device.
 - **Choose a Route.** Up to three numbered driving Routes with Estimated Duration.

@@ -23,12 +23,12 @@ describe("loadConfig", () => {
   });
 
   // protects: the two timings amended by the spec decision on issue #2
-  // fails_when: either default reverts to its pre-amendment value, 10 or 30
+  // fails_when: either default changes from 5 or 45
   // no_claim: does not prove any job reads these numbers
-  it("defaults the check-in reply window to 15 and the arrival wait to 45", () => {
+  it("defaults the check-in reply window to 5 and the arrival wait to 45", () => {
     const config = loadConfig(baseEnv);
 
-    expect(config.checkInReplyWindowMin).toBe(15);
+    expect(config.checkInReplyWindowMin).toBe(5);
     expect(config.arrivalAlertWaitMin).toBe(45);
     expect(config.approvalTimeoutMin).toBe(15);
   });
@@ -173,9 +173,9 @@ describe("loadConfig", () => {
   });
 
   it("requires the trusted proxy secret in production", () => {
-    expect(() => loadConfig({ ...productionEnv, NODE_ENV: "production" })).toThrow(
-      /BUG_REPORT_PROXY_SECRET is required/,
-    );
+    expect(() =>
+      loadConfig({ ...productionEnv, NODE_ENV: "production" }),
+    ).toThrow(/BUG_REPORT_PROXY_SECRET is required/);
     expect(
       loadConfig({
         ...productionEnv,

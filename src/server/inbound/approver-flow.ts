@@ -15,6 +15,7 @@ import {
   approvalReprompt,
   departureApprovalAnswerAck,
   departureApprovalReprompt,
+  notRecognized,
 } from "../domain/messages";
 import { parseApprovalAnswer } from "../domain/reply";
 import type { PendingJob } from "../jobs/queues";
@@ -37,9 +38,7 @@ interface ApproverText {
  * several waiting, only an answer that names one by its number decides it.
  * Returns false when no Approval is waiting on this person.
  */
-export async function routeApproverText(
-  input: ApproverText,
-): Promise<boolean> {
+export async function routeApproverText(input: ApproverText): Promise<boolean> {
   const { deps, exec, company, approver, now, jobs } = input;
   const waiting = await listPendingApprovalsAskedOf(
     exec,
@@ -59,7 +58,8 @@ export async function routeApproverText(
     return true;
   }
   // A number that names nothing waiting decides nothing, even with one Approval left.
-  const decision = answer && (named || answer.reference === null) ? answer : null;
+  const decision =
+    answer && (named || answer.reference === null) ? answer : null;
 
   await linkInboundToJourney(exec, input.inboundId, pending.journeyId, now);
 
@@ -100,7 +100,9 @@ export async function routeApproverText(
   } else {
     await send(
       "approval_reprompt",
-      repromptBody(subject, parties, company.timeZone, pending.reference),
+      notRecognized(
+        repromptBody(subject, parties, company.timeZone, pending.reference),
+      ),
       `approval_reprompt:${input.inboundId}`,
     );
   }
@@ -133,7 +135,11 @@ async function askWhichApproval(
       companyId: company.id,
       personId: approver.id,
       purpose: "approval_reprompt",
-      body: approvalChoice({ waiting: choices }),
+      // A bare YES or NO was understood; it just does not say which one.
+      body:
+        parseApprovalAnswer(input.body)?.reference === null
+          ? approvalChoice({ waiting: choices })
+          : notRecognized(approvalChoice({ waiting: choices })),
       dedupeKey: `approval_reprompt:${input.inboundId}`,
     },
     now,
