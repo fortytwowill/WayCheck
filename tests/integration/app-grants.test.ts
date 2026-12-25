@@ -2,7 +2,14 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { getDb, runWithCompanyContext } from "@/server/db/client";
-import { authMember, authOrganization, authUser } from "@/server/db/schema";
+import {
+  authMember,
+  authOrganization,
+  authUser,
+  company,
+  journey,
+  person,
+} from "@/server/db/schema";
 
 import {
   seedFixture,
@@ -74,11 +81,11 @@ describe("the app role's grants", () => {
   it("cannot remove an Admin's membership, and grants no Admin", async () => {
     const owner = testDb();
     await truncateAll(owner);
-    const { company } = await seedFixture(owner);
+    const { company: seeded } = await seedFixture(owner);
     const now = new Date();
     await owner.insert(authOrganization).values({
-      id: company.id,
-      name: company.name,
+      id: seeded.id,
+      name: seeded.name,
       slug: "test-co",
       createdAt: now,
     });
@@ -91,13 +98,13 @@ describe("the app role's grants", () => {
     });
     await owner.insert(authMember).values({
       id: "member-admin",
-      organizationId: company.id,
+      organizationId: seeded.id,
       userId: "user-admin",
       role: "admin",
       createdAt: now,
     });
 
-    await runWithCompanyContext(company.id, async () => {
+    await runWithCompanyContext(seeded.id, async () => {
       const app = getDb(testDbUrl()).db;
       await app.delete(authMember);
       await expect(
@@ -108,6 +115,40 @@ describe("the app role's grants", () => {
     });
 
     expect(await owner.select().from(authMember)).toHaveLength(1);
+  });
+
+  // A foreign key check ignores the policies, so the Company is part of the key.
+  it("refuses a Journey that points at another Company's person", async () => {
+    const owner = testDb();
+    await truncateAll(owner);
+    const { company: ours, monitor } = await seedFixture(owner);
+    const [other] = await owner
+      .insert(company)
+      .values({
+        name: "Other Co",
+        timeZone: "America/Edmonton",
+        smsNumber: "+14035550900",
+      })
+      .returning();
+    const [theirs] = await owner
+      .insert(person)
+      .values({
+        companyId: other!.id,
+        name: "Other Traveller",
+        phone: "+14035550901",
+        role: "traveller",
+        consent: "granted",
+      })
+      .returning();
+
+    await expect(
+      owner.insert(journey).values({
+        companyId: ours.id,
+        travellerId: theirs!.id,
+        monitorId: monitor.id,
+        declarationStep: "start_point",
+      }),
+    ).rejects.toMatchObject({ cause: { code: "23503" } });
   });
 
   it("keeps the functions of schema app from other database users", async () => {

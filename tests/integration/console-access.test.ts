@@ -341,7 +341,7 @@ describe("the Live Board role gate", () => {
     await harness.db.insert(journey).values({
       companyId: otherCompany?.id ?? "",
       travellerId: otherTraveller?.id ?? "",
-      monitorId: fixture.monitor.id,
+      monitorId: otherTraveller?.id ?? "",
       state: "underway",
       startPoint: "Elsewhere",
       destination: "Nowhere",

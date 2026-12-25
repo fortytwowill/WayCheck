@@ -202,7 +202,7 @@ describe("GET /api/console/reports", () => {
       .returning();
     await finished(
       at("2026-07-14T16:00:00.000Z"),
-      {},
+      { monitorId: theirTraveller!.id },
       other!.id,
       theirTraveller!.id,
     );
@@ -399,7 +399,7 @@ describe("GET /api/console/journeys/:id", () => {
       .returning();
     const theirs = await finished(
       at("2026-07-14T16:00:00.000Z"),
-      {},
+      { monitorId: theirTraveller!.id },
       other!.id,
       theirTraveller!.id,
     );

@@ -267,7 +267,7 @@ describe("who may read a risk evaluation", () => {
       .values({
         companyId: other?.id ?? "",
         travellerId: stranger?.id ?? "",
-        monitorId: fixture.monitor.id,
+        monitorId: stranger?.id ?? "",
         state: "ready",
         startPoint: "Elsewhere",
         destination: "Nowhere",
