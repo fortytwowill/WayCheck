@@ -18,6 +18,11 @@ import {
   updateTraveller,
 } from "@/server/console/enrolment";
 import { transitionEnrolment } from "@/server/db/repo/enrolment";
+import {
+  claimForSending,
+  markFailed,
+  releaseForRetry,
+} from "@/server/db/repo/message-log";
 import { createDeclaring } from "@/server/db/repo/journey";
 import {
   authMember,
@@ -279,6 +284,32 @@ describe("inviting", () => {
     expect(TOKEN.exec(harness.mailer.sent[0]!.text)?.[1]).toBe(
       TOKEN.exec(rows[0]!.body)?.[1],
     );
+  });
+
+  // protects: a stored text is not a working link once its sending is over
+  // fails_when: a sent or failed row keeps the token, the text that goes out
+  //   lacks it, or a row still waiting for a retry loses it
+  it("drops the link from the row once the text is sent or given up on", async () => {
+    await invite("traveller", NEW_PHONE, null);
+    await invite("traveller", "+14035550777", null);
+    const [first, second] = await invitationRows();
+    const links = [TOKEN.exec(first!.body)?.[0], TOKEN.exec(second!.body)?.[0]];
+
+    const claim = await claimForSending(harness.db, second!.id, now);
+    await releaseForRetry(harness.db, claim!, "busy", now);
+    expect((await invitationRows()).map((r) => r.body).join()).toContain(
+      links[1],
+    );
+
+    await runMessageSend(harness.deps, { messageId: first!.id });
+    const again = await claimForSending(harness.db, second!.id, now);
+    await markFailed(harness.db, again!, "refused", now);
+
+    expect(harness.gateway.sent[0]?.body).toContain(links[0]);
+    for (const row of await invitationRows()) {
+      expect(row.body).toContain("/enrol/[removed]");
+      expect(row.body).not.toMatch(TOKEN);
+    }
   });
 
   it("sends a fresh link on a second invitation and kills the old one", async () => {

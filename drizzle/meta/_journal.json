@@ -323,6 +323,13 @@
       "when": 1798163124336,
       "tag": "0045_company_foreign_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798163693079,
+      "tag": "0046_scrub_enrolment_links",
+      "breakpoints": true
     }
   ]
 }

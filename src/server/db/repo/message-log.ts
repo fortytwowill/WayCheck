@@ -304,6 +304,13 @@ export async function findSendTarget(
   return { fromPhone: row.fromPhone, toPhone: row.toPhone, body: row.body };
 }
 
+/**
+ * An enrolment link is a credential, and the row is only its send queue: once a
+ * text is sent, failed or cancelled, the row drops the link. A retry is still
+ * `pending`, so it keeps it. Migration `0046` did the same for older rows.
+ */
+const bodyWithoutEnrolmentLink = sql<string>`case when ${messageLog.purpose} = 'enrolment_invitation' then regexp_replace(${messageLog.body}, '/enrol/[A-Za-z0-9_-]+', '/enrol/[removed]') else ${messageLog.body} end`;
+
 /** The claim a worker holds on a row: its id and the `attempts` value its claim produced. */
 export type SendClaim = Pick<MessageLog, "id" | "attempts">;
 
@@ -337,7 +344,13 @@ export async function markSent(
   assertMessageTransition("sending", "sent");
   const rows = await exec
     .update(messageLog)
-    .set({ status: "sent", providerSid, error: null, updatedAt: now })
+    .set({
+      status: "sent",
+      providerSid,
+      error: null,
+      body: bodyWithoutEnrolmentLink,
+      updatedAt: now,
+    })
     .where(
       and(
         eq(messageLog.id, messageId),
@@ -377,7 +390,12 @@ export async function markFailed(
   assertMessageTransition("sending", "failed");
   const rows = await exec
     .update(messageLog)
-    .set({ status: "failed", error, updatedAt: now })
+    .set({
+      status: "failed",
+      error,
+      body: bodyWithoutEnrolmentLink,
+      updatedAt: now,
+    })
     .where(heldBy(claim))
     .returning({ id: messageLog.id });
   return rows.length > 0;
@@ -397,7 +415,11 @@ export async function markCancelled(
   assertMessageTransition("sending", "cancelled");
   const rows = await exec
     .update(messageLog)
-    .set({ status: "cancelled", updatedAt: now })
+    .set({
+      status: "cancelled",
+      body: bodyWithoutEnrolmentLink,
+      updatedAt: now,
+    })
     .where(heldBy(claim))
     .returning({ id: messageLog.id });
   return rows.length > 0;
