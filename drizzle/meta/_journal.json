@@ -330,6 +330,13 @@
       "when": 1798163693079,
       "tag": "0046_scrub_enrolment_links",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798163835036,
+      "tag": "0047_bug_report_columns",
+      "breakpoints": true
     }
   ]
 }

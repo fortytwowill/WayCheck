@@ -1,7 +1,7 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 
 import type { Executor } from "../client";
-import { bugReport, type BugReport } from "../schema";
+import { bugReport } from "../schema";
 import { addMinutes } from "../../clock";
 
 /** Queries against `bug_report`. No business rules. */
@@ -19,11 +19,12 @@ export async function createBugReport(
   exec: Executor,
   values: NewBugReport,
   now: Date,
-): Promise<BugReport> {
+): Promise<{ readonly id: string }> {
   const [row] = await exec
     .insert(bugReport)
     .values({ ...values, createdAt: now })
-    .returning();
+    // The app's login may read no more than this and the rate limit's columns.
+    .returning({ id: bugReport.id });
   if (!row) throw new Error("bug_report: the insert returned no row");
   return row;
 }

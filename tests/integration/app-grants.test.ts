@@ -117,6 +117,16 @@ describe("the app role's grants", () => {
     expect(await owner.select().from(authMember)).toHaveLength(1);
   });
 
+  it("files bug reports without reading them back", async () => {
+    for (const column of ["description", "screenshot_base64", "user_agent"]) {
+      const [row] = await db.execute<{ allowed: boolean }>(
+        sql`select has_column_privilege('waycheck_app', 'bug_report', ${column}, 'SELECT') as allowed`,
+      );
+      expect(row?.allowed, column).toBe(false);
+    }
+    expect(await may("bug_report", "UPDATE")).toBe(false);
+  });
+
   // A foreign key check ignores the policies, so the Company is part of the key.
   it("refuses a Journey that points at another Company's person", async () => {
     const owner = testDb();
