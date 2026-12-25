@@ -32,6 +32,7 @@ import {
   isReenrollableTraveller,
   isReusableContact,
 } from "../db/repo/person";
+import { sealContact } from "../crypto/field-seal";
 import { setCompanyContext } from "../db/client";
 import { companyIdByEnrolmentTokenHash } from "../db/repo/company-scope";
 import { person, type Person, type PersonRole } from "../db/schema";
@@ -377,10 +378,7 @@ export async function submitEnrolment(
           name: details.name,
           phone: details.phone,
           email: details.email,
-          emergencyContactName: details.emergencyContact?.name ?? null,
-          emergencyContactPhone: details.emergencyContact?.phone ?? null,
-          emergencyContactRelationship:
-            details.emergencyContact?.relationship ?? null,
+          ...sealContact(deps.config, row.companyId, details.emergencyContact),
           consentedAt: now,
           dutiesAcceptedAt: row.role === "traveller" ? null : now,
           submittedAt: now,
@@ -494,7 +492,7 @@ export async function decideEnrolment(
       // Refusing here lets the Admin see it and ask for another address.
       if (
         !membership &&
-        (await hasConsoleAccessElsewhere(tx, input.companyId, email))
+        (await hasConsoleAccessElsewhere(tx, email))
       ) {
         return {
           kind: "conflict",
@@ -538,7 +536,7 @@ export async function decideEnrolment(
       await appendToList(tx, input.companyId, role, saved.id);
       await grantConsoleAccess(
         tx,
-        { companyId: input.companyId, email, name: saved.name, role },
+        { email, name: saved.name, role },
         now,
       );
     }
@@ -679,10 +677,7 @@ export async function updateTraveller(
         name: details.name,
         phone: details.phone,
         email: details.email,
-        emergencyContactName: details.emergencyContact?.name ?? null,
-        emergencyContactPhone: details.emergencyContact?.phone ?? null,
-        emergencyContactRelationship:
-          details.emergencyContact?.relationship ?? null,
+        ...sealContact(deps.config, input.companyId, details.emergencyContact),
         updatedAt: now,
       })
       .where(eq(person.id, who.id));

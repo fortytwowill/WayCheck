@@ -11,9 +11,17 @@ x-app: &app
       DEPLOYMENT_VERSION: ${WAYCHECK_TAG:?set WAYCHECK_TAG to the image tag}
   restart: unless-stopped
   env_file: ${WAYCHECK_ENV_FILE:-.env.production}
-  environment:
+  environment: &app-env
     NODE_ENV: production
     DEV_TOOLS_ENABLED: "false"
+    # The env file holds the database owner's password too. Blank here, so that
+    # only db and migrate receive it, or any other password they do not use.
+    POSTGRES_PASSWORD: ""
+    MIGRATION_DATABASE_URL: ""
+    MIGRATION_DATABASE_URL_TEST: ""
+    APP_DB_PASSWORD: ""
+    AUTH_DB_PASSWORD: ""
+    WORKER_DB_PASSWORD: ""
     # A login Row-Level Security applies to. The migrate service sets its password.
     DATABASE_URL: postgres://waycheck_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/waycheck
   depends_on:
@@ -38,6 +46,10 @@ services:
 
   web:
     <<: *app
+    environment:
+      <<: *app-env
+      # Only web signs people in. The migrate service sets the password.
+      AUTH_DATABASE_URL: postgres://waycheck_auth:${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD}@db:5432/waycheck
     ports: ["127.0.0.1:${WEB_PORT:-3000}:3000"]
     healthcheck:
       test:
@@ -54,6 +66,10 @@ services:
 
   worker:
     <<: *app
+    environment:
+      <<: *app-env
+      # The queue's own login. The migrate service sets the password.
+      WORKER_DATABASE_URL: postgres://waycheck_worker:${WORKER_DB_PASSWORD:?set WORKER_DB_PASSWORD}@db:5432/waycheck
     command: ["bun", "src/worker.ts"]
     # pg-boss waits up to 30 s for running jobs; a kill mid-send strands a row.
     stop_grace_period: 40s
@@ -73,8 +89,14 @@ services:
         DEPLOYMENT_VERSION: ${WAYCHECK_TAG:?set WAYCHECK_TAG to the image tag}
     restart: "no"
     environment:
+      # Refuses a remote database without a checked certificate, as the app does.
+      NODE_ENV: production
       DATABASE_URL: postgres://waycheck_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/waycheck
+      AUTH_DATABASE_URL: postgres://waycheck_auth:${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD}@db:5432/waycheck
+      WORKER_DATABASE_URL: postgres://waycheck_worker:${WORKER_DB_PASSWORD:?set WORKER_DB_PASSWORD}@db:5432/waycheck
       MIGRATION_DATABASE_URL: postgres://waycheck:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/waycheck
+      # Seals sensitive values stored before the key covered them.
+      WAYCHECK_CREDENTIALS_KEY: ${WAYCHECK_CREDENTIALS_KEY:?set WAYCHECK_CREDENTIALS_KEY}
     depends_on:
       db:
         condition: service_healthy

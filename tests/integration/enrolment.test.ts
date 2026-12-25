@@ -2,6 +2,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetConfigCache } from "@/server/config";
+import { openContact } from "@/server/crypto/field-seal";
+import { getDb, runWithCompanyContext } from "@/server/db/client";
 import { resolveBoardAccess } from "@/server/console/access";
 import {
   cancelEnrolment,
@@ -13,6 +15,11 @@ import {
   updateTraveller,
 } from "@/server/console/enrolment";
 import { transitionEnrolment } from "@/server/db/repo/enrolment";
+import {
+  claimForSending,
+  markFailed,
+  releaseForRetry,
+} from "@/server/db/repo/message-log";
 import { createDeclaring } from "@/server/db/repo/journey";
 import {
   authMember,
@@ -43,7 +50,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
-import { insertSession } from "./support/session";
+import { insertSession, sessionCookie } from "./support/session";
 
 /**
  * card:
@@ -66,7 +73,7 @@ import { insertSession } from "./support/session";
  */
 
 let harness: Harness;
-vi.mock("@/server/web-deps", () => ({ webDeps: async () => harness.deps }));
+vi.mock("@/server/web-deps", () => ({ webDeps: async () => appDeps() }));
 
 const savedDatabaseUrl = process.env.DATABASE_URL;
 afterAll(() => {
@@ -146,13 +153,19 @@ const invite = (role: PersonRole, phone: string | null, email: string | null) =>
 const submit = (token: string, raw: unknown = FORM) =>
   submitEnrolment(harness.deps, { token, raw });
 
+/** The harness on the app's own login, as the web process runs it. */
+const appDeps = () => ({ ...harness.deps, db: getDb(testDbUrl()).db });
+
+// Approval gives a Console login, which the database allows in the current Company only.
 const decide = (enrolmentId: string, decision: "approve" | "reject") =>
-  decideEnrolment(harness.deps, {
-    companyId: fixture.company.id,
-    userId: ADMIN,
-    enrolmentId,
-    decision,
-  });
+  runWithCompanyContext(fixture.company.id, () =>
+    decideEnrolment(appDeps(), {
+      companyId: fixture.company.id,
+      userId: ADMIN,
+      enrolmentId,
+      decision,
+    }),
+  );
 
 const TOKEN = /\/enrol\/([A-Za-z0-9_-]+)/;
 
@@ -202,7 +215,7 @@ async function enrolmentRow(id: string) {
     .select()
     .from(enrolment)
     .where(eq(enrolment.id, id));
-  return row!;
+  return openContact(harness.config, row!);
 }
 
 async function personByPhone(phone: string) {
@@ -210,7 +223,7 @@ async function personByPhone(phone: string) {
     .select()
     .from(person)
     .where(eq(person.phone, phone));
-  return row;
+  return row && openContact(harness.config, row);
 }
 
 /** Waits until another connection is queued behind a row lock this test holds. */
@@ -263,6 +276,32 @@ describe("inviting", () => {
     expect(TOKEN.exec(harness.mailer.sent[0]!.text)?.[1]).toBe(
       TOKEN.exec(rows[0]!.body)?.[1],
     );
+  });
+
+  // protects: a stored text is not a working link once its sending is over
+  // fails_when: a sent or failed row keeps the token, the text that goes out
+  //   lacks it, or a row still waiting for a retry loses it
+  it("drops the link from the row once the text is sent or given up on", async () => {
+    await invite("traveller", NEW_PHONE, null);
+    await invite("traveller", "+14035550777", null);
+    const [first, second] = await invitationRows();
+    const links = [TOKEN.exec(first!.body)?.[0], TOKEN.exec(second!.body)?.[0]];
+
+    const claim = await claimForSending(harness.db, second!.id, now);
+    await releaseForRetry(harness.db, claim!, "busy", now);
+    expect((await invitationRows()).map((r) => r.body).join()).toContain(
+      links[1],
+    );
+
+    await runMessageSend(harness.deps, { messageId: first!.id });
+    const again = await claimForSending(harness.db, second!.id, now);
+    await markFailed(harness.db, again!, "refused", now);
+
+    expect(harness.gateway.sent[0]?.body).toContain(links[0]);
+    for (const row of await invitationRows()) {
+      expect(row.body).toContain("/enrol/[removed]");
+      expect(row.body).not.toMatch(TOKEN);
+    }
   });
 
   it("sends a fresh link on a second invitation and kills the old one", async () => {
@@ -399,6 +438,13 @@ describe("approving and rejecting", () => {
       emergencyContactRelationship: "Spouse",
     });
     expect((await enrolmentRow(outcome.enrolmentId)).personId).toBe(riley!.id);
+    // What the database itself holds is sealed.
+    const [stored] = await harness.db
+      .select()
+      .from(person)
+      .where(eq(person.id, riley!.id));
+    expect(stored!.emergencyContactName).toMatch(/^enc:v1:/);
+    expect(stored!.emergencyContactPhone).toMatch(/^enc:v1:/);
 
     const welcomes = await harness.db
       .select()
@@ -644,7 +690,7 @@ describe("the routes", () => {
   const get = (token?: string) =>
     listRoute(
       new Request("http://localhost/api/console/travellers", {
-        headers: token ? { cookie: `better-auth.session_token=${token}` } : {},
+        headers: token ? { cookie: sessionCookie(token) } : {},
       }),
     );
 
@@ -655,7 +701,7 @@ describe("the routes", () => {
         headers: {
           origin: "http://localhost",
           "content-type": "application/json",
-          ...(token ? { cookie: `better-auth.session_token=${token}` } : {}),
+          ...(token ? { cookie: sessionCookie(token) } : {}),
         },
         body: JSON.stringify(body),
       }),
@@ -764,7 +810,7 @@ describe("the routes", () => {
     const contactFor = async (token: string) => {
       const response = await journeyRoute(
         new Request(`http://localhost/api/console/journeys/${row!.id}`, {
-          headers: { cookie: `better-auth.session_token=${token}` },
+          headers: { cookie: sessionCookie(token) },
         }),
         { params: Promise.resolve({ journeyId: row!.id }) },
       );
@@ -833,7 +879,7 @@ describe("inviting a Monitor or an Approver", () => {
           method: "DELETE",
           headers: {
             origin: "http://localhost",
-            cookie: "better-auth.session_token=admin-token",
+            cookie: sessionCookie("admin-token"),
           },
         },
       ),
@@ -1016,6 +1062,17 @@ describe("inviting a Monitor or an Approver", () => {
     expect(await membershipsFor("casey@work.example.com")).toEqual([
       { role: "monitor" },
     ]);
+
+    // The database holds the rule too, for a path that skips the check above.
+    await expect(
+      harness.db.insert(authMember).values({
+        id: "member-casey-again",
+        organizationId: fixture.company.id,
+        userId: "casey",
+        role: "monitor",
+        createdAt: now,
+      }),
+    ).rejects.toMatchObject({ cause: { code: "23505" } });
   });
 
   it("refuses a second invitation for the same number under another role", async () => {

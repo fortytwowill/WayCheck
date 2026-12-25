@@ -295,6 +295,83 @@
       "when": 1798145159152,
       "tag": "0041_tighten_app_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798162482780,
+      "tag": "0042_auth_login",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798162875431,
+      "tag": "0043_one_company_per_user",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798162997222,
+      "tag": "0044_worker_login",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1798163124336,
+      "tag": "0045_company_foreign_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1798163693079,
+      "tag": "0046_scrub_enrolment_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798163835036,
+      "tag": "0047_bug_report_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1798164503379,
+      "tag": "0048_bug_report_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798164716043,
+      "tag": "0049_seal_sensitive_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798165303980,
+      "tag": "0050_bug_report_delete_floor",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1798166698497,
+      "tag": "0051_organization_read_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798167138935,
+      "tag": "0052_company_user_read",
+      "breakpoints": true
     }
   ]
 }

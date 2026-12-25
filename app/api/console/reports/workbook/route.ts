@@ -13,6 +13,7 @@ import {
 import { parseReportPeriod, periodToRange } from "@/server/domain/report";
 import { buildReportWorkbook } from "@/server/domain/report-workbook";
 import { workbookToXlsx, XLSX_CONTENT_TYPE } from "@/server/xlsx";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * The Report as an Excel workbook: every finished Journey of the caller's
@@ -23,7 +24,7 @@ import { workbookToXlsx, XLSX_CONTENT_TYPE } from "@/server/xlsx";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request): Promise<Response> {
+async function handleGet(request: Request): Promise<Response> {
   const { db } = webContext();
   const now = systemClock.now();
   const access = await consoleGate(request, db, now, {
@@ -82,3 +83,5 @@ export async function GET(request: Request): Promise<Response> {
     },
   });
 }
+
+export const GET = withCompanyScope(handleGet);

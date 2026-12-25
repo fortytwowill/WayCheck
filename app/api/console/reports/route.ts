@@ -4,15 +4,19 @@ import { consoleGate } from "@/server/console/api";
 import { noStoreJson } from "@/server/web-response";
 import { webContext } from "@/server/web-context";
 import { findCompanyById } from "@/server/db/repo/person";
-import { readReportBounds, readReportJourneys } from "@/server/db/repo/report";
+import {
+  readReportBounds,
+  readReportJourneys,
+  readReportTotals,
+} from "@/server/db/repo/report";
 import { formatLocalDate } from "@/server/domain/parse-time";
 import {
   OUTCOME_LABELS,
   parseReportPeriod,
   periodToRange,
   reportOutcome,
-  reportTotals,
 } from "@/server/domain/report";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * The Reports screen's data (`GLOSSARY.md`: Report): finished Journeys of the
@@ -25,7 +29,7 @@ export const dynamic = "force-dynamic";
 const BAD_PERIOD =
   "Choose dates as YYYY-MM-DD, with the start on or before the end.";
 
-export async function GET(request: Request): Promise<Response> {
+async function handleGet(request: Request): Promise<Response> {
   const { db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), {
     refusal: "Reports are for Monitors, Approvers and Admins",
@@ -42,12 +46,14 @@ export async function GET(request: Request): Promise<Response> {
   if (!company) return noStoreJson({ error: "No such Company" }, 404);
 
   const zone = company.timeZone;
-  const [journeys, bounds] = await Promise.all([
-    readReportJourneys(db, access.companyId, periodToRange(period.value, zone)),
+  const range = periodToRange(period.value, zone);
+  const [journeys, totals, bounds] = await Promise.all([
+    readReportJourneys(db, access.companyId, range, REPORT_TABLE_MAX_ROWS),
+    readReportTotals(db, access.companyId, range),
     readReportBounds(db, access.companyId),
   ]);
 
-  const rows = journeys.slice(0, REPORT_TABLE_MAX_ROWS).map((j) => {
+  const rows = journeys.map((j) => {
     const outcome = reportOutcome(j.state, j.closeReason);
     return {
       journeyId: j.journeyId,
@@ -75,8 +81,10 @@ export async function GET(request: Request): Promise<Response> {
           latest: formatLocalDate(bounds.latest, zone),
         }
       : { earliest: null, latest: null },
-    totals: reportTotals(journeys),
+    totals,
     rows,
-    totalRows: journeys.length,
+    totalRows: totals.journeys,
   });
 }
+
+export const GET = withCompanyScope(handleGet);

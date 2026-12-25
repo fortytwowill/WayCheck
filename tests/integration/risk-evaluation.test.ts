@@ -24,7 +24,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
-import { insertSession } from "./support/session";
+import { insertSession, sessionCookie } from "./support/session";
 
 /**
  * card:
@@ -182,6 +182,8 @@ async function declaredJourney(): Promise<Journey> {
   if (!row) throw new Error("fixture: the Journey insert returned no row");
   await upsertDeclaredCondition(
     harness.db,
+    harness.config,
+    row.companyId,
     row.id,
     { minutesSlept: 420, physicalCondition: 1, mentalCondition: 1 },
     now,
@@ -197,7 +199,7 @@ function request(
   return new Request(
     `http://localhost/api/console/journeys/${journeyId}/risk`,
     {
-      headers: token ? { cookie: `better-auth.session_token=${token}` } : {},
+      headers: token ? { cookie: sessionCookie(token) } : {},
     },
   );
 }
@@ -267,7 +269,7 @@ describe("who may read a risk evaluation", () => {
       .values({
         companyId: other?.id ?? "",
         travellerId: stranger?.id ?? "",
-        monitorId: fixture.monitor.id,
+        monitorId: stranger?.id ?? "",
         state: "ready",
         startPoint: "Elsewhere",
         destination: "Nowhere",

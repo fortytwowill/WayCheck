@@ -4,10 +4,12 @@ import { canActOnJourneys, isAdmin } from "@/server/console/access";
 import { ADMIN_ONLY, consoleGate, readJson } from "@/server/console/api";
 import { noStoreJson } from "@/server/web-response";
 import { sendInvitation } from "@/server/console/enrolment";
+import { openContact } from "@/server/crypto/field-seal";
 import { listEnrolments } from "@/server/db/repo/enrolment";
 import { listTravellers } from "@/server/db/repo/person";
 import { parseInvite } from "@/server/domain/enrolment";
 import { webDeps } from "@/server/web-deps";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * Enrolment from the Console (`GLOSSARY.md`): the invitations an Admin has
@@ -20,7 +22,7 @@ import { webDeps } from "@/server/web-deps";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: Request): Promise<Response> {
+async function handleGet(request: Request): Promise<Response> {
   const deps = await webDeps();
   const now = deps.clock.now();
   const access = await consoleGate(request, deps.db, now, {
@@ -28,7 +30,9 @@ export async function GET(request: Request): Promise<Response> {
   });
   if (access instanceof Response) return access;
 
-  const travellers = await listTravellers(deps.db, access.companyId);
+  const travellers = (await listTravellers(deps.db, access.companyId)).map(
+    (who) => openContact(deps.config, who),
+  );
 
   if (!isAdmin(access.role)) {
     const callsPeople = canActOnJourneys(access.role);
@@ -49,10 +53,11 @@ export async function GET(request: Request): Promise<Response> {
     });
   }
 
-  const [invited, submitted] = await Promise.all([
+  const [invited, sealed] = await Promise.all([
     listEnrolments(deps.db, access.companyId, ["invited"]),
     listEnrolments(deps.db, access.companyId, ["submitted"]),
   ]);
+  const submitted = sealed.map((row) => openContact(deps.config, row));
 
   return noStoreJson({
     manage: true,
@@ -88,7 +93,7 @@ export async function GET(request: Request): Promise<Response> {
   });
 }
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const deps = await webDeps();
   const access = await consoleGate(
     request,
@@ -121,3 +126,6 @@ export async function POST(request: Request): Promise<Response> {
     201,
   );
 }
+
+export const GET = withCompanyScope(handleGet);
+export const POST = withCompanyScope(handlePost);

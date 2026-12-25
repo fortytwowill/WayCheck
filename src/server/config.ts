@@ -16,6 +16,27 @@ const minutesSchema = z.coerce
   .int({ error: "must be a whole number of minutes" })
   .positive({ error: "must be greater than zero" });
 
+/**
+ * The database refuses the app any bug report younger than this (`schema.ts`),
+ * so changing it needs a migration.
+ */
+export const BUG_REPORT_RETENTION_DAYS_MIN = 30;
+
+/** Days a record is kept. */
+const daysSchema = z.coerce
+  .number({ error: "must be a whole number of days" })
+  .int({ error: "must be a whole number of days" })
+  .positive({ error: "must be greater than zero" });
+
+/** Shortest `WAYCHECK_CREDENTIALS_KEY`, for the app and for the migrate step alike. */
+export const CREDENTIALS_KEY_MIN_LENGTH = 16;
+
+/** Compose blanks the owner's variables in the app's containers: blank is unset. */
+const blankAsUnset = z
+  .string()
+  .optional()
+  .transform((value) => value || undefined);
+
 /** Seconds. The Watchdog's cadence is finer than a minute by design. */
 const secondsSchema = z.coerce
   .number({ error: "must be a whole number of seconds" })
@@ -30,15 +51,22 @@ const envSchema = z.object({
   /** Better Auth signing secret. Required in production; dev gets a per-boot random. */
   BETTER_AUTH_SECRET: z.string().min(32).optional(),
   /** AES key material for per-Company credential storage (ADR 0001). */
-  WAYCHECK_CREDENTIALS_KEY: z.string().min(16).optional(),
+  WAYCHECK_CREDENTIALS_KEY: z
+    .string()
+    .min(CREDENTIALS_KEY_MIN_LENGTH)
+    .optional(),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).optional(),
   DATABASE_URL: z
     .string({ error: "is required" })
     .min(1, { error: "is required" }),
   DATABASE_URL_TEST: z.string().min(1).optional(),
+  /** Better Auth's login, `waycheck_auth`. Only the web process signs people in. */
+  AUTH_DATABASE_URL: z.string().min(1).optional(),
+  /** The login that runs the job queue, `waycheck_worker`. Only the worker needs it. */
+  WORKER_DATABASE_URL: z.string().min(1).optional(),
   /** The database owner, for migrations and owner tools. The app never needs it in production. */
-  MIGRATION_DATABASE_URL: z.string().min(1).optional(),
-  MIGRATION_DATABASE_URL_TEST: z.string().min(1).optional(),
+  MIGRATION_DATABASE_URL: blankAsUnset,
+  MIGRATION_DATABASE_URL_TEST: blankAsUnset,
   DEV_TOOLS_ENABLED: z
     .enum(["true", "false"], { error: 'must be "true" or "false"' })
     .optional(),
@@ -98,6 +126,12 @@ const envSchema = z.object({
    * Required in production so client-supplied X-Real-IP cannot set the bucket.
    */
   BUG_REPORT_PROXY_SECRET: z.string().min(32).optional(),
+  /** Days a bug report is kept before the daily purge deletes it. */
+  BUG_REPORT_RETENTION_DAYS: daysSchema
+    .min(BUG_REPORT_RETENTION_DAYS_MIN, {
+      error: `must be at least ${BUG_REPORT_RETENTION_DAYS_MIN}: the database deletes nothing newer`,
+    })
+    .optional(),
   /**
    * The delivery wait D from `SPEC.md` Reliability 1: how long an alert may go
    * without a `delivered` receipt before it counts as unconfirmed.
@@ -191,6 +225,8 @@ export const RISK_SLEEP_VERY_SHORT_MIN = 4 * 60;
 export const RISK_LONG_JOURNEY_HOURS = 4;
 /** Sleep and condition answers are sensitive; this is their delete-by date. */
 export const DECLARED_ANSWER_RETENTION_DAYS = 365;
+/** A bug report holds what a person typed, a screenshot and their address. */
+export const BUG_REPORT_RETENTION_DAYS_DEFAULT = 90;
 
 /**
  * How long a Monitor has to acknowledge an alert before it advances, in
@@ -437,6 +473,8 @@ export interface Config {
   readonly logLevel: "debug" | "info" | "warn" | "error";
   readonly databaseUrl: string;
   readonly databaseUrlTest: string | undefined;
+  readonly authDatabaseUrl: string | undefined;
+  readonly workerDatabaseUrl: string | undefined;
   readonly migrationDatabaseUrl: string | undefined;
   readonly devToolsEnabled: boolean;
   readonly devToolsToken: string | undefined;
@@ -467,6 +505,7 @@ export interface Config {
   readonly operatorEmail: string | undefined;
   readonly sentryDsn: string | undefined;
   readonly bugReportProxySecret: string | undefined;
+  readonly bugReportRetentionDays: number;
 }
 
 export class ConfigError extends Error {
@@ -484,6 +523,42 @@ export type RawEnv = Readonly<Record<string, string | undefined>>;
 function databaseUser(url: string): string {
   return URL.canParse(url) ? decodeURIComponent(new URL(url).username) : "";
 }
+
+/** Database hosts that stay on this machine or the compose network: no wire to protect. */
+const LOCAL_DATABASE_HOSTS: ReadonlySet<string> = new Set([
+  "db",
+  "localhost",
+  "127.0.0.1",
+  "[::1]",
+  "::1",
+]);
+
+/**
+ * Whether a connection string reaches another machine without either checking
+ * the server's certificate (`verify-full`, or `verify-ca` with `sslrootcert`)
+ * or saying that clear text is meant (`disable`). `require` and `prefer`
+ * encrypt without checking it in the app's driver. A string that cannot be read
+ * counts, so that it cannot slip past.
+ */
+export function unsafeRemoteDatabase(url: string): boolean {
+  if (!URL.canParse(url)) return true;
+  const { hostname, searchParams } = new URL(url);
+  // Both drivers take the last value of a repeated parameter.
+  const given = (name: string) => searchParams.getAll(name).at(-1);
+  // `?host=` wins over the authority in both drivers; a path is a local socket.
+  const host = given("host") ?? hostname;
+  if (host.startsWith("/") || LOCAL_DATABASE_HOSTS.has(host)) return false;
+  const mode = given("sslmode");
+  return !(
+    mode === "verify-full" ||
+    mode === "disable" ||
+    (mode === "verify-ca" && given("sslrootcert"))
+  );
+}
+
+/** What to do about a connection string `unsafeRemoteDatabase` refuses. */
+export const REMOTE_DATABASE_ADVICE =
+  "reaches another machine: add ?sslmode=verify-full to it, or sslmode=disable to send it in clear text on purpose (docs/DEPLOYMENT.md).";
 
 /**
  * Validates an environment and returns the config. Exported so a test can feed
@@ -517,6 +592,37 @@ export function loadConfig(env: RawEnv): Config {
   ) {
     throw new ConfigError(
       "DATABASE_URL must use the waycheck_app login when NODE_ENV=production. Give the owner to the migrate step only, as MIGRATION_DATABASE_URL.",
+    );
+  }
+
+  for (const [variable, role] of [
+    ["AUTH_DATABASE_URL", "waycheck_auth"],
+    ["WORKER_DATABASE_URL", "waycheck_worker"],
+  ] as const) {
+    const url = value[variable];
+    if (nodeEnv === "production" && url && databaseUser(url) !== role) {
+      throw new ConfigError(
+        `${variable} must use the ${role} login when NODE_ENV=production.`,
+      );
+    }
+  }
+
+  for (const variable of [
+    "DATABASE_URL",
+    "AUTH_DATABASE_URL",
+    "WORKER_DATABASE_URL",
+    "MIGRATION_DATABASE_URL",
+  ] as const) {
+    const url = value[variable];
+    if (nodeEnv === "production" && url && unsafeRemoteDatabase(url)) {
+      throw new ConfigError(`${variable} ${REMOTE_DATABASE_ADVICE}`);
+    }
+  }
+
+  // Emergency contacts and condition answers are sealed with it at rest.
+  if (nodeEnv === "production" && !value.WAYCHECK_CREDENTIALS_KEY) {
+    throw new ConfigError(
+      "WAYCHECK_CREDENTIALS_KEY is required in production: sensitive columns are sealed with it.",
     );
   }
 
@@ -564,6 +670,8 @@ export function loadConfig(env: RawEnv): Config {
     logLevel: value.LOG_LEVEL ?? "info",
     databaseUrl: value.DATABASE_URL,
     databaseUrlTest: value.DATABASE_URL_TEST,
+    authDatabaseUrl: value.AUTH_DATABASE_URL,
+    workerDatabaseUrl: value.WORKER_DATABASE_URL,
     migrationDatabaseUrl: value.MIGRATION_DATABASE_URL,
     devToolsEnabled,
     devToolsToken: value.DEV_TOOLS_TOKEN,
@@ -602,6 +710,8 @@ export function loadConfig(env: RawEnv): Config {
     sentryDsn: value.SENTRY_DSN,
     betterAuthSecret: value.BETTER_AUTH_SECRET,
     bugReportProxySecret: value.BUG_REPORT_PROXY_SECRET,
+    bugReportRetentionDays:
+      value.BUG_REPORT_RETENTION_DAYS ?? BUG_REPORT_RETENTION_DAYS_DEFAULT,
     credentialsKey: value.WAYCHECK_CREDENTIALS_KEY,
   };
 }

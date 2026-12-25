@@ -28,7 +28,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
-import { insertSession } from "./support/session";
+import { insertSession, sessionCookie } from "./support/session";
 
 /**
  * card:
@@ -137,9 +137,7 @@ async function enrol(options: {
 
 function boardRequest(sessionToken?: string): Request {
   return new Request("http://localhost/api/console/live-board", {
-    headers: sessionToken
-      ? { cookie: `better-auth.session_token=${sessionToken}` }
-      : {},
+    headers: sessionToken ? { cookie: sessionCookie(sessionToken) } : {},
   });
 }
 
@@ -219,6 +217,46 @@ describe("the Live Board role gate", () => {
     const response = await board(boardRequest(undefined));
     expect(response.status).toBe(401);
     expect(ErrorBody.parse(await response.json()).reason).toBe("no_session");
+  });
+
+  it("refuses a real token whose cookie is unsigned or tampered with", async () => {
+    await enrol({
+      email: "morgan@example.com",
+      role: "monitor",
+      session: { token: "token-monitor" },
+    });
+    const signed = sessionCookie("token-monitor");
+    for (const cookie of [
+      "better-auth.session_token=token-monitor",
+      "better-auth.session_token=token-monitor.signature",
+      signed.replace("token-monitor", "token-monitorx"),
+    ]) {
+      const response = await board(
+        new Request("http://localhost/api/console/live-board", {
+          headers: { cookie },
+        }),
+      );
+      expect(response.status, cookie).toBe(401);
+    }
+  });
+
+  it("accepts the __Secure- name Better Auth uses behind HTTPS", async () => {
+    await enrol({
+      email: "morgan@example.com",
+      role: "monitor",
+      session: { token: "token-monitor" },
+    });
+    const response = await board(
+      new Request("http://localhost/api/console/live-board", {
+        headers: {
+          cookie: sessionCookie(
+            "token-monitor",
+            "__Secure-better-auth.session_token",
+          ),
+        },
+      }),
+    );
+    expect(response.status).toBe(200);
   });
 
   it("refuses an unknown session token", async () => {
@@ -303,7 +341,7 @@ describe("the Live Board role gate", () => {
     await harness.db.insert(journey).values({
       companyId: otherCompany?.id ?? "",
       travellerId: otherTraveller?.id ?? "",
-      monitorId: fixture.monitor.id,
+      monitorId: otherTraveller?.id ?? "",
       state: "underway",
       startPoint: "Elsewhere",
       destination: "Nowhere",
@@ -340,7 +378,7 @@ describe("a session lookup that fails", () => {
   it("throws the driver's reason without the token", async () => {
     const driver = new Error("connection refused");
     const failing = {
-      select: () => {
+      execute: () => {
         throw new DrizzleQueryError("select 1", ["live-token"], driver);
       },
     } as unknown as Harness["db"];
@@ -360,9 +398,7 @@ describe("the Live Board refresh (POST)", () => {
       method: "POST",
       headers: {
         origin: "http://localhost",
-        ...(sessionToken
-          ? { cookie: `better-auth.session_token=${sessionToken}` }
-          : {}),
+        ...(sessionToken ? { cookie: sessionCookie(sessionToken) } : {}),
       },
     });
   }
@@ -424,7 +460,7 @@ describe("the Live Board refresh (POST)", () => {
         new Request("http://localhost/api/console/live-board", {
           method: "POST",
           headers: {
-            cookie: "better-auth.session_token=token-monitor",
+            cookie: sessionCookie("token-monitor"),
             ...extra,
           },
         }),

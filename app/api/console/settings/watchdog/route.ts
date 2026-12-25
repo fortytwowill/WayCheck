@@ -13,6 +13,7 @@ import {
   requestWatchdogCheck,
   saveWatchdogIntervalSec,
 } from "@/server/db/repo/platform-setting";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * How often the Watchdog checks. One value for every Company, so only the
@@ -29,7 +30,7 @@ const WatchdogBody = z.object({
     .max(WATCHDOG_INTERVAL_MAX_SEC),
 });
 
-export async function PUT(request: Request): Promise<Response> {
+async function handlePut(request: Request): Promise<Response> {
   const { config, db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), ADMIN_ONLY);
   if (access instanceof Response) return access;
@@ -53,3 +54,5 @@ export async function PUT(request: Request): Promise<Response> {
   await requestWatchdogCheck(db, systemClock.now());
   return noStoreJson({ intervalSec: body.intervalSec });
 }
+
+export const PUT = withCompanyScope(handlePut);

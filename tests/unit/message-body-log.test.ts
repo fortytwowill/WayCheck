@@ -22,8 +22,9 @@ const LINK = "http://localhost:3000/api/auth/magic-link/verify?token=abc";
 function configFor(nodeEnv: "development" | "test" | "production"): Config {
   return loadConfig({
     NODE_ENV: nodeEnv,
-    DATABASE_URL: "postgres://waycheck_app@unused/waycheck",
+    DATABASE_URL: "postgres://waycheck_app@localhost/unused",
     BUG_REPORT_PROXY_SECRET: "x".repeat(32),
+    WAYCHECK_CREDENTIALS_KEY: "k".repeat(32),
   });
 }
 

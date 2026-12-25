@@ -9,10 +9,11 @@ import {
 import {
   findDeclaredCondition,
   upsertDeclaredCondition,
+  type StoredAnswers,
 } from "../db/repo/declared-condition";
 import { linkInboundToJourney } from "../db/repo/message-log";
 import { findCompanyMonitor } from "../db/repo/person";
-import type { DeclaredCondition, DeclarationStep, Journey } from "../db/schema";
+import type { DeclarationStep, Journey } from "../db/schema";
 import {
   answerStep,
   firstUnansweredStep,
@@ -65,7 +66,7 @@ function queueRoutesOffer(ctx: FlowContext, journeyId: string): void {
 /** The answers already on the row, in the shape the domain function expects. */
 function declaredSoFar(
   row: Journey,
-  condition: DeclaredCondition | undefined,
+  condition: StoredAnswers | undefined,
 ): DeclaredSoFar {
   return {
     startPoint: row.startPoint ?? undefined,
@@ -241,6 +242,8 @@ async function acceptAnswer(
       outcome.declared;
     await upsertDeclaredCondition(
       ctx.exec,
+      ctx.deps.config,
+      ctx.company.id,
       active.id,
       { minutesSlept, physicalCondition, mentalCondition },
       ctx.now,
@@ -377,7 +380,12 @@ async function answerDeclaration(
     zone: ctx.company.timeZone,
     declared: declaredSoFar(
       active,
-      await findDeclaredCondition(ctx.exec, active.id),
+      await findDeclaredCondition(
+        ctx.exec,
+        ctx.deps.config,
+        ctx.company.id,
+        active.id,
+      ),
     ),
     routes: active.routeOffer
       ? RouteOfferSchema.parse(active.routeOffer).routes

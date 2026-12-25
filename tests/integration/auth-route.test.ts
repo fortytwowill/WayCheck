@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { resetConfigCache } from "@/server/config";
 import type { WaycheckAuth } from "@/server/auth";
-import { testDbUrl } from "./support/harness";
+import { authTestDbUrl } from "./support/harness";
 
 import { GET, POST } from "../../app/api/auth/[...all]/route";
 
@@ -20,16 +20,16 @@ const globalForAuth = globalThis as typeof globalThis & {
   __waycheckAuth?: WaycheckAuth;
 };
 const saved = {
-  url: process.env.DATABASE_URL,
+  url: process.env.AUTH_DATABASE_URL,
   secret: process.env.BETTER_AUTH_SECRET,
 };
 
 beforeEach(() => {
   delete globalForAuth.__waycheckAuth;
   delete process.env.BETTER_AUTH_SECRET;
-  const url = new URL(testDbUrl());
+  const url = new URL(authTestDbUrl());
   url.pathname = "/waycheck_no_such_database";
-  process.env.DATABASE_URL = url.toString();
+  process.env.AUTH_DATABASE_URL = url.toString();
   resetConfigCache();
 });
 
@@ -39,8 +39,8 @@ afterEach(() => {
 
 afterAll(() => {
   delete globalForAuth.__waycheckAuth;
-  if (saved.url === undefined) delete process.env.DATABASE_URL;
-  else process.env.DATABASE_URL = saved.url;
+  if (saved.url === undefined) delete process.env.AUTH_DATABASE_URL;
+  else process.env.AUTH_DATABASE_URL = saved.url;
   if (saved.secret !== undefined) process.env.BETTER_AUTH_SECRET = saved.secret;
   resetConfigCache();
 });

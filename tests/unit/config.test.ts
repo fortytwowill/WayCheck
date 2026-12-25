@@ -10,6 +10,7 @@ const baseEnv = {
 const productionEnv = {
   ...baseEnv,
   DATABASE_URL: "postgres://waycheck_app:waycheck_app@localhost:5432/waycheck",
+  WAYCHECK_CREDENTIALS_KEY: "k".repeat(32),
 };
 
 describe("loadConfig", () => {
@@ -189,6 +190,90 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...baseEnv, NODE_ENV: "production" })).toThrow(
       /must use the waycheck_app login/,
     );
+  });
+
+  // protects: production never stores emergency contacts or condition answers readable
+  it("requires the credentials key in production", () => {
+    expect(() =>
+      loadConfig({
+        ...productionEnv,
+        NODE_ENV: "production",
+        BUG_REPORT_PROXY_SECRET: "a".repeat(32),
+        WAYCHECK_CREDENTIALS_KEY: undefined,
+      }),
+    ).toThrow(/WAYCHECK_CREDENTIALS_KEY is required/);
+  });
+
+  // protects: the app's containers start with the owner's variables blanked
+  it("reads a blank owner URL as unset", () => {
+    expect(
+      loadConfig({
+        ...productionEnv,
+        NODE_ENV: "production",
+        BUG_REPORT_PROXY_SECRET: "a".repeat(32),
+        MIGRATION_DATABASE_URL: "",
+        MIGRATION_DATABASE_URL_TEST: "",
+      }).migrationDatabaseUrl,
+    ).toBeUndefined();
+  });
+
+  // protects: a retention the database would not carry out is refused at start
+  it("refuses a bug report retention below the database's floor", () => {
+    expect(() =>
+      loadConfig({ ...baseEnv, BUG_REPORT_RETENTION_DAYS: "29" }),
+    ).toThrow(/BUG_REPORT_RETENTION_DAYS must be at least 30/);
+    expect(
+      loadConfig({ ...baseEnv, BUG_REPORT_RETENTION_DAYS: "30" })
+        .bugReportRetentionDays,
+    ).toBe(30);
+  });
+
+  // protects: production does not talk to a database on another machine over a
+  //   connection anybody on the way could read or answer
+  // fails_when: a remote URL with no mode, or with one the app's driver does not
+  //   verify, is accepted, or the bundled database is refused
+  it("requires a verified or deliberate sslmode for a remote database", () => {
+    const load = (url: string) =>
+      loadConfig({
+        ...productionEnv,
+        NODE_ENV: "production",
+        BUG_REPORT_PROXY_SECRET: "a".repeat(32),
+        DATABASE_URL: url,
+      });
+    const base = "postgres://waycheck_app:pw@";
+    const remote = `${base}db.example.com/waycheck`;
+
+    for (const url of [
+      remote,
+      `${base}10.0.0.5:5432/waycheck`,
+      `${base}localhost/waycheck?host=db.example.com`,
+      `${remote}?sslmode=require`,
+      `${remote}?sslmode=prefer`,
+      `${remote}?sslmode=allow`,
+      `${remote}?sslmode=verify-ca`,
+      `${remote}?sslmode=verify-full&sslmode=require`,
+    ]) {
+      expect(() => load(url), url).toThrow(/DATABASE_URL reaches another/);
+    }
+    for (const url of [
+      `${base}db:5432/waycheck`,
+      `${base}localhost/waycheck`,
+      `${base}[::1]/waycheck`,
+      `${remote}?sslmode=verify-full`,
+      `${remote}?sslmode=verify-ca&sslrootcert=/ca.pem`,
+      `${remote}?sslmode=disable`,
+    ]) {
+      expect(() => load(url), url).not.toThrow();
+    }
+    expect(() =>
+      loadConfig({
+        ...productionEnv,
+        NODE_ENV: "production",
+        BUG_REPORT_PROXY_SECRET: "a".repeat(32),
+        WORKER_DATABASE_URL:
+          "postgres://waycheck_worker:pw@db.example.com/waycheck",
+      }),
+    ).toThrow(/WORKER_DATABASE_URL reaches another/);
   });
 
   // protects: a Twilio deployment refuses to start without the public origin it signs

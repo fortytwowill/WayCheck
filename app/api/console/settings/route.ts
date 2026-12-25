@@ -29,6 +29,7 @@ import {
   findList,
   setCompanySmsNumber,
 } from "@/server/db/repo/person";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * Admin-only Company configuration (`docs/adr/0001` + `SPEC.md` Company
@@ -49,7 +50,7 @@ const CredentialsBody = z.object({
   twilioFromNumber: z.string().regex(E164, "must be E.164 (+15551234567)"),
 });
 
-export async function GET(request: Request): Promise<Response> {
+async function handleGet(request: Request): Promise<Response> {
   const { config, db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), ADMIN_ONLY);
   if (access instanceof Response) return access;
@@ -93,7 +94,7 @@ export async function GET(request: Request): Promise<Response> {
   });
 }
 
-export async function PUT(request: Request): Promise<Response> {
+async function handlePut(request: Request): Promise<Response> {
   const { config, db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), ADMIN_ONLY);
   if (access instanceof Response) return access;
@@ -154,3 +155,6 @@ export async function PUT(request: Request): Promise<Response> {
     200,
   );
 }
+
+export const GET = withCompanyScope(handleGet);
+export const PUT = withCompanyScope(handlePut);

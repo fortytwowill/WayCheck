@@ -51,10 +51,9 @@ The whole product loop exists in code and is tested against a fake gateway: decl
 
 These block real use, in this order.
 
-1. **Session cookie over HTTPS.** Behind HTTPS, Better Auth names the cookie `__Secure-better-auth.session_token`, and `src/server/console/access.ts` reads only `better-auth.session_token`. Nobody can open the Console. Accept: a test with the prefixed cookie passes the gate, and the plain one still works in development.
-2. **First Company and Admin in production.** Only `scripts/seed.ts` creates them, and it must not run in production. Accept: a documented, repeatable command or screen creates one Company, its organization with the same id, and one Admin.
-3. **One tour against a real Twilio number**, with its own account and a phone that belongs to the tester. Accept: a declaration, a Check-in, a Voice Confirmation, an alert with `ACK`, a delivery receipt, a refused signature and a failing messaging check have each been seen to work.
-4. **`STOP`.** See step 4.
+1. **First Company and Admin in production.** Only `scripts/seed.ts` creates them, and it must not run in production. Accept: a documented, repeatable command or screen creates one Company, its organization with the same id, and one Admin.
+2. **One tour against a real Twilio number**, with its own account and a phone that belongs to the tester. Accept: a declaration, a Check-in, a Voice Confirmation, an alert with `ACK`, a delivery receipt, a refused signature and a failing messaging check have each been seen to work.
+3. **`STOP`.** See step 4.
 
 ## Steps 1 to 6
 

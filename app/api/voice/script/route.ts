@@ -10,6 +10,7 @@ import {
   verifyTwilioWebhook,
 } from "@/server/gateway/twilio-webhook";
 import { webContext } from "@/server/web-context";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * What the provider speaks when an alert call connects.
@@ -83,4 +84,5 @@ async function handle(request: Request): Promise<Response> {
   return twimlResponse(alertCallTwiml(row.body));
 }
 
-export { handle as GET, handle as POST };
+const scoped = withCompanyScope(handle);
+export { scoped as GET, scoped as POST };

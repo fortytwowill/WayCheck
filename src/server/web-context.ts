@@ -1,13 +1,14 @@
 import { systemClock, type Clock } from "./clock";
 import { getConfig, type Config } from "./config";
-import { ensureCompanyScope, getDb, type Database } from "./db/client";
+import { getDb, type Database } from "./db/client";
 import { createLogger, type Logger } from "./log";
 
 /**
  * What every web entry point (a route handler or a Console page) needs: the
  * configuration, the database, the clock and the logger. One place builds them,
  * so a route never repeats `getDb(getConfig().databaseUrl)` or hand-builds a
- * logger.
+ * logger. A route that uses it is wrapped in `withCompanyScope`, and a page
+ * calls `enterCompanyScope` first.
  *
  * Deliberately without pg-boss: starting the job queue is `webDeps`' job
  * (`./web-deps.ts`), and most routes never enqueue anything.
@@ -28,7 +29,6 @@ const globalForWeb = globalThis as typeof globalThis & {
 };
 
 export function webContext(): WebContext {
-  ensureCompanyScope();
   const config = getConfig();
   globalForWeb.__waycheckWebLog ??= createLogger(
     { level: config.logLevel, now: () => systemClock.now() },

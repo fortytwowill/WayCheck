@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  foreignKey,
   boolean,
   check,
   index,
@@ -16,6 +17,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+
+import { BUG_REPORT_RETENTION_DAYS_MIN } from "../config";
 
 /**
  * Schema per docs/DATABASE.md. Table and column names are snake_case;
@@ -173,6 +176,9 @@ export type MonitorAlertStageValue =
 /** Application role. RLS policies apply to this role; the owner role bypasses RLS. */
 export const appRole = pgRole("waycheck_app", { inherit: false });
 
+/** Better Auth's own login. Migration `0042` creates it. */
+export const authRole = pgRole("waycheck_auth").existing();
+
 const appCompanyId = sql`app.current_company_id()`;
 
 /** Policy for a table whose own `id` is the Company id. */
@@ -207,6 +213,15 @@ const appAccessPolicy = () =>
   pgPolicy("waycheck_app_access", {
     for: "all",
     to: appRole,
+    using: sql`true`,
+    withCheck: sql`true`,
+  });
+
+/** The sign-in tables belong to Better Auth's login; the app role has no policy on them. */
+const authAccessPolicy = () =>
+  pgPolicy("waycheck_auth_access", {
+    for: "all",
+    to: authRole,
     using: sql`true`,
     withCheck: sql`true`,
   });
@@ -283,6 +298,8 @@ export const person = pgTable(
     updatedAt,
   },
   (t) => [
+    // The target of the foreign keys that carry the Company.
+    unique("person_id_company_uniq").on(t.id, t.companyId),
     unique("person_company_phone_uniq").on(t.companyId, t.phone),
     index("person_company_role_idx").on(t.companyId, t.role),
     check(
@@ -301,11 +318,9 @@ export const journey = pgTable(
       .notNull()
       .references(() => company.id, { onDelete: "restrict" }),
     travellerId: uuid("traveller_id")
-      .notNull()
-      .references(() => person.id, { onDelete: "restrict" }),
+      .notNull(),
     monitorId: uuid("monitor_id")
-      .notNull()
-      .references(() => person.id, { onDelete: "restrict" }),
+      .notNull(),
     /** Written only by src/server/domain/transitions.ts. */
     state: journeyState("state").notNull().default("declaring"),
     /** Non-null only while state = 'declaring'; enforced by a check constraint. */
@@ -356,6 +371,17 @@ export const journey = pgTable(
     updatedAt,
   },
   (t) => [
+    unique("journey_id_company_uniq").on(t.id, t.companyId),
+    foreignKey({
+      name: "journey_traveller_id_company_fk",
+      columns: [t.travellerId, t.companyId],
+      foreignColumns: [person.id, person.companyId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "journey_monitor_id_company_fk",
+      columns: [t.monitorId, t.companyId],
+      foreignColumns: [person.id, person.companyId],
+    }).onDelete("restrict"),
     check(
       "journey_declaring_has_step",
       sql`(${t.state} = 'declaring') = (${t.declarationStep} is not null)`,
@@ -401,7 +427,7 @@ export const journey = pgTable(
 
 /**
  * Sleep and condition answers are sensitive, so they live apart from the
- * Journey with a delete-by date. The daily
+ * Journey, sealed (`crypto/field-seal.ts`), with a delete-by date. The daily
  * `conditions.purge` job deletes the rows past `retain_until`.
  */
 export const declaredCondition = pgTable(
@@ -410,28 +436,14 @@ export const declaredCondition = pgTable(
     journeyId: uuid("journey_id")
       .primaryKey()
       .references(() => journey.id, { onDelete: "restrict" }),
-    minutesSlept: integer("minutes_slept"),
-    physicalCondition: integer("physical_condition"),
-    mentalCondition: integer("mental_condition"),
+    minutesSlept: text("minutes_slept"),
+    physicalCondition: text("physical_condition"),
+    mentalCondition: text("mental_condition"),
     retainUntil: timestamp("retain_until", { withTimezone: true }).notNull(),
     createdAt,
     updatedAt,
   },
-  (t) => [
-    check(
-      "declared_condition_minutes_range",
-      sql`${t.minutesSlept} is null or ${t.minutesSlept} between 0 and 1440`,
-    ),
-    check(
-      "declared_condition_physical_range",
-      sql`${t.physicalCondition} is null or ${t.physicalCondition} between 1 and 3`,
-    ),
-    check(
-      "declared_condition_mental_range",
-      sql`${t.mentalCondition} is null or ${t.mentalCondition} between 1 and 3`,
-    ),
-    journeyTenantPolicy(),
-  ],
+  () => [journeyTenantPolicy()],
 ).enableRLS();
 
 export type DeclaredCondition = typeof declaredCondition.$inferSelect;
@@ -520,6 +532,7 @@ export const arrivalExtension = pgTable(
     createdAt,
   },
   (t) => [
+    unique("arrival_extension_id_journey_uniq").on(t.id, t.journeyId),
     unique("arrival_extension_journey_seq_uniq").on(t.journeyId, t.seq),
     check(
       "arrival_extension_later",
@@ -555,15 +568,9 @@ export const approval = pgTable(
       .notNull()
       .references(() => company.id, { onDelete: "restrict" }),
     journeyId: uuid("journey_id")
-      .notNull()
-      .references(() => journey.id, { onDelete: "restrict" }),
+      .notNull(),
     /** Null only on a departure Approval, which is asked about the planned times below. */
-    arrivalExtensionId: uuid("arrival_extension_id").references(
-      () => arrivalExtension.id,
-      {
-        onDelete: "restrict",
-      },
-    ),
+    arrivalExtensionId: uuid("arrival_extension_id"),
     departureAt: timestamp("departure_at", { withTimezone: true }),
     arrivalAt: timestamp("arrival_at", { withTimezone: true }),
     /** The reasons from departure-approval.ts, comma-joined. Set only with the departure times. */
@@ -571,24 +578,37 @@ export const approval = pgTable(
     /** Written only through transitionApproval. */
     state: approvalState("state").notNull().default("pending"),
     /** Who is being asked now; null only when the Approver list was empty. */
-    askedPersonId: uuid("asked_person_id").references(() => person.id, {
-      onDelete: "restrict",
-    }),
+    askedPersonId: uuid("asked_person_id"),
     /** Which ask of this Approval this is, from 1. Not the list position, which can change. */
     askedPosition: integer("asked_position"),
     askedAt: timestamp("asked_at", { withTimezone: true }),
-    decidedByPersonId: uuid("decided_by_person_id").references(
-      () => person.id,
-      {
-        onDelete: "restrict",
-      },
-    ),
+    decidedByPersonId: uuid("decided_by_person_id"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     denialCause: text("denial_cause"),
     createdAt,
     updatedAt,
   },
   (t) => [
+    foreignKey({
+      name: "approval_journey_id_company_fk",
+      columns: [t.journeyId, t.companyId],
+      foreignColumns: [journey.id, journey.companyId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "approval_arrival_extension_id_journey_fk",
+      columns: [t.arrivalExtensionId, t.journeyId],
+      foreignColumns: [arrivalExtension.id, arrivalExtension.journeyId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "approval_asked_person_id_company_fk",
+      columns: [t.askedPersonId, t.companyId],
+      foreignColumns: [person.id, person.companyId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "approval_decided_by_person_id_company_fk",
+      columns: [t.decidedByPersonId, t.companyId],
+      foreignColumns: [person.id, person.companyId],
+    }).onDelete("restrict"),
     unique("approval_extension_uniq").on(t.arrivalExtensionId),
     check(
       "approval_denial_cause_values",
@@ -628,8 +648,7 @@ export const fallback = pgTable(
       .notNull()
       .references(() => company.id, { onDelete: "restrict" }),
     personId: uuid("person_id")
-      .notNull()
-      .references(() => person.id, { onDelete: "restrict" }),
+      .notNull(),
     /** 1-based. Position 1 is the Monitor (or Approver); positions 2 and up are Fallbacks. */
     position: integer("position").notNull(),
     ladder: fallbackLadder("ladder").notNull().default("monitor"),
@@ -637,6 +656,11 @@ export const fallback = pgTable(
     updatedAt,
   },
   (t) => [
+    foreignKey({
+      name: "fallback_person_id_company_fk",
+      columns: [t.personId, t.companyId],
+      foreignColumns: [person.id, person.companyId],
+    }).onDelete("restrict"),
     // One person per position, and nobody twice: a list with a gap or a repeat
     unique("fallback_company_ladder_position_uniq").on(
       t.companyId,
@@ -677,8 +701,7 @@ export const monitorAlert = pgTable(
       .notNull()
       .references(() => company.id, { onDelete: "restrict" }),
     journeyId: uuid("journey_id")
-      .notNull()
-      .references(() => journey.id, { onDelete: "restrict" }),
+      .notNull(),
     /** One of MONITOR_ALERT_PURPOSES. */
     purpose: text("purpose").notNull(),
     /** The producer's first-message key. Unique per Company, so an origin alerts once. */
@@ -697,12 +720,7 @@ export const monitorAlert = pgTable(
     everDelivered: boolean("ever_delivered").notNull().default(false),
     acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
     /** Set instead of the user id when the Monitor acknowledged by SMS. */
-    acknowledgedByPersonId: uuid("acknowledged_by_person_id").references(
-      () => person.id,
-      {
-        onDelete: "restrict",
-      },
-    ),
+    acknowledgedByPersonId: uuid("acknowledged_by_person_id"),
     /** Set instead of the person id when the Console acknowledged. */
     acknowledgedByUserId: text("acknowledged_by_user_id").references(
       () => authUser.id,
@@ -717,6 +735,17 @@ export const monitorAlert = pgTable(
     updatedAt,
   },
   (t) => [
+    unique("monitor_alert_id_company_uniq").on(t.id, t.companyId),
+    foreignKey({
+      name: "monitor_alert_journey_id_company_fk",
+      columns: [t.journeyId, t.companyId],
+      foreignColumns: [journey.id, journey.companyId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "monitor_alert_acknowledged_by_person_id_company_fk",
+      columns: [t.acknowledgedByPersonId, t.companyId],
+      foreignColumns: [person.id, person.companyId],
+    }).onDelete("restrict"),
     unique("monitor_alert_company_origin_uniq").on(t.companyId, t.originKey),
     index("monitor_alert_company_journey_idx").on(t.companyId, t.journeyId),
     check("monitor_alert_id_range", sql`${t.id} between 1 and 2147483647`),
@@ -753,14 +782,10 @@ export const messageLog = pgTable(
       .notNull()
       .references(() => company.id, { onDelete: "restrict" }),
     /** Null for an unknown sender, whose text is recorded with an empty body and ignored. */
-    personId: uuid("person_id").references(() => person.id, {
-      onDelete: "restrict",
-    }),
+    personId: uuid("person_id"),
     /** E.164 recipient for an outbound text to someone not enrolled yet (an enrolment invitation). Null when person_id names the recipient. */
     toPhone: text("to_phone"),
-    journeyId: uuid("journey_id").references(() => journey.id, {
-      onDelete: "restrict",
-    }),
+    journeyId: uuid("journey_id"),
     direction: messageDirection("direction").notNull(),
     /** Defaults to `sms`: every row written before voice existed was one. */
     channel: messageChannel("channel").notNull().default("sms"),
@@ -769,12 +794,7 @@ export const messageLog = pgTable(
     body: text("body").notNull(),
     status: messageStatus("status").notNull(),
     /** The Monitor alert this row is an attempt for; null on unlinked and legacy rows. */
-    monitorAlertId: integer("monitor_alert_id").references(
-      () => monitorAlert.id,
-      {
-        onDelete: "restrict",
-      },
-    ),
+    monitorAlertId: integer("monitor_alert_id"),
     /** Which step of that alert's ladder this attempt is. Always paired with `monitorAlertId`. */
     monitorAlertStep: integer("monitor_alert_step"),
     /** Twilio SID, or a synthetic one from the simulator. */
@@ -787,6 +807,21 @@ export const messageLog = pgTable(
     updatedAt,
   },
   (t) => [
+    foreignKey({
+      name: "message_log_person_id_company_fk",
+      columns: [t.personId, t.companyId],
+      foreignColumns: [person.id, person.companyId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "message_log_journey_id_company_fk",
+      columns: [t.journeyId, t.companyId],
+      foreignColumns: [journey.id, journey.companyId],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "message_log_monitor_alert_id_company_fk",
+      columns: [t.monitorAlertId, t.companyId],
+      foreignColumns: [monitorAlert.id, monitorAlert.companyId],
+    }).onDelete("restrict"),
     // Inbound dedupe: a repeat provider SID violates this, which the handler
     // reads as "already processed".
     uniqueIndex("message_log_provider_sid_uniq")
@@ -869,13 +904,16 @@ export const enrolment = pgTable(
       onDelete: "restrict",
     }),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
-    personId: uuid("person_id").references(() => person.id, {
-      onDelete: "restrict",
-    }),
+    personId: uuid("person_id"),
     createdAt,
     updatedAt,
   },
   (t) => [
+    foreignKey({
+      name: "enrolment_person_id_company_fk",
+      columns: [t.personId, t.companyId],
+      foreignColumns: [person.id, person.companyId],
+    }).onDelete("restrict"),
     unique("enrolment_token_uniq").on(t.tokenHash),
     check(
       "enrolment_has_contact",
@@ -1029,8 +1067,7 @@ export const incident = pgTable(
       .notNull()
       .references(() => company.id, { onDelete: "restrict" }),
     journeyId: uuid("journey_id")
-      .notNull()
-      .references(() => journey.id, { onDelete: "restrict" }),
+      .notNull(),
     /** Written only by src/server/domain/transitions.ts. */
     state: incidentState("state").notNull().default("open"),
     /** What the Traveller said happened, chosen from a numbered list. Null until they answer. */
@@ -1050,6 +1087,11 @@ export const incident = pgTable(
     updatedAt,
   },
   (t) => [
+    foreignKey({
+      name: "incident_journey_id_company_fk",
+      columns: [t.journeyId, t.companyId],
+      foreignColumns: [journey.id, journey.companyId],
+    }).onDelete("restrict"),
     uniqueIndex("incident_one_open_per_journey")
       .on(t.journeyId)
       .where(sql`${t.state} = 'open'`),
@@ -1145,7 +1187,21 @@ export const authUser = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
-  (t) => [uniqueIndex("auth_user_email_uniq").on(t.email), appAccessPolicy()],
+  (t) => [
+    uniqueIndex("auth_user_email_uniq").on(t.email),
+    authAccessPolicy(),
+    // The Console shows names and addresses (column grants keep the rest away)
+    // of the current Company's members, and of whoever its records name, a
+    // person removed since included. Each subquery runs under that table's policy.
+    pgPolicy("waycheck_app_read", {
+      for: "select",
+      to: appRole,
+      using: sql`exists (select 1 from auth_member m where m.user_id = auth_user.id)
+        or exists (select 1 from journey j where j.closed_by_user_id = auth_user.id)
+        or exists (select 1 from arrival_extension e where e.requested_by_user_id = auth_user.id)
+        or exists (select 1 from enrolment n where n.invited_by_user_id = auth_user.id)`,
+    }),
+  ],
 ).enableRLS();
 
 export const authSession = pgTable(
@@ -1167,7 +1223,7 @@ export const authSession = pgTable(
   },
   (t) => [
     uniqueIndex("auth_session_token_uniq").on(t.token),
-    appAccessPolicy(),
+    authAccessPolicy(),
   ],
 ).enableRLS();
 
@@ -1196,7 +1252,7 @@ export const authAccount = pgTable(
   },
   (t) => [
     uniqueIndex("auth_account_provider_uniq").on(t.providerId, t.accountId),
-    appAccessPolicy(),
+    authAccessPolicy(),
   ],
 ).enableRLS();
 
@@ -1210,7 +1266,7 @@ export const authVerification = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
-  () => [appAccessPolicy()],
+  () => [authAccessPolicy()],
 ).enableRLS();
 
 /**
@@ -1251,8 +1307,16 @@ export const authMember = pgTable(
   },
   (t) => [
     uniqueIndex("auth_member_org_user_uniq").on(t.organizationId, t.userId),
-    index("auth_member_user_idx").on(t.userId),
+    // One Company per login: the Console serves a person from one membership.
+    uniqueIndex("auth_member_user_uniq").on(t.userId),
     authOrganizationIdPolicy(),
+    // Admins are removed by the database owner, never by the app.
+    pgPolicy("no_admin_delete", {
+      as: "restrictive",
+      for: "delete",
+      to: appRole,
+      using: sql`role <> 'admin'`,
+    }),
   ],
 ).enableRLS();
 
@@ -1304,7 +1368,18 @@ export const bugReport = pgTable(
     ipAddress: text("ip_address").notNull(),
     createdAt,
   },
-  () => [appAccessPolicy()],
+  () => [
+    appAccessPolicy(),
+    // The purge needs DELETE; this keeps SQL run as the app from erasing new reports.
+    pgPolicy("bug_report_delete_floor", {
+      as: "restrictive",
+      for: "delete",
+      to: appRole,
+      using: sql.raw(
+        `created_at < now() - interval '${BUG_REPORT_RETENTION_DAYS_MIN} days'`,
+      ),
+    }),
+  ],
 ).enableRLS();
 
 export type BugReport = typeof bugReport.$inferSelect;

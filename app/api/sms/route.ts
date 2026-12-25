@@ -5,6 +5,7 @@ import { companyIdBySmsNumber } from "@/server/db/repo/company-scope";
 import { handleInbound } from "@/server/inbound/handle-inbound";
 import { webContext } from "@/server/web-context";
 import { webDeps } from "@/server/web-deps";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * Twilio's inbound SMS webhook: the only way a real text enters Waycheck.
@@ -34,7 +35,7 @@ const inboundSchema = z.object({
   Body: z.string(),
 });
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const context = webContext();
   const verified = await verifyTwilioWebhook(
     request,
@@ -71,3 +72,5 @@ export async function POST(request: Request): Promise<Response> {
 
   return new Response(null, { status: 204 });
 }
+
+export const POST = withCompanyScope(handlePost);

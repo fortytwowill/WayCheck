@@ -4,6 +4,7 @@ import { requestCheckAndWait } from "@/server/console/watchdog-check";
 import { webContext } from "@/server/web-context";
 import { readLiveBoard } from "@/server/db/repo/live-board";
 import { systemClock } from "@/server/clock";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * The Live Board's data (`SPEC.md` Reliability 7), served only to Monitors,
@@ -21,7 +22,7 @@ export const dynamic = "force-dynamic";
 
 const BOARD_REFUSAL = "the Live Board is for Monitors, Approvers and Admins";
 
-export async function GET(request: Request): Promise<Response> {
+async function handleGet(request: Request): Promise<Response> {
   const { db } = webContext();
   const now = systemClock.now();
 
@@ -32,7 +33,7 @@ export async function GET(request: Request): Promise<Response> {
   return noStoreJson(board);
 }
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const { db } = webContext();
 
   const gate = await consoleGate(request, db, systemClock.now(), {
@@ -44,3 +45,6 @@ export async function POST(request: Request): Promise<Response> {
   const board = await readLiveBoard(db, systemClock.now(), gate.companyId);
   return noStoreJson({ ...board, watchdogAnswered });
 }
+
+export const GET = withCompanyScope(handleGet);
+export const POST = withCompanyScope(handlePost);

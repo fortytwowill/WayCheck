@@ -7,6 +7,7 @@ import { PG_INT_MAX } from "@/server/db/schema";
 import { acknowledgeMonitorAlert } from "@/server/monitor-alerts";
 import { noStoreJson } from "@/server/web-response";
 import { webContext } from "@/server/web-context";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * A Monitor or Admin says they are calling about one Monitor alert (Issue C2a).
@@ -27,7 +28,7 @@ function parseAlertId(raw: string): number | undefined {
   return Number.isInteger(id) && id >= 1 && id <= PG_INT_MAX ? id : undefined;
 }
 
-export async function POST(
+async function handlePost(
   request: Request,
   { params }: { params: Promise<{ journeyId: string; alertId: string }> },
 ): Promise<Response> {
@@ -69,3 +70,5 @@ export async function POST(
       return noStoreJson(NOT_FOUND, 404);
   }
 }
+
+export const POST = withCompanyScope(handlePost);

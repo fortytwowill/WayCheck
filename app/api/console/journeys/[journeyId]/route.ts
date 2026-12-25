@@ -9,6 +9,7 @@ import { readJourneyDetail } from "@/server/db/repo/journey-detail";
 import { findEmergencyContactForJourney } from "@/server/db/repo/person";
 import { buildJourneyTimeline } from "@/server/domain/journey-timeline";
 import { OUTCOME_LABELS, reportOutcome } from "@/server/domain/report";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * One Journey's Timeline, for Monitors, Approvers and Admins of its own Company.
@@ -18,11 +19,11 @@ import { OUTCOME_LABELS, reportOutcome } from "@/server/domain/report";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(
+async function handleGet(
   request: Request,
   { params }: { params: Promise<{ journeyId: string }> },
 ): Promise<Response> {
-  const { db } = webContext();
+  const { config, db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), {
     refusal: "Journey timelines are for Monitors, Approvers and Admins",
   });
@@ -56,7 +57,12 @@ export async function GET(
     closedByName: j.closedByName,
     closeNote: j.closeNote,
     emergencyContact: canActOnJourneys(access.role)
-      ? await findEmergencyContactForJourney(db, id.data, access.companyId)
+      ? await findEmergencyContactForJourney(
+          db,
+          config,
+          id.data,
+          access.companyId,
+        )
       : null,
     timeline: buildJourneyTimeline(detail).map((e) => ({
       ...e,
@@ -64,3 +70,5 @@ export async function GET(
     })),
   });
 }
+
+export const GET = withCompanyScope(handleGet);

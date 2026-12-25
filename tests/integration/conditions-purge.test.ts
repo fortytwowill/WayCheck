@@ -7,6 +7,7 @@ import { getDb } from "@/server/db/client";
 import { upsertDeclaredCondition } from "@/server/db/repo/declared-condition";
 import { selectJourneySummaries } from "@/server/db/repo/report";
 import {
+  bugReport,
   company,
   declaredCondition,
   journey,
@@ -87,6 +88,8 @@ async function finishedJourney(
     .returning();
   await upsertDeclaredCondition(
     harness.db,
+    harness.config,
+    row!.companyId,
     row!.id,
     { minutesSlept: 420, physicalCondition: 1, mentalCondition: 2 },
     at,
@@ -152,5 +155,29 @@ describe("conditions.purge", () => {
     expect(reported.map((row) => row.journeyId).sort()).toEqual(
       [old, oldElsewhere, recent].sort(),
     );
+  });
+});
+
+describe("bug reports", () => {
+  // protects: a bug report is kept for the retention period and not longer
+  // fails_when: an old one survives, a newer one is deleted, or the job cannot
+  //   delete as the role the worker connects with
+  it("are deleted once older than BUG_REPORT_RETENTION_DAYS", async () => {
+    const report = (description: string, age: number) => ({
+      description,
+      route: "/console/live-board",
+      ipAddress: "203.0.113.7",
+      createdAt: new Date(DECLARED.getTime() - age),
+    });
+    const limit = harness.config.bugReportRetentionDays * MS_PER_DAY;
+    await harness.db
+      .insert(bugReport)
+      .values([report("older", limit + 1), report("at the limit", limit)]);
+
+    await purge();
+
+    const left = await harness.db.select().from(bugReport);
+    expect(left.map((row) => row.description)).toEqual(["at the limit"]);
+    expect(harness.config.bugReportRetentionDays).toBe(90);
   });
 });

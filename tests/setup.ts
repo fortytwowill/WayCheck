@@ -16,3 +16,14 @@ if (existsSync(".env")) {
 // shell must not receive test noise. Tests that exercise the reporter pass a
 // loopback DSN to it directly.
 delete process.env.SENTRY_DSN;
+
+// Sensitive columns are sealed in every test, as production requires.
+process.env.WAYCHECK_CREDENTIALS_KEY ??=
+  "test-credentials-key-0123456789" + "abcdef";
+
+// Sign-in connects with its own login. A test never uses the developer's database.
+if (process.env.AUTH_DATABASE_URL_TEST) {
+  process.env.AUTH_DATABASE_URL = process.env.AUTH_DATABASE_URL_TEST;
+} else {
+  delete process.env.AUTH_DATABASE_URL;
+}

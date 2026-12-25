@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { CONSOLE_JSON_MAX_BYTES, getConfig } from "../config";
+import { authSecret } from "../crypto/session-token";
 import { setCompanyContext, type Executor } from "../db/client";
 import { BodyTooLargeError, readBoundedJson } from "../http-body";
 import { bodyTooLarge, noStoreJson } from "../web-response";
@@ -56,7 +57,10 @@ export async function consoleGate(
       403,
     );
   }
-  const token = sessionTokenFromCookieHeader(request.headers.get("cookie"));
+  const token = sessionTokenFromCookieHeader(
+    request.headers.get("cookie"),
+    authSecret(getConfig()),
+  );
   const access = await resolveBoardAccess(exec, token, now);
   const refused: BoardAccess =
     access.allowed && adminOnly && !isAdmin(access.role)

@@ -15,7 +15,7 @@ import Link from "next/link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { systemClock } from "@/server/clock";
 import { hashEnrolmentToken } from "@/server/crypto/enrolment-token";
-import { setCompanyContext } from "@/server/db/client";
+import { enterCompanyScope, setCompanyContext } from "@/server/db/client";
 import { companyIdByEnrolmentTokenHash } from "@/server/db/repo/company-scope";
 import { webContext } from "@/server/web-context";
 import { findEnrolmentByTokenHash } from "@/server/db/repo/enrolment";
@@ -41,6 +41,7 @@ export default async function EnrolPage({
 }: {
   params: Promise<{ token: string }>;
 }) {
+  enterCompanyScope();
   const { token } = await params;
   const { db } = webContext();
   const tokenHash = hashEnrolmentToken(token);

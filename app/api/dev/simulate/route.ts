@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import { setCompanyContext } from "@/server/db/client";
+import { setCompanyContext, withCompanyScope } from "@/server/db/client";
 import { companyIdByPersonId } from "@/server/db/repo/company-scope";
 import { devDeps } from "@/dev/deps";
 import { devLogger, devRouteDenial } from "@/dev/guard";
@@ -44,7 +44,7 @@ function syntheticSid(): string {
   return `dev-console-${randomUUID()}`;
 }
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const denial = devRouteDenial(request);
   if (denial) return denial;
   // Block cross-site form submissions: a malicious page the developer visits
@@ -132,3 +132,5 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 }
+
+export const POST = withCompanyScope(handlePost);

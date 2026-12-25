@@ -26,8 +26,11 @@ app container gets it through `env_file`.
 | `WAYCHECK_TAG`                                                        | image tag to build or run, for example the commit hash                                                                           |
 | `POSTGRES_PASSWORD`                                                   | database owner password, for the migrate service                                                                                 |
 | `APP_DB_PASSWORD`                                                     | password of the app login `waycheck_app` (`openssl rand -hex 24`)                                                                |
+| `AUTH_DB_PASSWORD`                                                    | password of the sign-in login `waycheck_auth` (`openssl rand -hex 24`)                                                           |
+| `WORKER_DB_PASSWORD`                                                  | password of the queue login `waycheck_worker` (`openssl rand -hex 24`)                                                           |
 | `BETTER_AUTH_SECRET`                                                  | at least 32 characters (`openssl rand -hex 32`)                                                                                  |
-| `WAYCHECK_CREDENTIALS_KEY`                                            | at least 16 characters; generate with `openssl rand -base64 32`. Changing it makes every stored Company credential unreadable    |
+| `WAYCHECK_CREDENTIALS_KEY`                                            | required, at least 16 characters; `openssl rand -base64 32`. Seals Company credentials and sensitive data; see "The credentials key"|
+| `BUG_REPORT_RETENTION_DAYS`                                           | optional; days a bug report is kept, 90 when unset, at least 30                                                                 |
 | `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go. To sign in, this address needs a Console user like anybody else                                    |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` | Resend: `smtp.resend.com`, `465`, `true`, `resend`, the API key (ADR 0009)                                                       |
 | `MAIL_FROM`                                                           | sender address on a domain verified in Resend                                                                                    |
@@ -38,7 +41,11 @@ app container gets it through `env_file`.
 | `SMS_PROVIDER`                                                        | `fake` until Twilio is wired and reviewed                                                                                        |
 
 `NODE_ENV=production` and `DEV_TOOLS_ENABLED=false` are set in the compose file
-and cannot be overridden by the env file. The web service publishes port 3000 on
+and cannot be overridden by the env file. So are blank values, in `web`, `worker`
+and `watchdog`, for `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `AUTH_DB_PASSWORD`,
+`WORKER_DB_PASSWORD` and the `MIGRATION_` URLs: only `db` and `migrate` receive
+the database owner's secrets. A new owner secret in the env file needs the same
+blank line. The web service publishes port 3000 on
 `127.0.0.1` only (`WEB_PORT` changes host port); whatever terminates HTTPS on
 the host forwards to it. Generate `BUG_REPORT_PROXY_SECRET` with
 `openssl rand -hex 32` and configure that same value in the web environment
@@ -61,6 +68,35 @@ another origin needs that origin added to the policy first.
 
 No route reads a body over 4 MiB (`src/server/config.ts`), so the proxy can refuse
 anything larger.
+
+## A database on another machine
+
+The bundled `db` service is reached over the compose network and needs no TLS.
+For a database elsewhere, put `?sslmode=verify-full` on every database URL
+(`DATABASE_URL`, `AUTH_DATABASE_URL`, `WORKER_DATABASE_URL` and
+`MIGRATION_DATABASE_URL`), and `&sslrootcert=<path>` as well when the server's
+certificate comes from a private authority. For a remote host, production and the
+migrate step accept only `verify-full`, `verify-ca` together with `sslrootcert`,
+or `disable`, which sends everything in clear text on purpose (inside a private
+tunnel, for example). `require` and `prefer` are refused: the app's driver
+encrypts with them but does not check the certificate.
+
+## The credentials key
+
+`WAYCHECK_CREDENTIALS_KEY` seals each Company's service keys, and the emergency
+contacts and sleep and condition answers, so that a database dump does not show
+them. Production refuses to start without it, and the migrate step needs it to
+seal what was stored before.
+
+- Keep a copy of it apart from the database dumps: a dump and its key together
+  are as readable as the database.
+- Restoring a dump needs the key the dump was written with.
+- Losing it loses the sealed values for good: Companies enter their keys again,
+  and emergency contacts and condition answers cannot be recovered.
+- Changing it has the same effect. There is no rotation yet.
+
+The migrate step refuses, before changing anything, a key shorter than 16
+characters or one that does not open what is already sealed.
 
 ## Build
 
@@ -85,15 +121,23 @@ build from a checkout on an APFS disk.
 $P exec -T db pg_dump -U waycheck -Fc waycheck > waycheck-$(date +%Y%m%d-%H%M%S).dump
 ```
 
-Restore, only on purpose and only into a stopped app. A dump carries the grants
-but not the `waycheck_app` role, so in a new cluster create the role first:
+Restore, only on purpose and only into a stopped app, and always into an empty
+database. `pg_restore --clean` cannot undo a migration: the dump does not know
+the constraints and functions added after it, so old and new data end up mixed.
 
 ```bash
 $P stop web worker watchdog
-# New cluster only:
+$P up -d db
+# New cluster only: a dump carries the grants but not the roles.
 $P --profile migrate run --rm migrate bun run db:migrate --roles-only
-$P exec -T db pg_restore -U waycheck -d waycheck --clean --if-exists < waycheck-<date>.dump
+# Deletes the current database. Make sure the dump file is complete first.
+$P exec -T db dropdb -U waycheck --force waycheck
+$P exec -T db createdb -U waycheck waycheck
+$P exec -T db pg_restore -U waycheck -d waycheck --single-transaction < waycheck-<date>.dump
 ```
+
+`pg_restore` ends without output. Any error means nothing was restored: the
+database is then empty, so fix the cause and run the last command again.
 
 ## Migrate
 
@@ -105,12 +149,25 @@ $P --profile migrate run --rm migrate
 ```
 
 The migrate service connects as the database owner (`MIGRATION_DATABASE_URL`)
-and also sets the password of `waycheck_app`, the login web, worker and watchdog
-use. They refuse to start as anyone else.
+and also sets the passwords of the app's logins: `waycheck_app`, which web,
+worker and watchdog use (they refuse to start as anyone else);
+`waycheck_auth`, which only web gets, as `AUTH_DATABASE_URL`, and which alone can
+read sessions and sign-in links; and `waycheck_worker`, which only the worker gets,
+as `WORKER_DATABASE_URL`, to run the job queue.
 
-Upgrading from a release where the app connected as the owner: add
-`APP_DB_PASSWORD` to `.env.production`, run the migrate service, then start the
-new images.
+Upgrading from an earlier release: add `APP_DB_PASSWORD`, `AUTH_DB_PASSWORD`,
+`WORKER_DB_PASSWORD` and `WAYCHECK_CREDENTIALS_KEY` to `.env.production`, take a
+dump, stop `web`, `worker` and `watchdog`, run the migrate service, then start
+the new images. Nobody is signed out. An image from before these changes does not
+work against the migrated database.
+
+A login now belongs to one Company only. The migrate step stops, changing
+nothing, when one already has two; this lists them:
+
+```bash
+$P exec -T db psql -U waycheck -d waycheck -c \
+  'select user_id from auth_member group by 1 having count(*) > 1;'
+```
 
 Never run `scripts/seed.ts` in production: it writes test people.
 
@@ -167,8 +224,8 @@ $OLD exec -T db pg_restore --list < "$dump" > /dev/null
 $NEW up -d db
 ```
 
-4. Restore into the empty database without `--clean`. Create the app role first;
-   the dump does not carry it:
+4. Restore into the empty database without `--clean`. Create the app's roles
+   first; the dump does not carry them:
 
 ```bash
 $NEW --profile migrate run --rm migrate bun run db:migrate --roles-only
@@ -219,7 +276,8 @@ those moments signs in once more. Stop `web` before migrating to avoid it.
 
 ## Rollback
 
-Set `WAYCHECK_TAG` back to the previous tag, then:
+When no migration ran between the two releases, set `WAYCHECK_TAG` back to the
+previous tag, then:
 
 ```bash
 $P up -d --no-build web worker watchdog
@@ -228,6 +286,25 @@ $P up -d --no-build web worker watchdog
 The schema is never rolled back automatically. Drizzle migrations only move
 forward; an older image runs against a newer schema only if the migrations in
 between were additive. Otherwise restore the dump taken before the migration.
+
+### Across migrations `0042` to `0052`
+
+An image from before them cannot sign anybody in, run the job queue or read
+condition answers and emergency contacts on the migrated database, and the newer
+compose file does not suit it. Restore the dump taken before the migration, and
+run the older image with its own compose file. What was written since the dump is
+lost.
+
+1. Restore the dump as in "Backup before every migration": stop `web`, `worker`
+   and `watchdog`, drop and recreate the `waycheck` database, then `pg_restore`
+   without `--clean`. The roles exist already.
+2. Set `WAYCHECK_TAG` back to the previous tag in `.env.production`.
+3. Start the previous images with the compose file of that release:
+
+```bash
+git show <previous commit>:docker-compose.prod.yml > docker-compose.rollback.yml
+kiri compose --env-file .env.production -f docker-compose.rollback.yml up -d --no-build web worker watchdog
+```
 
 Changes an image from before them does not know:
 
@@ -263,11 +340,3 @@ Warning: `src/server/tz-guard.ts` makes every process refuse to start when its
 offsets differ from the recorded baseline. Clearing it accepts the new data, so
 do it only after a deliberate data change, with all three services stopped, and
 re-check upcoming Check-in times afterwards (`docs/TESTING.md`).
-
-## Known issue: session cookie over HTTPS
-
-With an `https://` `PUBLIC_BASE_URL`, Better Auth names the session cookie
-`__Secure-better-auth.session_token`. `sessionTokenFromCookieHeader` in
-`src/server/console/access.ts` reads only `better-auth.session_token`, so every
-Console gate answers "no session" behind HTTPS. Fix it before the first HTTPS
-deployment.

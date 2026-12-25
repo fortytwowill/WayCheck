@@ -1,9 +1,13 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { Executor } from "../db/client";
 import { consoleMembershipForUser } from "../db/repo/company-scope";
-import { hashSessionToken } from "../crypto/session-token";
-import { authSession, authUser } from "../db/schema";
+import { toDate, type RawTimestamp } from "../db/repo/raw-timestamp";
+import {
+  hashSessionToken,
+  tokenFromSignedCookie,
+} from "../crypto/session-token";
+import { authUser } from "../db/schema";
 
 /**
  * The Console's role gate (`SPEC.md` UI): the Live Board is for Monitors,
@@ -58,22 +62,26 @@ export function needsSignIn(
   return access.reason === "no_session" || access.reason === "expired";
 }
 
-/** Reads Better Auth's session cookie out of a request's Cookie header. */
+/** Better Auth adds the prefix behind HTTPS. */
+const SESSION_COOKIES = [
+  "__Secure-better-auth.session_token",
+  "better-auth.session_token",
+];
+
+/**
+ * The session token in a request's Cookie header, only if Better Auth signed it.
+ * The database stores a hash of the bare token.
+ */
 export function sessionTokenFromCookieHeader(
   header: string | null,
+  secret: string,
 ): string | undefined {
   if (!header) return undefined;
-  for (const part of header.split(";")) {
-    const [name, ...rest] = part.trim().split("=");
-    if (name === "better-auth.session_token") {
-      // The cookie carries `<token>.<hmac-signature>`, URL-encoded. The
-      // database stores a hash of the bare token, so decode and strip the
-      // signature.
-      try {
-        return decodeURIComponent(rest.join("=")).split(".")[0];
-      } catch {
-        return undefined;
-      }
+  const parts = header.split(";").map((part) => part.trim());
+  for (const name of SESSION_COOKIES) {
+    const found = parts.find((part) => part.startsWith(`${name}=`));
+    if (found) {
+      return tokenFromSignedCookie(found.slice(name.length + 1), secret);
     }
   }
   return undefined;
@@ -85,12 +93,18 @@ export async function findSession(
   sessionToken: string,
 ): Promise<{ readonly userId: string; readonly expiresAt: Date } | undefined> {
   try {
-    const [session] = await exec
-      .select({ userId: authSession.userId, expiresAt: authSession.expiresAt })
-      .from(authSession)
-      .where(eq(authSession.token, hashSessionToken(sessionToken)))
-      .limit(1);
-    return session;
+    const [session] = await exec.execute<{
+      user_id: string;
+      expires_at: RawTimestamp;
+    }>(
+      sql`select user_id, expires_at from app.session_by_token_hash(${hashSessionToken(sessionToken)})`,
+    );
+    return (
+      session && {
+        userId: session.user_id,
+        expiresAt: toDate(session.expires_at),
+      }
+    );
   } catch (error: unknown) {
     // The query error carries its bound value, here the hash of a live
     // credential, and Next.js prints an uncaught error itself. Only the

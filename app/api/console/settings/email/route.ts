@@ -11,6 +11,7 @@ import {
   upsertCredentialFields,
 } from "@/server/db/repo/credential";
 import { isUsableFromAddress } from "@/server/domain/email-address";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * The Company's own Resend key and From address (`docs/adr/0010`), for mail
@@ -38,7 +39,7 @@ const EmailBody = z.object({
     .optional(),
 });
 
-export async function PUT(request: Request): Promise<Response> {
+async function handlePut(request: Request): Promise<Response> {
   const { config, db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), ADMIN_ONLY);
   if (access instanceof Response) return access;
@@ -75,3 +76,5 @@ export async function PUT(request: Request): Promise<Response> {
   );
   return noStoreJson(emailSummary(await findCredential(db, access.companyId)));
 }
+
+export const PUT = withCompanyScope(handlePut);

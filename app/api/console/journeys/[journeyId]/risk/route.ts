@@ -14,6 +14,7 @@ import {
   SourceCheckResultSchema,
   type SourceCheckResult,
 } from "@/server/domain/source-check";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * One Traveller's risk evaluation (`docs/adr/0011`), for Monitors, Approvers and
@@ -27,11 +28,11 @@ export const dynamic = "force-dynamic";
 
 const NOT_FOUND = { error: "No such Journey" };
 
-export async function GET(
+async function handleGet(
   request: Request,
   { params }: { params: Promise<{ journeyId: string }> },
 ): Promise<Response> {
-  const { db, log } = webContext();
+  const { config, db, log } = webContext();
   const now = systemClock.now();
 
   const access = await consoleGate(request, db, now, {
@@ -47,7 +48,7 @@ export async function GET(
 
   const [traveller, condition, company, stored] = await Promise.all([
     findPersonById(db, journey.companyId, journey.travellerId),
-    findDeclaredCondition(db, journey.id),
+    findDeclaredCondition(db, config, journey.companyId, journey.id),
     findCompanyById(db, journey.companyId),
     findSourceCheck(db, journey.id),
   ]);
@@ -101,3 +102,5 @@ export async function GET(
     rows: evaluation.rows,
   });
 }
+
+export const GET = withCompanyScope(handleGet);

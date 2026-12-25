@@ -14,10 +14,12 @@ import {
   findSession,
   sessionTokenFromCookieHeader,
 } from "@/server/console/access";
+import { authSecret } from "@/server/crypto/session-token";
 import { BodyTooLargeError, readBoundedJson } from "@/server/http-body";
 import { createMailer } from "@/server/mail/create-mailer";
 import { webContext } from "@/server/web-context";
 import { bodyTooLarge, noStoreJson } from "@/server/web-response";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * Stores a screenshot, route and user agent, at most five per trusted proxy IP
@@ -55,7 +57,7 @@ async function sessionUserId(
     : null;
 }
 
-export async function POST(request: Request): Promise<Response> {
+async function handlePost(request: Request): Promise<Response> {
   const { config, db, clock, log } = webContext();
   const address = clientAddress(request, config.bugReportProxySecret);
   if (address.kind === "untrusted") {
@@ -100,7 +102,10 @@ export async function POST(request: Request): Promise<Response> {
   const userAgent = request.headers.get("user-agent");
   const reporterUserId = await sessionUserId(
     db,
-    sessionTokenFromCookieHeader(request.headers.get("cookie")),
+    sessionTokenFromCookieHeader(
+      request.headers.get("cookie"),
+      authSecret(config),
+    ),
     now,
   );
 
@@ -168,3 +173,5 @@ export async function POST(request: Request): Promise<Response> {
 
   return noStoreJson({ id: report.id }, 201);
 }
+
+export const POST = withCompanyScope(handlePost);

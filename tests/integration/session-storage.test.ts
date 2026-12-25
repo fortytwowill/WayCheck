@@ -10,7 +10,7 @@ import {
   resolveBoardAccess,
   sessionTokenFromCookieHeader,
 } from "@/server/console/access";
-import { hashSessionToken } from "@/server/crypto/session-token";
+import { authSecret, hashSessionToken } from "@/server/crypto/session-token";
 import {
   authMember,
   authOrganization,
@@ -25,7 +25,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
-import { insertSession } from "./support/session";
+import { insertSession, sessionCookie } from "./support/session";
 
 /**
  * card:
@@ -109,7 +109,7 @@ const get = (path: string, cookie: string) =>
 const access = (cookie: string) =>
   resolveBoardAccess(
     harness.db,
-    sessionTokenFromCookieHeader(cookie),
+    sessionTokenFromCookieHeader(cookie, authSecret(harness.config)),
     new Date(),
   );
 
@@ -134,7 +134,8 @@ async function signIn(): Promise<string> {
   return cookie?.split(";")[0] ?? "";
 }
 
-const tokenOf = (cookie: string) => sessionTokenFromCookieHeader(cookie) ?? "";
+const tokenOf = (cookie: string) =>
+  sessionTokenFromCookieHeader(cookie, authSecret(harness.config)) ?? "";
 
 /** Everything the auth tables hold, as text. */
 const stored = async () =>
@@ -222,9 +223,10 @@ describe("a session from sign-in to sign-out", () => {
   it("does not take the stored value for a token", async () => {
     await signIn();
     const [row] = await rows();
-    expect(
-      await access(`better-auth.session_token=${row?.token ?? ""}.signature`),
-    ).toEqual({ allowed: false, reason: "no_session" });
+    expect(await access(sessionCookie(row?.token ?? ""))).toEqual({
+      allowed: false,
+      reason: "no_session",
+    });
   });
 
   // protects: no endpoint reports success for something it could not do

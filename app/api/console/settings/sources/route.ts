@@ -11,6 +11,7 @@ import {
   upsertCredentialFields,
   type CredentialFields,
 } from "@/server/db/repo/credential";
+import { withCompanyScope } from "@/server/db/client";
 
 /**
  * Outside-service keys (Google Maps, the road-condition feeds) and the DriveBC
@@ -40,7 +41,7 @@ const SourcesBody = z
     "Nothing to save.",
   );
 
-export async function PUT(request: Request): Promise<Response> {
+async function handlePut(request: Request): Promise<Response> {
   const { config, db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), ADMIN_ONLY);
   if (access instanceof Response) return access;
@@ -74,3 +75,5 @@ export async function PUT(request: Request): Promise<Response> {
     sourcesSummary(await findCredential(db, access.companyId)),
   );
 }
+
+export const PUT = withCompanyScope(handlePut);

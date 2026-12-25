@@ -37,10 +37,13 @@ export interface DbHandle {
   close(): Promise<void>;
 }
 
-export type DbRole = "app" | "owner";
+export type DbRole = "app" | "auth" | "owner";
 
 export interface DbOptions {
-  /** `app` (default) uses `waycheck_app`; `owner` bypasses RLS for setup and tests. */
+  /**
+   * `app` (default) uses `waycheck_app`; `auth` is Better Auth's own login, for
+   * an AUTH_DATABASE_URL; `owner` bypasses RLS for setup and tests.
+   */
   readonly role?: DbRole;
   /** Pin a specific Company context instead of the ambient one. */
   readonly companyId?: string;
@@ -108,11 +111,23 @@ function companyScope(): AsyncLocalStorage<CompanyScope> {
   return globalForDb.__waycheckCompanyScope;
 }
 
-/** Start a request scope if one is not active. The gate fills in the Company id later. */
-export function ensureCompanyScope(): void {
-  if (!companyScope().getStore()) {
-    companyScope().enterWith({});
-  }
+/**
+ * Wraps a route handler so that each request starts with its own, empty Company
+ * context: nothing an earlier or an enclosing call set can reach it. The gate
+ * fills the Company in.
+ */
+export function withCompanyScope<Args extends unknown[], Result>(
+  handler: (...args: Args) => Result,
+): (...args: Args) => Result {
+  return (...args) => companyScope().run({}, () => handler(...args));
+}
+
+/**
+ * The same for a server page, which has nothing to wrap: call it first, before
+ * any `await`, so that the caller's later queries see the context too.
+ */
+export function enterCompanyScope(): void {
+  companyScope().enterWith({});
 }
 
 /** Sets the Company context of the current request or job. */
@@ -272,7 +287,7 @@ export function getDb(
       },
     };
   }
-  if (role === "owner") {
+  if (role !== "app") {
     const handle = rawHandle(connectionString, role);
     return {
       ...handle,

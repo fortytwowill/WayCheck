@@ -36,6 +36,26 @@ export function testDbUrl(): string {
   return url;
 }
 
+/** Better Auth's login on the test database. */
+export function authTestDbUrl(): string {
+  const url = process.env.AUTH_DATABASE_URL_TEST;
+  if (!url) {
+    throw new Error(
+      "AUTH_DATABASE_URL_TEST is not set. See .env.example.",
+    );
+  }
+  return url;
+}
+
+/** The job queue's login on the test database. */
+export function workerTestDbUrl(): string {
+  const url = process.env.WORKER_DATABASE_URL_TEST;
+  if (!url) {
+    throw new Error("WORKER_DATABASE_URL_TEST is not set. See .env.example.");
+  }
+  return url;
+}
+
 /** The owner of the test database: setup and assertions that look across Companies. */
 export function ownerTestDbUrl(): string {
   const url = process.env.MIGRATION_DATABASE_URL_TEST;
@@ -114,6 +134,8 @@ function testConfig(overrides: Readonly<Record<string, string>> = {}): Config {
   return loadConfig({
     NODE_ENV: "test",
     DATABASE_URL: testDbUrl(),
+    AUTH_DATABASE_URL: authTestDbUrl(),
+    WAYCHECK_CREDENTIALS_KEY: process.env.WAYCHECK_CREDENTIALS_KEY,
     ...overrides,
   });
 }

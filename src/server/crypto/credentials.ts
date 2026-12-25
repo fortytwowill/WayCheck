@@ -5,7 +5,11 @@ import {
   randomBytes,
 } from "node:crypto";
 
-import { DERIVED_KEYS_KEPT_MAX, type Config } from "../config";
+import {
+  CREDENTIALS_KEY_MIN_LENGTH,
+  DERIVED_KEYS_KEPT_MAX,
+  type Config,
+} from "../config";
 import { createKeyDerivation } from "./derived-key";
 
 /**
@@ -30,7 +34,6 @@ const ALGORITHM = "aes-256-gcm";
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
-const MIN_PASSPHRASE_LENGTH = 16;
 /** A colon never appears in base64, so an unversioned value cannot be mistaken for a versioned one. */
 const VERSION_SEPARATOR = ":";
 const V3_PREFIX = `v3${VERSION_SEPARATOR}`;
@@ -38,15 +41,17 @@ const V2_PREFIX = `v2${VERSION_SEPARATOR}`;
 
 const deriveKey = createKeyDerivation(DERIVED_KEYS_KEPT_MAX);
 
+type Keyed = Pick<Config, "credentialsKey">;
+
 interface SealingKey {
   readonly key: Buffer;
   /** What the auth tag covers besides the secret. */
   readonly bound?: Buffer;
 }
 
-function loadPassphrase(config: Config): string {
+function loadPassphrase(config: Keyed): string {
   const raw = config.credentialsKey;
-  if (!raw || raw.length < MIN_PASSPHRASE_LENGTH) {
+  if (!raw || raw.length < CREDENTIALS_KEY_MIN_LENGTH) {
     throw new Error(
       "WAYCHECK_CREDENTIALS_KEY is not set (needs at least 16 characters). " +
         "Per-Company credentials cannot be stored or read without it.",
@@ -55,7 +60,7 @@ function loadPassphrase(config: Config): string {
   return raw;
 }
 
-function v3Key(config: Config, companyId: string, salt: Buffer): SealingKey {
+function v3Key(config: Keyed, companyId: string, salt: Buffer): SealingKey {
   return {
     key: deriveKey(loadPassphrase(config), salt),
     bound: Buffer.from(
@@ -66,7 +71,7 @@ function v3Key(config: Config, companyId: string, salt: Buffer): SealingKey {
 }
 
 /** The key of both formats before v3. */
-function hashedKey(config: Config): Buffer {
+function hashedKey(config: Keyed): Buffer {
   return createHash("sha256").update(loadPassphrase(config), "utf8").digest();
 }
 
@@ -105,7 +110,7 @@ export function sealCredential(
 }
 
 export function openCredential(
-  config: Config,
+  config: Keyed,
   companyId: string,
   sealed: string,
 ): string {

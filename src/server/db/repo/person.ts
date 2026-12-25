@@ -1,6 +1,8 @@
 import { and, asc, eq, getTableColumns, sql } from "drizzle-orm";
 
 import type { Executor } from "../client";
+import type { Config } from "../../config";
+import { openContact } from "../../crypto/field-seal";
 import {
   company,
   journey,
@@ -332,24 +334,26 @@ export async function findTravellerByEmail(
 /** The emergency contact of a Journey's Traveller. Null when they have none or the Journey is another Company's. */
 export async function findEmergencyContactForJourney(
   exec: Executor,
+  config: Pick<Config, "credentialsKey">,
   journeyId: string,
   companyId: string,
 ): Promise<{ name: string; phone: string; relationship: string } | null> {
   const [row] = await exec
     .select({
-      name: person.emergencyContactName,
-      phone: person.emergencyContactPhone,
-      relationship: person.emergencyContactRelationship,
+      companyId: person.companyId,
+      emergencyContactName: person.emergencyContactName,
+      emergencyContactPhone: person.emergencyContactPhone,
+      emergencyContactRelationship: person.emergencyContactRelationship,
     })
     .from(journey)
     .innerJoin(person, eq(person.id, journey.travellerId))
     .where(and(eq(journey.id, journeyId), eq(journey.companyId, companyId)));
-  if (
-    !row ||
-    row.name === null ||
-    row.phone === null ||
-    row.relationship === null
-  )
-    return null;
-  return { name: row.name, phone: row.phone, relationship: row.relationship };
+  if (!row) return null;
+  const {
+    emergencyContactName: name,
+    emergencyContactPhone: phone,
+    emergencyContactRelationship: relationship,
+  } = openContact(config, row);
+  if (name === null || phone === null || relationship === null) return null;
+  return { name, phone, relationship };
 }

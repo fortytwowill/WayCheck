@@ -44,7 +44,7 @@ Domain ids are `uuid`. Login ids are `text`. All times are `timestamptz` in UTC.
 | `phone` | text | Yes | E.164, unique in the Company |
 | `role` | enum | Yes | `traveller`, `monitor`, `approver` |
 | `consent` | enum | Yes | `pending` (default), `granted`, `revoked` |
-| `emergency_contact_name`, `_phone`, `_relationship` | text | No | All three or none |
+| `emergency_contact_name`, `_phone`, `_relationship` | text | No | All three or none, sealed |
 
 ### journey
 
@@ -81,8 +81,8 @@ The sensitive answers, kept apart from `journey`. One row per Journey.
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `journey_id` | uuid | Yes | Primary key |
-| `minutes_slept` | integer | No | 0 to 1440 |
-| `physical_condition`, `mental_condition` | integer | No | 1 to 3 |
+| `minutes_slept` | text | No | 0 to 1440, sealed |
+| `physical_condition`, `mental_condition` | text | No | 1 to 3, sealed |
 | `retain_until` | timestamptz | Yes | 365 days after the first answer |
 
 ### check_in
@@ -299,7 +299,7 @@ Anyone who can open a page other than sign-in can create a bug report. Nobody ca
 
 ## Open questions
 
-- How long should messages, bug reports, screenshots and finished Journeys be kept? Not decided.
+- How long should messages and finished Journeys be kept? Not decided. Bug reports, screenshots included, are deleted after `BUG_REPORT_RETENTION_DAYS` (default 90).
 - How does a person ask for their data to be deleted, given that rows are kept for Reports?
 - How is a Company closed and its data removed?
 - `SPEC.md` asks for an append-only audit log. Should `message_log` and the state tables count as one?
