@@ -204,6 +204,19 @@ describe("loadConfig", () => {
     ).toThrow(/WAYCHECK_CREDENTIALS_KEY is required/);
   });
 
+  // protects: the app's containers start with the owner's variables blanked
+  it("reads a blank owner URL as unset", () => {
+    expect(
+      loadConfig({
+        ...productionEnv,
+        NODE_ENV: "production",
+        BUG_REPORT_PROXY_SECRET: "a".repeat(32),
+        MIGRATION_DATABASE_URL: "",
+        MIGRATION_DATABASE_URL_TEST: "",
+      }).migrationDatabaseUrl,
+    ).toBeUndefined();
+  });
+
   // protects: production does not talk to a database on another machine in clear text
   // fails_when: a remote URL without sslmode is accepted, or the bundled
   //   database, which needs none, is refused

@@ -22,6 +22,12 @@ const daysSchema = z.coerce
   .int({ error: "must be a whole number of days" })
   .positive({ error: "must be greater than zero" });
 
+/** Compose blanks the owner's variables in the app's containers: blank is unset. */
+const blankAsUnset = z
+  .string()
+  .optional()
+  .transform((value) => value || undefined);
+
 /** Seconds. The Watchdog's cadence is finer than a minute by design. */
 const secondsSchema = z.coerce
   .number({ error: "must be a whole number of seconds" })
@@ -47,8 +53,8 @@ const envSchema = z.object({
   /** The login that runs the job queue, `waycheck_worker`. Only the worker needs it. */
   WORKER_DATABASE_URL: z.string().min(1).optional(),
   /** The database owner, for migrations and owner tools. The app never needs it in production. */
-  MIGRATION_DATABASE_URL: z.string().min(1).optional(),
-  MIGRATION_DATABASE_URL_TEST: z.string().min(1).optional(),
+  MIGRATION_DATABASE_URL: blankAsUnset,
+  MIGRATION_DATABASE_URL_TEST: blankAsUnset,
   DEV_TOOLS_ENABLED: z
     .enum(["true", "false"], { error: 'must be "true" or "false"' })
     .optional(),

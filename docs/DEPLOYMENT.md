@@ -41,7 +41,11 @@ app container gets it through `env_file`.
 | `SMS_PROVIDER`                                                        | `fake` until Twilio is wired and reviewed                                                                                        |
 
 `NODE_ENV=production` and `DEV_TOOLS_ENABLED=false` are set in the compose file
-and cannot be overridden by the env file. The web service publishes port 3000 on
+and cannot be overridden by the env file. So are blank values, in `web`, `worker`
+and `watchdog`, for `POSTGRES_PASSWORD`, `APP_DB_PASSWORD`, `AUTH_DB_PASSWORD`,
+`WORKER_DB_PASSWORD` and the `MIGRATION_` URLs: only `db` and `migrate` receive
+the database owner's secrets. A new owner secret in the env file needs the same
+blank line. The web service publishes port 3000 on
 `127.0.0.1` only (`WEB_PORT` changes host port); whatever terminates HTTPS on
 the host forwards to it. Generate `BUG_REPORT_PROXY_SECRET` with
 `openssl rand -hex 32` and configure that same value in the web environment

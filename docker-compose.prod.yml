@@ -14,6 +14,14 @@ x-app: &app
   environment: &app-env
     NODE_ENV: production
     DEV_TOOLS_ENABLED: "false"
+    # The env file holds the database owner's password too. Blank here, so that
+    # only db and migrate receive it, or any other password they do not use.
+    POSTGRES_PASSWORD: ""
+    MIGRATION_DATABASE_URL: ""
+    MIGRATION_DATABASE_URL_TEST: ""
+    APP_DB_PASSWORD: ""
+    AUTH_DB_PASSWORD: ""
+    WORKER_DB_PASSWORD: ""
     # A login Row-Level Security applies to. The migrate service sets its password.
     DATABASE_URL: postgres://waycheck_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/waycheck
   depends_on:
