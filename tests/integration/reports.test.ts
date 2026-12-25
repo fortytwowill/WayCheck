@@ -1,6 +1,10 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { REPORT_TABLE_MAX_ROWS } from "@/server/config";
+import { readReportJourneys } from "@/server/db/repo/report";
+import { reportTotals } from "@/server/domain/report";
+
 import { resetConfigCache } from "@/server/config";
 import { insertArrivalExtension } from "@/server/db/repo/arrival-extension";
 import {
@@ -231,6 +235,47 @@ describe("GET /api/console/reports", () => {
   // protects: the period cuts at the Company's local midnight, both ends inclusive of their whole day
   // fails_when: 23:30 local on the 14th falls on the 15th, or 00:30 local on the 15th falls on the 14th
   // no_claim: does not cover the fall-back day
+  // protects: the table is capped while the totals still cover every Journey
+  // fails_when: the totals count only the rows sent, or the database's count of
+  //   an outcome or a sum differs from the workbook's count over all the rows
+  it("sends the newest rows only, with totals over all of them", async () => {
+    const outcomes = [
+      {},
+      {
+        closeReason: "monitor_closed",
+        closedByUserId: "user-token-monitor",
+        closeNote: "Called",
+      },
+      { state: "cancelled", closeReason: "traveller_cancelled" },
+      { state: "expired", closeReason: "idle_timeout" },
+    ] as const;
+    const first = await finished(at("2026-07-01T16:00:00.000Z"), {
+      extensionCount: 2,
+    });
+    await harness.db.insert(journey).values(
+      Array.from({ length: REPORT_TABLE_MAX_ROWS + 4 }, (_, index) => ({
+        ...first,
+        ...outcomes[index % outcomes.length],
+        id: crypto.randomUUID(),
+        extensionCount: 1,
+        createdAt: new Date(first.createdAt.getTime() + (index + 1) * 60_000),
+      })),
+    );
+
+    const body = (await (await get(reportsRoute)).json()) as ReportBody;
+    const all = await readReportJourneys(harness.db, fixture.company.id, {
+      from: null,
+      to: null,
+    });
+
+    expect(body.rows).toHaveLength(REPORT_TABLE_MAX_ROWS);
+    expect(body.rows.map((row) => row.journeyId)).toEqual(
+      all.slice(0, REPORT_TABLE_MAX_ROWS).map((row) => row.journeyId),
+    );
+    expect(body.totalRows).toBe(REPORT_TABLE_MAX_ROWS + 5);
+    expect(body.totals).toEqual(reportTotals(all));
+  });
+
   it("cuts the period at local midnight", async () => {
     const lateOn14 = await finished(at("2026-07-15T05:30:00.000Z")); // 23:30 MDT on the 14th
     const earlyOn15 = await finished(

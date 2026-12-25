@@ -6,6 +6,7 @@ import type {
   ReportJourneySummary,
   ReportMessage,
   ReportOutage,
+  ReportTotals,
 } from "../../domain/report";
 import type { Executor } from "../client";
 import type { ApprovalState, DenialCause, JourneyState } from "../schema";
@@ -71,12 +72,9 @@ type SummaryRow = {
   approvals_withdrawn: number;
 };
 
-/** Journey summaries for any `where` over `journey j`, newest declared first. */
-export async function selectJourneySummaries(
-  exec: Executor,
-  where: SQL,
-): Promise<readonly ReportJourneySummary[]> {
-  const rows = await exec.execute<SummaryRow>(sql`
+/** One row per Journey for any `where` over `journey j`: what the table and the totals read. */
+function summaryQuery(where: SQL): SQL {
+  return sql`
     select
       j.id                 as journey_id,
       j.created_at         as declared_at,
@@ -117,8 +115,21 @@ export async function selectJourneySummaries(
     join person m on m.id = j.monitor_id
     left join auth_user u on u.id = j.closed_by_user_id
     where ${where}
-    order by j.created_at desc
-  `);
+  `;
+}
+
+/**
+ * Journey summaries, newest declared first; all of them unless `limit` is given.
+ * The workbook takes them all, because a truncated export would be wrong.
+ */
+export async function selectJourneySummaries(
+  exec: Executor,
+  where: SQL,
+  limit?: number,
+): Promise<readonly ReportJourneySummary[]> {
+  const rows = await exec.execute<SummaryRow>(
+    sql`${summaryQuery(where)} order by j.created_at desc${limit === undefined ? sql`` : sql` limit ${limit}`}`,
+  );
 
   return rows.map((r) => ({
     journeyId: r.journey_id,
@@ -154,8 +165,40 @@ export function readReportJourneys(
   exec: Executor,
   companyId: string,
   range: ReportRange,
+  limit?: number,
 ): Promise<readonly ReportJourneySummary[]> {
-  return selectJourneySummaries(exec, finishedFilter(companyId, range));
+  return selectJourneySummaries(
+    exec,
+    finishedFilter(companyId, range),
+    limit,
+  );
+}
+
+/** The totals over every finished Journey in the range, counted by the database. */
+export async function readReportTotals(
+  exec: Executor,
+  companyId: string,
+  range: ReportRange,
+): Promise<ReportTotals> {
+  const [row] = await exec.execute<Record<keyof ReportTotals, number>>(sql`
+    select
+      count(*)::int as "journeys",
+      count(*) filter (where s.state = 'arrived' and s.close_reason is distinct from 'monitor_closed')::int as "arrived",
+      count(*) filter (where s.state = 'arrived' and s.close_reason = 'monitor_closed')::int as "monitorClosed",
+      count(*) filter (where s.state = 'cancelled')::int as "cancelled",
+      count(*) filter (where s.state = 'expired')::int as "expired",
+      coalesce(sum(s.check_ins_total), 0)::int as "checkInsTotal",
+      coalesce(sum(s.check_ins_confirmed), 0)::int as "checkInsConfirmed",
+      coalesce(sum(s.check_ins_flagged), 0)::int as "checkInsFlagged",
+      coalesce(sum(s.undelivered_count), 0)::int as "undelivered",
+      coalesce(sum(s.extension_count), 0)::int as "extensions",
+      coalesce(sum(s.approvals_approved), 0)::int as "approvalsApproved",
+      coalesce(sum(s.approvals_denied), 0)::int as "approvalsDenied",
+      coalesce(sum(s.approvals_pending), 0)::int as "approvalsPending"
+    from (${summaryQuery(finishedFilter(companyId, range))}) s
+  `);
+  if (!row) throw new Error("report: the totals query returned no row");
+  return row;
 }
 
 /** Earliest and latest declaration date among a Company's finished Journeys. */
