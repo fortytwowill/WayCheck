@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from "drizzle-orm";
+import { and, eq, gte, lt, sql } from "drizzle-orm";
 
 import type { Executor } from "../client";
 import { bugReport } from "../schema";
@@ -47,4 +47,16 @@ export async function countRecentByIp(
       ),
     );
   return row?.count ?? 0;
+}
+
+/** Deletes the reports filed before `cutoff`, and says how many there were. */
+export async function deleteBugReportsBefore(
+  exec: Executor,
+  cutoff: Date,
+): Promise<number> {
+  const rows = await exec
+    .delete(bugReport)
+    .where(lt(bugReport.createdAt, cutoff))
+    .returning({ id: bugReport.id });
+  return rows.length;
 }

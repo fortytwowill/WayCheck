@@ -16,6 +16,12 @@ const minutesSchema = z.coerce
   .int({ error: "must be a whole number of minutes" })
   .positive({ error: "must be greater than zero" });
 
+/** Days a record is kept. */
+const daysSchema = z.coerce
+  .number({ error: "must be a whole number of days" })
+  .int({ error: "must be a whole number of days" })
+  .positive({ error: "must be greater than zero" });
+
 /** Seconds. The Watchdog's cadence is finer than a minute by design. */
 const secondsSchema = z.coerce
   .number({ error: "must be a whole number of seconds" })
@@ -102,6 +108,8 @@ const envSchema = z.object({
    * Required in production so client-supplied X-Real-IP cannot set the bucket.
    */
   BUG_REPORT_PROXY_SECRET: z.string().min(32).optional(),
+  /** Days a bug report is kept before the daily purge deletes it. */
+  BUG_REPORT_RETENTION_DAYS: daysSchema.optional(),
   /**
    * The delivery wait D from `SPEC.md` Reliability 1: how long an alert may go
    * without a `delivered` receipt before it counts as unconfirmed.
@@ -195,6 +203,8 @@ export const RISK_SLEEP_VERY_SHORT_MIN = 4 * 60;
 export const RISK_LONG_JOURNEY_HOURS = 4;
 /** Sleep and condition answers are sensitive; this is their delete-by date. */
 export const DECLARED_ANSWER_RETENTION_DAYS = 365;
+/** A bug report holds what a person typed, a screenshot and their address. */
+export const BUG_REPORT_RETENTION_DAYS_DEFAULT = 90;
 
 /**
  * How long a Monitor has to acknowledge an alert before it advances, in
@@ -473,6 +483,7 @@ export interface Config {
   readonly operatorEmail: string | undefined;
   readonly sentryDsn: string | undefined;
   readonly bugReportProxySecret: string | undefined;
+  readonly bugReportRetentionDays: number;
 }
 
 export class ConfigError extends Error {
@@ -662,6 +673,8 @@ export function loadConfig(env: RawEnv): Config {
     sentryDsn: value.SENTRY_DSN,
     betterAuthSecret: value.BETTER_AUTH_SECRET,
     bugReportProxySecret: value.BUG_REPORT_PROXY_SECRET,
+    bugReportRetentionDays:
+      value.BUG_REPORT_RETENTION_DAYS ?? BUG_REPORT_RETENTION_DAYS_DEFAULT,
     credentialsKey: value.WAYCHECK_CREDENTIALS_KEY,
   };
 }

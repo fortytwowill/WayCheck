@@ -299,7 +299,7 @@ Anyone who can open a page other than sign-in can create a bug report. Nobody ca
 
 ## Open questions
 
-- How long should messages, bug reports, screenshots and finished Journeys be kept? Not decided.
+- How long should messages and finished Journeys be kept? Not decided. Bug reports, screenshots included, are deleted after `BUG_REPORT_RETENTION_DAYS` (default 90).
 - How does a person ask for their data to be deleted, given that rows are kept for Reports?
 - How is a Company closed and its data removed?
 - `SPEC.md` asks for an append-only audit log. Should `message_log` and the state tables count as one?

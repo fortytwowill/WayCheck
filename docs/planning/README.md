@@ -58,7 +58,7 @@ The code is what runs. In each row the owner must decide whether to change the c
 - The wording and content of a `STATUS` reply.
 - The default Check-in Frequency table above the Risk Score threshold.
 - How the first Company and Admin are created in production.
-- How long messages and bug reports are kept.
+- How long messages are kept.
 - The production host, domain, proxy and dead-man service.
 
 ### What is still open for the owner
