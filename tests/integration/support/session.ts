@@ -1,4 +1,7 @@
-import { hashSessionToken } from "@/server/crypto/session-token";
+import { createHmac } from "node:crypto";
+
+import { getConfig } from "@/server/config";
+import { authSecret, hashSessionToken } from "@/server/crypto/session-token";
 import type { Database } from "@/server/db/client";
 import { authSession } from "@/server/db/schema";
 
@@ -13,4 +16,15 @@ export async function insertSession(
   await db
     .insert(authSession)
     .values({ ...session, token: hashSessionToken(session.token) });
+}
+
+/** The Cookie header a signed-in browser sends for this token. */
+export function sessionCookie(
+  token: string,
+  name = "better-auth.session_token",
+): string {
+  const signature = createHmac("sha256", authSecret(getConfig()))
+    .update(token)
+    .digest("base64");
+  return `${name}=${encodeURIComponent(`${token}.${signature}`)}`;
 }

@@ -24,7 +24,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
-import { insertSession } from "./support/session";
+import { insertSession, sessionCookie } from "./support/session";
 
 /**
  * card:
@@ -197,7 +197,7 @@ function request(
   return new Request(
     `http://localhost/api/console/journeys/${journeyId}/risk`,
     {
-      headers: token ? { cookie: `better-auth.session_token=${token}` } : {},
+      headers: token ? { cookie: sessionCookie(token) } : {},
     },
   );
 }

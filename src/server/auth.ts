@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -16,6 +14,7 @@ import {
   type Config,
 } from "./config";
 import { withHashedSessionTokens } from "./auth-session-storage";
+import { authSecret } from "./crypto/session-token";
 import { getDb } from "./db/client";
 import { consoleUserExists } from "./db/repo/console-member";
 import * as schema from "./db/schema";
@@ -66,21 +65,6 @@ const globalForAuth = globalThis as typeof globalThis & {
   __waycheckAuth?: WaycheckAuth;
 };
 
-/**
- * Resolves the signing secret. Invariant 7: production refuses to start
- * without it in the environment; development falls back to a per-boot random,
- * which simply signs everybody out when the web process restarts.
- */
-function resolveSecret(config: Config): string {
-  if (config.betterAuthSecret) {
-    return config.betterAuthSecret;
-  }
-  if (config.nodeEnv === "production") {
-    throw new Error("BETTER_AUTH_SECRET is required when NODE_ENV=production.");
-  }
-  return randomUUID();
-}
-
 /** Per client address when the proxy names one, else one window for everybody. */
 function signInRateRule(request: Request) {
   return {
@@ -123,7 +107,7 @@ export function createAuth(
   };
 
   return betterAuth({
-    secret: resolveSecret(config),
+    secret: authSecret(config),
     baseURL: config.publicBaseUrl ?? "http://localhost:3000",
     database: withHashedSessionTokens(
       drizzleAdapter(db, {

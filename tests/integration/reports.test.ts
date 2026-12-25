@@ -24,7 +24,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
-import { insertSession } from "./support/session";
+import { insertSession, sessionCookie } from "./support/session";
 
 /**
  * card:
@@ -131,7 +131,7 @@ const get = (
 ) =>
   route(
     new Request(`http://localhost/api/console/reports${query}`, {
-      headers: token ? { cookie: `better-auth.session_token=${token}` } : {},
+      headers: token ? { cookie: sessionCookie(token) } : {},
     }),
   );
 
@@ -315,7 +315,7 @@ describe("GET /api/console/journeys/:id", () => {
   const call = (id: string, token: string | null = "token-monitor") =>
     detailRoute(
       new Request(`http://localhost/api/console/journeys/${id}`, {
-        headers: token ? { cookie: `better-auth.session_token=${token}` } : {},
+        headers: token ? { cookie: sessionCookie(token) } : {},
       }),
       { params: Promise.resolve({ journeyId: id }) },
     );

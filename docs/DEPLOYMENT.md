@@ -263,11 +263,3 @@ Warning: `src/server/tz-guard.ts` makes every process refuse to start when its
 offsets differ from the recorded baseline. Clearing it accepts the new data, so
 do it only after a deliberate data change, with all three services stopped, and
 re-check upcoming Check-in times afterwards (`docs/TESTING.md`).
-
-## Known issue: session cookie over HTTPS
-
-With an `https://` `PUBLIC_BASE_URL`, Better Auth names the session cookie
-`__Secure-better-auth.session_token`. `sessionTokenFromCookieHeader` in
-`src/server/console/access.ts` reads only `better-auth.session_token`, so every
-Console gate answers "no session" behind HTTPS. Fix it before the first HTTPS
-deployment.

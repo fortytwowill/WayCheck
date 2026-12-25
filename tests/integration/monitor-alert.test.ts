@@ -55,7 +55,7 @@ import {
   type Fixture,
   type Harness,
 } from "./support/harness";
-import { insertSession } from "./support/session";
+import { insertSession, sessionCookie } from "./support/session";
 
 /**
  * card:
@@ -955,7 +955,7 @@ function postAlertAck(
       method: "POST",
       headers: {
         origin,
-        ...(token ? { cookie: `better-auth.session_token=${token}` } : {}),
+        ...(token ? { cookie: sessionCookie(token) } : {}),
       },
     },
   );
@@ -971,7 +971,7 @@ function postJourneyAck(journeyId: string, token?: string): Promise<Response> {
       method: "POST",
       headers: {
         origin: "http://localhost",
-        ...(token ? { cookie: `better-auth.session_token=${token}` } : {}),
+        ...(token ? { cookie: sessionCookie(token) } : {}),
       },
     },
   );

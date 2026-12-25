@@ -43,7 +43,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
-import { insertSession } from "./support/session";
+import { insertSession, sessionCookie } from "./support/session";
 
 /**
  * card:
@@ -644,7 +644,7 @@ describe("the routes", () => {
   const get = (token?: string) =>
     listRoute(
       new Request("http://localhost/api/console/travellers", {
-        headers: token ? { cookie: `better-auth.session_token=${token}` } : {},
+        headers: token ? { cookie: sessionCookie(token) } : {},
       }),
     );
 
@@ -655,7 +655,7 @@ describe("the routes", () => {
         headers: {
           origin: "http://localhost",
           "content-type": "application/json",
-          ...(token ? { cookie: `better-auth.session_token=${token}` } : {}),
+          ...(token ? { cookie: sessionCookie(token) } : {}),
         },
         body: JSON.stringify(body),
       }),
@@ -764,7 +764,7 @@ describe("the routes", () => {
     const contactFor = async (token: string) => {
       const response = await journeyRoute(
         new Request(`http://localhost/api/console/journeys/${row!.id}`, {
-          headers: { cookie: `better-auth.session_token=${token}` },
+          headers: { cookie: sessionCookie(token) },
         }),
         { params: Promise.resolve({ journeyId: row!.id }) },
       );
@@ -833,7 +833,7 @@ describe("inviting a Monitor or an Approver", () => {
           method: "DELETE",
           headers: {
             origin: "http://localhost",
-            cookie: "better-auth.session_token=admin-token",
+            cookie: sessionCookie("admin-token"),
           },
         },
       ),

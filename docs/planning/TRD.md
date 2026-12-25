@@ -93,7 +93,7 @@ None. There is no payment provider, price or plan in the code. Each Company pays
 - Continuous integration runs the gates, coverage and a production build (`.github/workflows/ci.yml`, `.woodpecker/ci.yaml`).
 - The host, domain and region are not chosen: Not decided.
 
-Production refuses to start without `BUG_REPORT_PROXY_SECRET`, or with `DEV_TOOLS_ENABLED=true` (`src/server/config.ts`). The sign-in code throws without `BETTER_AUTH_SECRET` in production (`src/server/auth.ts`).
+Production refuses to start without `BUG_REPORT_PROXY_SECRET`, or with `DEV_TOOLS_ENABLED=true` (`src/server/config.ts`). The sign-in code throws without `BETTER_AUTH_SECRET` in production (`src/server/crypto/session-token.ts`).
 
 ## External integrations
 

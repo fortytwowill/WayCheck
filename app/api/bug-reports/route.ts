@@ -14,6 +14,7 @@ import {
   findSession,
   sessionTokenFromCookieHeader,
 } from "@/server/console/access";
+import { authSecret } from "@/server/crypto/session-token";
 import { BodyTooLargeError, readBoundedJson } from "@/server/http-body";
 import { createMailer } from "@/server/mail/create-mailer";
 import { webContext } from "@/server/web-context";
@@ -100,7 +101,10 @@ export async function POST(request: Request): Promise<Response> {
   const userAgent = request.headers.get("user-agent");
   const reporterUserId = await sessionUserId(
     db,
-    sessionTokenFromCookieHeader(request.headers.get("cookie")),
+    sessionTokenFromCookieHeader(
+      request.headers.get("cookie"),
+      authSecret(config),
+    ),
     now,
   );
 

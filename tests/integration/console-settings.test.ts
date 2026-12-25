@@ -49,7 +49,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
-import { insertSession } from "./support/session";
+import { insertSession, sessionCookie } from "./support/session";
 
 /**
  * card:
@@ -135,7 +135,7 @@ function settingsRequest(
     method,
     headers: {
       origin: "http://localhost",
-      cookie: `better-auth.session_token=${token}`,
+      cookie: sessionCookie(token),
       ...(body !== undefined ? { "content-type": "application/json" } : {}),
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -313,7 +313,7 @@ describe("the settings API", () => {
     // The monitor's own session cookie, not the Admin fixture's.
     const monitorRead = await settingsGet(
       new Request("http://localhost/api/console/settings", {
-        headers: { cookie: "better-auth.session_token=session-monitor" },
+        headers: { cookie: sessionCookie("session-monitor") },
       }),
     );
     expect(monitorRead.status).toBe(403);
@@ -322,7 +322,7 @@ describe("the settings API", () => {
         method: "PUT",
         headers: {
           origin: "http://localhost",
-          cookie: "better-auth.session_token=session-monitor",
+          cookie: sessionCookie("session-monitor"),
           "content-type": "application/json",
         },
         body: JSON.stringify({
@@ -525,7 +525,7 @@ function fallbackRequest(
     method,
     headers: {
       origin: "http://localhost",
-      cookie: `better-auth.session_token=${token}`,
+      cookie: sessionCookie(token),
       ...(body !== undefined ? { "content-type": "application/json" } : {}),
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -572,7 +572,7 @@ describe("outside services", () => {
       method: "PUT",
       headers: {
         origin: "http://localhost",
-        cookie: `better-auth.session_token=${token}`,
+        cookie: sessionCookie(token),
         "content-type": "application/json",
       },
       body: JSON.stringify(body),
@@ -584,7 +584,7 @@ describe("outside services", () => {
       method: "POST",
       headers: {
         origin: "http://localhost",
-        cookie: `better-auth.session_token=${token}`,
+        cookie: sessionCookie(token),
         "content-type": "application/json",
       },
       body: JSON.stringify(body),
@@ -700,7 +700,7 @@ describe("Company email (Resend)", () => {
       method: "PUT",
       headers: {
         origin: "http://localhost",
-        cookie: `better-auth.session_token=${adminToken}`,
+        cookie: sessionCookie(adminToken),
         "content-type": "application/json",
       },
       body: JSON.stringify(body),
@@ -786,7 +786,7 @@ describe("Watchdog interval", () => {
       method: "PUT",
       headers: {
         origin: "http://localhost",
-        cookie: `better-auth.session_token=${adminToken}`,
+        cookie: sessionCookie(adminToken),
         "content-type": "application/json",
       },
       body: JSON.stringify(body),
@@ -843,7 +843,7 @@ describe("the Monitor acknowledgement wait setting", () => {
         method: "PUT",
         headers: {
           origin: "http://localhost",
-          cookie: `better-auth.session_token=${token}`,
+          cookie: sessionCookie(token),
           "content-type": "application/json",
         },
         body: JSON.stringify(body),

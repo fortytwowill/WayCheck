@@ -21,7 +21,7 @@ import {
   truncateAll,
   type Harness,
 } from "./support/harness";
-import { insertSession } from "./support/session";
+import { insertSession, sessionCookie } from "./support/session";
 
 /**
  * card:
@@ -136,7 +136,7 @@ function post(
       headers: {
         origin: "http://localhost",
         "content-type": "application/json",
-        ...(token ? { cookie: `better-auth.session_token=${token}` } : {}),
+        ...(token ? { cookie: sessionCookie(token) } : {}),
       },
       body: JSON.stringify(body),
     },
