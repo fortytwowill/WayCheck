@@ -26,6 +26,7 @@ app container gets it through `env_file`.
 | `WAYCHECK_TAG`                                                        | image tag to build or run, for example the commit hash                                                                           |
 | `POSTGRES_PASSWORD`                                                   | database owner password, for the migrate service                                                                                 |
 | `APP_DB_PASSWORD`                                                     | password of the app login `waycheck_app` (`openssl rand -hex 24`)                                                                |
+| `AUTH_DB_PASSWORD`                                                    | password of the sign-in login `waycheck_auth` (`openssl rand -hex 24`)                                                           |
 | `BETTER_AUTH_SECRET`                                                  | at least 32 characters (`openssl rand -hex 32`)                                                                                  |
 | `WAYCHECK_CREDENTIALS_KEY`                                            | at least 16 characters; generate with `openssl rand -base64 32`. Changing it makes every stored Company credential unreadable    |
 | `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go. To sign in, this address needs a Console user like anybody else                                    |
@@ -86,7 +87,8 @@ $P exec -T db pg_dump -U waycheck -Fc waycheck > waycheck-$(date +%Y%m%d-%H%M%S)
 ```
 
 Restore, only on purpose and only into a stopped app. A dump carries the grants
-but not the `waycheck_app` role, so in a new cluster create the role first:
+but not the roles `waycheck_app` and `waycheck_auth`, so in a new cluster create
+them first:
 
 ```bash
 $P stop web worker watchdog
@@ -105,12 +107,14 @@ $P --profile migrate run --rm migrate
 ```
 
 The migrate service connects as the database owner (`MIGRATION_DATABASE_URL`)
-and also sets the password of `waycheck_app`, the login web, worker and watchdog
-use. They refuse to start as anyone else.
+and also sets the passwords of the app's logins: `waycheck_app`, which web,
+worker and watchdog use (they refuse to start as anyone else), and
+`waycheck_auth`, which only web gets, as `AUTH_DATABASE_URL`, and which alone can
+read sessions and sign-in links.
 
-Upgrading from a release where the app connected as the owner: add
-`APP_DB_PASSWORD` to `.env.production`, run the migrate service, then start the
-new images.
+Upgrading from an earlier release: add `APP_DB_PASSWORD` and `AUTH_DB_PASSWORD`
+to `.env.production`, run the migrate service, then start the new images. Nobody
+is signed out.
 
 Never run `scripts/seed.ts` in production: it writes test people.
 
@@ -167,8 +171,8 @@ $OLD exec -T db pg_restore --list < "$dump" > /dev/null
 $NEW up -d db
 ```
 
-4. Restore into the empty database without `--clean`. Create the app role first;
-   the dump does not carry it:
+4. Restore into the empty database without `--clean`. Create the app's roles
+   first; the dump does not carry them:
 
 ```bash
 $NEW --profile migrate run --rm migrate bun run db:migrate --roles-only

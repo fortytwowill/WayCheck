@@ -378,7 +378,7 @@ describe("a session lookup that fails", () => {
   it("throws the driver's reason without the token", async () => {
     const driver = new Error("connection refused");
     const failing = {
-      select: () => {
+      execute: () => {
         throw new DrizzleQueryError("select 1", ["live-token"], driver);
       },
     } as unknown as Harness["db"];

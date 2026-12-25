@@ -1,12 +1,13 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import type { Executor } from "../db/client";
 import { consoleMembershipForUser } from "../db/repo/company-scope";
+import { toDate, type RawTimestamp } from "../db/repo/raw-timestamp";
 import {
   hashSessionToken,
   tokenFromSignedCookie,
 } from "../crypto/session-token";
-import { authSession, authUser } from "../db/schema";
+import { authUser } from "../db/schema";
 
 /**
  * The Console's role gate (`SPEC.md` UI): the Live Board is for Monitors,
@@ -92,12 +93,18 @@ export async function findSession(
   sessionToken: string,
 ): Promise<{ readonly userId: string; readonly expiresAt: Date } | undefined> {
   try {
-    const [session] = await exec
-      .select({ userId: authSession.userId, expiresAt: authSession.expiresAt })
-      .from(authSession)
-      .where(eq(authSession.token, hashSessionToken(sessionToken)))
-      .limit(1);
-    return session;
+    const [session] = await exec.execute<{
+      user_id: string;
+      expires_at: RawTimestamp;
+    }>(
+      sql`select user_id, expires_at from app.session_by_token_hash(${hashSessionToken(sessionToken)})`,
+    );
+    return (
+      session && {
+        userId: session.user_id,
+        expiresAt: toDate(session.expires_at),
+      }
+    );
   } catch (error: unknown) {
     // The query error carries its bound value, here the hash of a live
     // credential, and Next.js prints an uncaught error itself. Only the

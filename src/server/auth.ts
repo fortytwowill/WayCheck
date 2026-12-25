@@ -81,7 +81,10 @@ export function createAuth(
   log: Logger,
   clock: Clock = systemClock,
 ) {
-  const { db } = getDb(config.databaseUrl);
+  if (!config.authDatabaseUrl) {
+    throw new Error("AUTH_DATABASE_URL is required to sign people in.");
+  }
+  const { db } = getDb(config.authDatabaseUrl, { role: "auth" });
   const windowMs = SIGN_IN_LINK_TTL_SEC * MS_PER_SECOND;
   const linksPerClient = createRateLimiter({
     max: SIGN_IN_LINKS_PER_EMAIL_MAX,

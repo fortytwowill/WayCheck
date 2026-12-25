@@ -1,5 +1,3 @@
-import { randomUUID } from "node:crypto";
-
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { Executor, Tx } from "../client";
@@ -66,49 +64,23 @@ export async function hasConsoleAccessElsewhere(
 }
 
 /**
- * Gives a Monitor or Approver a Console login: the user row if the address is
- * new, and a membership in the Company. An existing membership, an Admin's
- * included, is left as it is.
+ * Gives a Monitor or Approver a Console login in the current Company: the user
+ * row if the address is new, and a membership. An existing membership, an
+ * Admin's included, is left as it is. The app role cannot write these rows
+ * itself, so a database function does it (migration `0042`).
  */
 export async function grantConsoleAccess(
   exec: Executor,
   input: {
-    readonly companyId: string;
     readonly email: string;
     readonly name: string;
     readonly role: FallbackLadder;
   },
   now: Date,
 ): Promise<void> {
-  const email = input.email.toLowerCase();
-  await exec
-    .insert(authUser)
-    .values({
-      id: randomUUID(),
-      name: input.name,
-      email,
-      emailVerified: false,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .onConflictDoNothing({ target: authUser.email });
-  const [user] = await exec
-    .select({ id: authUser.id })
-    .from(authUser)
-    .where(emailIs(email));
-  if (!user) throw new Error("grantConsoleAccess: no user row after insert");
-  await exec
-    .insert(authMember)
-    .values({
-      id: randomUUID(),
-      organizationId: input.companyId,
-      userId: user.id,
-      role: input.role,
-      createdAt: now,
-    })
-    .onConflictDoNothing({
-      target: [authMember.organizationId, authMember.userId],
-    });
+  await exec.execute(
+    sql`select app.grant_console_access(${input.email}, ${input.name}, ${input.role}, ${now.toISOString()}::timestamptz)`,
+  );
 }
 
 /**

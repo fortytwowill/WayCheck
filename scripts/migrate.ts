@@ -1,11 +1,12 @@
 /**
  * `bun run db:migrate`: as the database owner (MIGRATION_DATABASE_URL), applies the
- * migrations, installs pg-boss's schema and gives `waycheck_app`, the login in
- * DATABASE_URL, its password and its access to the job queue.
+ * migrations, installs pg-boss's schema and gives the logins their passwords:
+ * `waycheck_app` (DATABASE_URL), also given access to the job queue, and
+ * `waycheck_auth` (AUTH_DATABASE_URL), Better Auth's.
  *
- * `--roles-only` creates the role alone, for before a dump is restored into a new
+ * `--roles-only` creates the roles alone, for before a dump is restored into a new
  * cluster: a dump carries the grants but not the roles. Not for an empty database,
- * where migration 0033 creates the role itself.
+ * where migration 0033 creates the app role itself.
  */
 import { createHash, createHmac, pbkdf2Sync, randomBytes } from "node:crypto";
 
@@ -19,8 +20,11 @@ import {
 } from "../src/server/db/target";
 import { installBoss } from "../src/server/jobs/boss";
 
-/** The name the policies and grants in ./drizzle are written for. */
-const APP_ROLE = "waycheck_app";
+interface Login {
+  readonly variable: string;
+  readonly role: string;
+  readonly url: string;
+}
 
 /** What PostgreSQL stores for a password. Sending it keeps the cleartext out of the statement log. */
 function scramVerifier(password: string): string {
@@ -34,49 +38,64 @@ function scramVerifier(password: string): string {
   return `SCRAM-SHA-256$4096:${salt.toString("base64")}$${storedKey}:${hmac("Server Key").toString("base64")}`;
 }
 
-/** Sets the password of the app's login and proves it can sign in. */
-async function setLogin(owner: Sql, loginUrl: string): Promise<void> {
-  const password = decodeURIComponent(new URL(loginUrl).password);
-  if (!password) throw new Error("DATABASE_URL needs a password");
+/** Sets the password of one login and proves it can sign in. */
+async function setLogin(owner: Sql, login: Login): Promise<void> {
+  const password = decodeURIComponent(new URL(login.url).password);
+  if (!password) throw new Error(`${login.variable} needs a password`);
   await owner.unsafe(
-    `ALTER ROLE "${APP_ROLE}" LOGIN PASSWORD '${scramVerifier(password)}'`,
+    `ALTER ROLE "${login.role}" LOGIN PASSWORD '${scramVerifier(password)}'`,
   );
-  const login = postgres(loginUrl, { max: 1 });
+  const connection = postgres(login.url, { max: 1 });
   try {
-    await login`select 1`;
+    await connection`select 1`;
   } finally {
-    await login.end({ timeout: 5 });
+    await connection.end({ timeout: 5 });
   }
 }
 
 assertLocalDatabaseTarget("db:migrate");
 const ownerUrl = process.env.MIGRATION_DATABASE_URL;
-const loginUrl = process.env.DATABASE_URL;
-if (!ownerUrl || !loginUrl) {
+if (!ownerUrl) {
   throw new Error(
-    "Set MIGRATION_DATABASE_URL (the database owner) and DATABASE_URL (waycheck_app). See .env.example.",
+    "Set MIGRATION_DATABASE_URL (the database owner). See .env.example.",
   );
 }
-if (!sameDatabase(ownerUrl, loginUrl)) {
-  throw new Error(
-    "MIGRATION_DATABASE_URL and DATABASE_URL name different databases.",
-  );
-}
-if (decodeURIComponent(new URL(loginUrl).username) !== APP_ROLE) {
-  throw new Error(`The user in DATABASE_URL must be ${APP_ROLE}.`);
-}
+
+/** The role names are the ones the policies and grants in ./drizzle are written for. */
+const logins: Login[] = (
+  [
+    ["DATABASE_URL", "waycheck_app"],
+    ["AUTH_DATABASE_URL", "waycheck_auth"],
+  ] as const
+).map(([variable, role]) => {
+  const url = process.env[variable];
+  if (!url) {
+    throw new Error(`Set ${variable} (${role}). See .env.example.`);
+  }
+  if (!sameDatabase(ownerUrl, url)) {
+    throw new Error(
+      `MIGRATION_DATABASE_URL and ${variable} name different databases.`,
+    );
+  }
+  if (decodeURIComponent(new URL(url).username) !== role) {
+    throw new Error(`The user in ${variable} must be ${role}.`);
+  }
+  return { variable, role, url };
+});
 
 const owner = postgres(ownerUrl, { max: 1, onnotice: () => {} });
 try {
   if (process.argv.includes("--roles-only")) {
-    const [found] =
-      await owner`select 1 from pg_roles where rolname = ${APP_ROLE}`;
-    if (!found) await owner`create role "waycheck_app" with noinherit`;
+    for (const { role } of logins) {
+      const [found] =
+        await owner`select 1 from pg_roles where rolname = ${role}`;
+      if (!found) await owner.unsafe(`create role "${role}" with noinherit`);
+    }
   } else {
     await migrate(drizzle(owner), { migrationsFolder: "./drizzle" });
     await installBoss(ownerUrl);
   }
-  await setLogin(owner, loginUrl);
+  for (const login of logins) await setLogin(owner, login);
   console.log("Database is up to date.");
 } finally {
   await owner.end({ timeout: 5 });

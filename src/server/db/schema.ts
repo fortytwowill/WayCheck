@@ -173,6 +173,9 @@ export type MonitorAlertStageValue =
 /** Application role. RLS policies apply to this role; the owner role bypasses RLS. */
 export const appRole = pgRole("waycheck_app", { inherit: false });
 
+/** Better Auth's own login. Migration `0042` creates it. */
+export const authRole = pgRole("waycheck_auth").existing();
+
 const appCompanyId = sql`app.current_company_id()`;
 
 /** Policy for a table whose own `id` is the Company id. */
@@ -207,6 +210,15 @@ const appAccessPolicy = () =>
   pgPolicy("waycheck_app_access", {
     for: "all",
     to: appRole,
+    using: sql`true`,
+    withCheck: sql`true`,
+  });
+
+/** The sign-in tables belong to Better Auth's login; the app role has no policy on them. */
+const authAccessPolicy = () =>
+  pgPolicy("waycheck_auth_access", {
+    for: "all",
+    to: authRole,
     using: sql`true`,
     withCheck: sql`true`,
   });
@@ -1145,7 +1157,16 @@ export const authUser = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
-  (t) => [uniqueIndex("auth_user_email_uniq").on(t.email), appAccessPolicy()],
+  (t) => [
+    uniqueIndex("auth_user_email_uniq").on(t.email),
+    authAccessPolicy(),
+    // The Console shows names and addresses; column grants keep the rest away.
+    pgPolicy("waycheck_app_read", {
+      for: "select",
+      to: appRole,
+      using: sql`true`,
+    }),
+  ],
 ).enableRLS();
 
 export const authSession = pgTable(
@@ -1167,7 +1188,7 @@ export const authSession = pgTable(
   },
   (t) => [
     uniqueIndex("auth_session_token_uniq").on(t.token),
-    appAccessPolicy(),
+    authAccessPolicy(),
   ],
 ).enableRLS();
 
@@ -1196,7 +1217,7 @@ export const authAccount = pgTable(
   },
   (t) => [
     uniqueIndex("auth_account_provider_uniq").on(t.providerId, t.accountId),
-    appAccessPolicy(),
+    authAccessPolicy(),
   ],
 ).enableRLS();
 
@@ -1210,7 +1231,7 @@ export const authVerification = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
-  () => [appAccessPolicy()],
+  () => [authAccessPolicy()],
 ).enableRLS();
 
 /**
@@ -1253,6 +1274,13 @@ export const authMember = pgTable(
     uniqueIndex("auth_member_org_user_uniq").on(t.organizationId, t.userId),
     index("auth_member_user_idx").on(t.userId),
     authOrganizationIdPolicy(),
+    // Admins are removed by the database owner, never by the app.
+    pgPolicy("no_admin_delete", {
+      as: "restrictive",
+      for: "delete",
+      to: appRole,
+      using: sql`role <> 'admin'`,
+    }),
   ],
 ).enableRLS();
 

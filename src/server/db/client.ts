@@ -37,10 +37,13 @@ export interface DbHandle {
   close(): Promise<void>;
 }
 
-export type DbRole = "app" | "owner";
+export type DbRole = "app" | "auth" | "owner";
 
 export interface DbOptions {
-  /** `app` (default) uses `waycheck_app`; `owner` bypasses RLS for setup and tests. */
+  /**
+   * `app` (default) uses `waycheck_app`; `auth` is Better Auth's own login, for
+   * an AUTH_DATABASE_URL; `owner` bypasses RLS for setup and tests.
+   */
   readonly role?: DbRole;
   /** Pin a specific Company context instead of the ambient one. */
   readonly companyId?: string;
@@ -272,7 +275,7 @@ export function getDb(
       },
     };
   }
-  if (role === "owner") {
+  if (role !== "app") {
     const handle = rawHandle(connectionString, role);
     return {
       ...handle,

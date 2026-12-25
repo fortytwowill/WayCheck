@@ -16,3 +16,10 @@ if (existsSync(".env")) {
 // shell must not receive test noise. Tests that exercise the reporter pass a
 // loopback DSN to it directly.
 delete process.env.SENTRY_DSN;
+
+// Sign-in connects with its own login. A test never uses the developer's database.
+if (process.env.AUTH_DATABASE_URL_TEST) {
+  process.env.AUTH_DATABASE_URL = process.env.AUTH_DATABASE_URL_TEST;
+} else {
+  delete process.env.AUTH_DATABASE_URL;
+}

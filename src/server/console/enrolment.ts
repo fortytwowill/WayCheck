@@ -538,7 +538,7 @@ export async function decideEnrolment(
       await appendToList(tx, input.companyId, role, saved.id);
       await grantConsoleAccess(
         tx,
-        { companyId: input.companyId, email, name: saved.name, role },
+        { email, name: saved.name, role },
         now,
       );
     }

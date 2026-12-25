@@ -2,6 +2,11 @@ import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetConfigCache } from "@/server/config";
+import {
+  ensureCompanyScope,
+  getDb,
+  runWithCompanyContext,
+} from "@/server/db/client";
 import { resolveBoardAccess } from "@/server/console/access";
 import {
   cancelEnrolment,
@@ -66,7 +71,12 @@ import { insertSession, sessionCookie } from "./support/session";
  */
 
 let harness: Harness;
-vi.mock("@/server/web-deps", () => ({ webDeps: async () => harness.deps }));
+vi.mock("@/server/web-deps", () => ({
+  webDeps: async () => {
+    ensureCompanyScope(); // as the real webContext does
+    return appDeps();
+  },
+}));
 
 const savedDatabaseUrl = process.env.DATABASE_URL;
 afterAll(() => {
@@ -146,13 +156,19 @@ const invite = (role: PersonRole, phone: string | null, email: string | null) =>
 const submit = (token: string, raw: unknown = FORM) =>
   submitEnrolment(harness.deps, { token, raw });
 
+/** The harness on the app's own login, as the web process runs it. */
+const appDeps = () => ({ ...harness.deps, db: getDb(testDbUrl()).db });
+
+// Approval gives a Console login, which the database allows in the current Company only.
 const decide = (enrolmentId: string, decision: "approve" | "reject") =>
-  decideEnrolment(harness.deps, {
-    companyId: fixture.company.id,
-    userId: ADMIN,
-    enrolmentId,
-    decision,
-  });
+  runWithCompanyContext(fixture.company.id, () =>
+    decideEnrolment(appDeps(), {
+      companyId: fixture.company.id,
+      userId: ADMIN,
+      enrolmentId,
+      decision,
+    }),
+  );
 
 const TOKEN = /\/enrol\/([A-Za-z0-9_-]+)/;
 

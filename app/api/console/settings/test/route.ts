@@ -62,7 +62,7 @@ export async function POST(request: Request): Promise<Response> {
       });
     }
     const [user] = await db
-      .select()
+      .select({ email: authUser.email })
       .from(authUser)
       .where(eq(authUser.id, access.userId));
     if (!user)

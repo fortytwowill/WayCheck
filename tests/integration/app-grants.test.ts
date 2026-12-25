@@ -1,7 +1,15 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
-import { testDb } from "./support/harness";
+import { getDb, runWithCompanyContext } from "@/server/db/client";
+import { authMember, authOrganization, authUser } from "@/server/db/schema";
+
+import {
+  seedFixture,
+  testDb,
+  testDbUrl,
+  truncateAll,
+} from "./support/harness";
 
 /**
  * card:
@@ -16,7 +24,10 @@ import { testDb } from "./support/harness";
 
 const db = testDb();
 
-async function may(table: string, privilege: "UPDATE" | "DELETE") {
+async function may(
+  table: string,
+  privilege: "SELECT" | "INSERT" | "UPDATE" | "DELETE",
+) {
   const [row] = await db.execute<{ allowed: boolean }>(
     sql`select has_table_privilege('waycheck_app', ${table}, ${privilege}) as allowed`,
   );
@@ -35,6 +46,61 @@ describe("the app role's grants", () => {
       expect(await may(table, "DELETE"), table).toBe(false);
     }
     expect(await may("arrival_extension", "UPDATE")).toBe(false);
+  });
+
+  it("cannot read or forge a session, a sign-in link or an account", async () => {
+    for (const table of [
+      "auth_session",
+      "auth_verification",
+      "auth_account",
+    ]) {
+      for (const privilege of ["SELECT", "INSERT"] as const) {
+        expect(await may(table, privilege), `${privilege} ${table}`).toBe(false);
+      }
+    }
+    expect(await may("auth_user", "INSERT")).toBe(false);
+    expect(await may("auth_user", "UPDATE")).toBe(false);
+    expect(await may("auth_member", "INSERT")).toBe(false);
+    expect(await may("auth_member", "UPDATE")).toBe(false);
+  });
+
+  it("cannot remove an Admin's membership, and grants no Admin", async () => {
+    const owner = testDb();
+    await truncateAll(owner);
+    const { company } = await seedFixture(owner);
+    const now = new Date();
+    await owner.insert(authOrganization).values({
+      id: company.id,
+      name: company.name,
+      slug: "test-co",
+      createdAt: now,
+    });
+    await owner.insert(authUser).values({
+      id: "user-admin",
+      name: "Admin",
+      email: "admin@example.com",
+      createdAt: now,
+      updatedAt: now,
+    });
+    await owner.insert(authMember).values({
+      id: "member-admin",
+      organizationId: company.id,
+      userId: "user-admin",
+      role: "admin",
+      createdAt: now,
+    });
+
+    await runWithCompanyContext(company.id, async () => {
+      const app = getDb(testDbUrl()).db;
+      await app.delete(authMember);
+      await expect(
+        app.execute(
+          sql`select app.grant_console_access('x@example.com', 'X', 'admin', now())`,
+        ),
+      ).rejects.toMatchObject({ cause: { code: "42501" } });
+    });
+
+    expect(await owner.select().from(authMember)).toHaveLength(1);
   });
 
   it("keeps the functions of schema app from other database users", async () => {
