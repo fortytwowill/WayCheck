@@ -121,16 +121,23 @@ build from a checkout on an APFS disk.
 $P exec -T db pg_dump -U waycheck -Fc waycheck > waycheck-$(date +%Y%m%d-%H%M%S).dump
 ```
 
-Restore, only on purpose and only into a stopped app. A dump carries the grants
-but not the roles `waycheck_app`, `waycheck_auth` and `waycheck_worker`, so in a new cluster create
-them first:
+Restore, only on purpose and only into a stopped app, and always into an empty
+database. `pg_restore --clean` cannot undo a migration: the dump does not know
+the constraints and functions added after it, so old and new data end up mixed.
 
 ```bash
 $P stop web worker watchdog
-# New cluster only:
+$P up -d db
+# New cluster only: a dump carries the grants but not the roles.
 $P --profile migrate run --rm migrate bun run db:migrate --roles-only
-$P exec -T db pg_restore -U waycheck -d waycheck --clean --if-exists < waycheck-<date>.dump
+# Deletes the current database. Make sure the dump file is complete first.
+$P exec -T db dropdb -U waycheck --force waycheck
+$P exec -T db createdb -U waycheck waycheck
+$P exec -T db pg_restore -U waycheck -d waycheck --single-transaction < waycheck-<date>.dump
 ```
+
+`pg_restore` ends without output. Any error means nothing was restored: the
+database is then empty, so fix the cause and run the last command again.
 
 ## Migrate
 
@@ -269,7 +276,8 @@ those moments signs in once more. Stop `web` before migrating to avoid it.
 
 ## Rollback
 
-Set `WAYCHECK_TAG` back to the previous tag, then:
+When no migration ran between the two releases, set `WAYCHECK_TAG` back to the
+previous tag, then:
 
 ```bash
 $P up -d --no-build web worker watchdog
@@ -279,11 +287,27 @@ The schema is never rolled back automatically. Drizzle migrations only move
 forward; an older image runs against a newer schema only if the migrations in
 between were additive. Otherwise restore the dump taken before the migration.
 
+### Across migrations `0042` to `0052`
+
+An image from before them cannot sign anybody in, run the job queue or read
+condition answers and emergency contacts on the migrated database, and the newer
+compose file does not suit it. Restore the dump taken before the migration, and
+run the older image with its own compose file. What was written since the dump is
+lost.
+
+1. Restore the dump as in "Backup before every migration": stop `web`, `worker`
+   and `watchdog`, drop and recreate the `waycheck` database, then `pg_restore`
+   without `--clean`. The roles exist already.
+2. Set `WAYCHECK_TAG` back to the previous tag in `.env.production`.
+3. Start the previous images with the compose file of that release:
+
+```bash
+git show <previous commit>:docker-compose.prod.yml > docker-compose.rollback.yml
+kiri compose --env-file .env.production -f docker-compose.rollback.yml up -d --no-build web worker watchdog
+```
+
 Changes an image from before them does not know:
 
-- After migrations `0042` to `0052` an older image cannot sign anybody in, run
-  the job queue or read condition answers and emergency contacts. Rolling back
-  across them means restoring the dump taken before the migration.
 - A Company key is stored in the format of the image that saved it. An image from
   before the `v3:` format cannot open a `v3:` value, and one from before `v2:`
   opens neither, so that Company's texts would fail. Enter the key again in
