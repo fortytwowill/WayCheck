@@ -337,7 +337,7 @@ describe("checkin.window", () => {
         destination: "Edmonton",
         dueAt: prompted.dueAt,
         zone: fixture.company.timeZone,
-      })} Text ACK ${String(alerts[0]?.monitorAlertId)} to this Waycheck number when you take responsibility.`,
+      })} Text ACK ${String(alerts[0]?.monitorAlertId)} to this Waycheck number to confirm you received it and will follow up.`,
     );
 
     const alertId = alerts[0]?.id;

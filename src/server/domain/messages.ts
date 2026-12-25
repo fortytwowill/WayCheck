@@ -471,7 +471,7 @@ export function voiceCheckInNoneDue(): string {
  * number Waycheck already has on file for them (Issue C2a).
  */
 export function monitorAckInstruction(alertId: number): string {
-  return ` Text ACK ${String(alertId)} to this Waycheck number when you take responsibility.`;
+  return ` Text ACK ${String(alertId)} to this Waycheck number to confirm you received it and will follow up.`;
 }
 
 /** The Monitor's reply when their `ACK <id>` text acknowledged the alert. */

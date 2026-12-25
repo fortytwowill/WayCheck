@@ -242,7 +242,7 @@ describe("arrival.alert", () => {
         destination: "Edmonton",
         expectedAt: effectiveArrival(underway),
         zone: fixture.company.timeZone,
-      })} Text ACK ${String(alerts[0]?.monitorAlertId)} to this Waycheck number when you take responsibility.`,
+      })} Text ACK ${String(alerts[0]?.monitorAlertId)} to this Waycheck number to confirm you received it and will follow up.`,
     );
 
     const alertId = alerts[0]?.id;
@@ -269,7 +269,7 @@ describe("arrival.alert", () => {
         destination: "Edmonton",
         expectedAt: minutesAfter(START, LATE_START_MIN + DURATION_MIN),
         zone: fixture.company.timeZone,
-      })} Text ACK ${String(alert?.monitorAlertId)} to this Waycheck number when you take responsibility.`,
+      })} Text ACK ${String(alert?.monitorAlertId)} to this Waycheck number to confirm you received it and will follow up.`,
     );
   });
 
@@ -368,7 +368,7 @@ describe("an Arrival Extension moves the arrival round", () => {
         destination: "Edmonton",
         expectedAt: newDue,
         zone: fixture.company.timeZone,
-      })} Text ACK ${String(alert?.monitorAlertId)} to this Waycheck number when you take responsibility.`,
+      })} Text ACK ${String(alert?.monitorAlertId)} to this Waycheck number to confirm you received it and will follow up.`,
     );
   });
 });
