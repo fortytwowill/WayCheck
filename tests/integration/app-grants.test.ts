@@ -134,6 +134,84 @@ describe("the app role's grants", () => {
     expect(await may("bug_report", "UPDATE")).toBe(false);
   });
 
+  // protects: SQL run as the app cannot list the Console users of other Companies
+  // fails_when: an address outside the Company is readable, or a person the
+  //   Company's own records name is not, after their membership is gone
+  it("reads only its Company's users and the ones its records name", async () => {
+    const owner = testDb();
+    await truncateAll(owner);
+    const { company: ours, traveller, monitor } = await seedFixture(owner);
+    const [other] = await owner
+      .insert(company)
+      .values({
+        name: "Other Co",
+        timeZone: "America/Edmonton",
+        smsNumber: "+14035550900",
+      })
+      .returning();
+    const now = new Date();
+    for (const [id, name] of [
+      ["ours", ours.id],
+      ["theirs", other!.id],
+    ] as const) {
+      await owner.insert(authOrganization).values({
+        id: name,
+        name: id,
+        slug: id,
+        createdAt: now,
+      });
+    }
+    await owner.insert(authUser).values(
+      ["member", "removed", "stranger", "nobody"].map((id) => ({
+        id,
+        name: id,
+        email: `${id}@example.com`,
+        createdAt: now,
+        updatedAt: now,
+      })),
+    );
+    await owner.insert(authMember).values([
+      {
+        id: "m1",
+        organizationId: ours.id,
+        userId: "member",
+        role: "admin",
+        createdAt: now,
+      },
+      {
+        id: "m2",
+        organizationId: other!.id,
+        userId: "stranger",
+        role: "admin",
+        createdAt: now,
+      },
+    ]);
+    await owner.insert(journey).values({
+      companyId: ours.id,
+      travellerId: traveller.id,
+      monitorId: monitor.id,
+      state: "arrived",
+      closeReason: "monitor_closed",
+      closedByUserId: "removed",
+      closeNote: "Called",
+    });
+
+    const app = getDb(testDbUrl()).db;
+    const readable = async () =>
+      (await app.select({ id: authUser.id }).from(authUser))
+        .map((row) => row.id)
+        .sort();
+
+    expect(await runWithCompanyContext(ours.id, readable)).toEqual([
+      "member",
+      "removed",
+    ]);
+    expect(await runWithCompanyContext(other!.id, readable)).toEqual([
+      "stranger",
+    ]);
+    expect(await readable()).toEqual([]);
+  });
+
   // protects: the purge's DELETE grant cannot be used to erase recent reports
   it("cannot delete a bug report younger than the retention floor", async () => {
     const owner = testDb();

@@ -1190,11 +1190,16 @@ export const authUser = pgTable(
   (t) => [
     uniqueIndex("auth_user_email_uniq").on(t.email),
     authAccessPolicy(),
-    // The Console shows names and addresses; column grants keep the rest away.
+    // The Console shows names and addresses (column grants keep the rest away)
+    // of the current Company's members, and of whoever its records name, a
+    // person removed since included. Each subquery runs under that table's policy.
     pgPolicy("waycheck_app_read", {
       for: "select",
       to: appRole,
-      using: sql`true`,
+      using: sql`exists (select 1 from auth_member m where m.user_id = auth_user.id)
+        or exists (select 1 from journey j where j.closed_by_user_id = auth_user.id)
+        or exists (select 1 from arrival_extension e where e.requested_by_user_id = auth_user.id)
+        or exists (select 1 from enrolment n where n.invited_by_user_id = auth_user.id)`,
     }),
   ],
 ).enableRLS();

@@ -492,7 +492,7 @@ export async function decideEnrolment(
       // Refusing here lets the Admin see it and ask for another address.
       if (
         !membership &&
-        (await hasConsoleAccessElsewhere(tx, input.companyId, email))
+        (await hasConsoleAccessElsewhere(tx, email))
       ) {
         return {
           kind: "conflict",

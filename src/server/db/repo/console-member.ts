@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 
 import type { Executor, Tx } from "../client";
 import { authMember, authUser, type FallbackLadder } from "../schema";
-import { allAdminEmails, consoleMembershipForUser } from "./company-scope";
+import { allAdminEmails } from "./company-scope";
 
 /** Queries against `auth_user` and `auth_member` for Console memberships. No business rules. */
 
@@ -48,19 +48,16 @@ export async function findMembershipByEmail(
  */
 export async function hasConsoleAccessElsewhere(
   tx: Tx,
-  companyId: string,
   email: string,
 ): Promise<boolean> {
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtextextended(${`console-member:${email.toLowerCase()}`}, 0))`,
   );
-  const [user] = await tx
-    .select({ id: authUser.id })
-    .from(authUser)
-    .where(emailIs(email));
-  if (!user) return false;
-  const membership = await consoleMembershipForUser(tx, user.id);
-  return membership !== undefined && membership.organizationId !== companyId;
+  // The app reads nobody outside its Company, so a database function answers.
+  const [row] = await tx.execute<{ elsewhere: boolean }>(
+    sql`select app.has_console_access_elsewhere(${email}) as elsewhere`,
+  );
+  return row?.elsewhere === true;
 }
 
 /**

@@ -281,7 +281,7 @@ between were additive. Otherwise restore the dump taken before the migration.
 
 Changes an image from before them does not know:
 
-- After migrations `0042` to `0049` an older image cannot sign anybody in, run
+- After migrations `0042` to `0052` an older image cannot sign anybody in, run
   the job queue or read condition answers and emergency contacts. Rolling back
   across them means restoring the dump taken before the migration.
 - A Company key is stored in the format of the image that saved it. An image from
