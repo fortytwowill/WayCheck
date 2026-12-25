@@ -89,6 +89,8 @@ services:
         DEPLOYMENT_VERSION: ${WAYCHECK_TAG:?set WAYCHECK_TAG to the image tag}
     restart: "no"
     environment:
+      # Refuses a remote database without a checked certificate, as the app does.
+      NODE_ENV: production
       DATABASE_URL: postgres://waycheck_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/waycheck
       AUTH_DATABASE_URL: postgres://waycheck_auth:${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD}@db:5432/waycheck
       WORKER_DATABASE_URL: postgres://waycheck_worker:${WORKER_DB_PASSWORD:?set WORKER_DB_PASSWORD}@db:5432/waycheck

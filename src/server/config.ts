@@ -28,6 +28,9 @@ const daysSchema = z.coerce
   .int({ error: "must be a whole number of days" })
   .positive({ error: "must be greater than zero" });
 
+/** Shortest `WAYCHECK_CREDENTIALS_KEY`, for the app and for the migrate step alike. */
+export const CREDENTIALS_KEY_MIN_LENGTH = 16;
+
 /** Compose blanks the owner's variables in the app's containers: blank is unset. */
 const blankAsUnset = z
   .string()
@@ -48,7 +51,10 @@ const envSchema = z.object({
   /** Better Auth signing secret. Required in production; dev gets a per-boot random. */
   BETTER_AUTH_SECRET: z.string().min(32).optional(),
   /** AES key material for per-Company credential storage (ADR 0001). */
-  WAYCHECK_CREDENTIALS_KEY: z.string().min(16).optional(),
+  WAYCHECK_CREDENTIALS_KEY: z
+    .string()
+    .min(CREDENTIALS_KEY_MIN_LENGTH)
+    .optional(),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).optional(),
   DATABASE_URL: z
     .string({ error: "is required" })
@@ -528,21 +534,31 @@ const LOCAL_DATABASE_HOSTS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Whether a connection string reaches another machine without saying how to
- * protect the connection. Both drivers connect in clear text then. One that
- * cannot be read counts, so that it cannot slip past.
+ * Whether a connection string reaches another machine without either checking
+ * the server's certificate (`verify-full`, or `verify-ca` with `sslrootcert`)
+ * or saying that clear text is meant (`disable`). `require` and `prefer`
+ * encrypt without checking it in the app's driver. A string that cannot be read
+ * counts, so that it cannot slip past.
  */
-function remoteWithoutSslmode(url: string): boolean {
+export function unsafeRemoteDatabase(url: string): boolean {
   if (!URL.canParse(url)) return true;
   const { hostname, searchParams } = new URL(url);
+  // Both drivers take the last value of a repeated parameter.
+  const given = (name: string) => searchParams.getAll(name).at(-1);
   // `?host=` wins over the authority in both drivers; a path is a local socket.
-  const host = searchParams.get("host") ?? hostname;
-  return (
-    !host.startsWith("/") &&
-    !LOCAL_DATABASE_HOSTS.has(host) &&
-    !searchParams.get("sslmode")
+  const host = given("host") ?? hostname;
+  if (host.startsWith("/") || LOCAL_DATABASE_HOSTS.has(host)) return false;
+  const mode = given("sslmode");
+  return !(
+    mode === "verify-full" ||
+    mode === "disable" ||
+    (mode === "verify-ca" && given("sslrootcert"))
   );
 }
+
+/** What to do about a connection string `unsafeRemoteDatabase` refuses. */
+export const REMOTE_DATABASE_ADVICE =
+  "reaches another machine: add ?sslmode=verify-full to it, or sslmode=disable to send it in clear text on purpose (docs/DEPLOYMENT.md).";
 
 /**
  * Validates an environment and returns the config. Exported so a test can feed
@@ -598,10 +614,8 @@ export function loadConfig(env: RawEnv): Config {
     "MIGRATION_DATABASE_URL",
   ] as const) {
     const url = value[variable];
-    if (nodeEnv === "production" && url && remoteWithoutSslmode(url)) {
-      throw new ConfigError(
-        `${variable} reaches another machine: in production add ?sslmode=verify-full to it (docs/DEPLOYMENT.md).`,
-      );
+    if (nodeEnv === "production" && url && unsafeRemoteDatabase(url)) {
+      throw new ConfigError(`${variable} ${REMOTE_DATABASE_ADVICE}`);
     }
   }
 

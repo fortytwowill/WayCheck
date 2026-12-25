@@ -16,10 +16,18 @@ import { migrate } from "drizzle-orm/postgres-js/migrator";
 import postgres, { type Sql } from "postgres";
 
 import {
+  CREDENTIALS_KEY_MIN_LENGTH,
+  REMOTE_DATABASE_ADVICE,
+  unsafeRemoteDatabase,
+} from "../src/server/config";
+import {
+  assertKeyOpensStoredValues,
+  sealSensitiveColumns,
+} from "../src/server/db/seal-backfill";
+import {
   assertLocalDatabaseTarget,
   sameDatabase,
 } from "../src/server/db/target";
-import { sealSensitiveColumns } from "../src/server/db/seal-backfill";
 import { installBoss } from "../src/server/jobs/boss";
 
 interface Login {
@@ -86,6 +94,31 @@ const logins: Login[] = (
   return { variable, role, url };
 });
 
+// The checks below run before anything is changed.
+
+// This step sends passwords and reads contacts over these, before the app, which
+// refuses the same in production, ever starts.
+if (!["development", "test"].includes(process.env.NODE_ENV ?? "")) {
+  for (const { variable, url } of [
+    { variable: "MIGRATION_DATABASE_URL", url: ownerUrl },
+    ...logins,
+  ]) {
+    if (unsafeRemoteDatabase(url)) {
+      throw new Error(`${variable} ${REMOTE_DATABASE_ADVICE}`);
+    }
+  }
+}
+
+const credentialsKey = process.env.WAYCHECK_CREDENTIALS_KEY;
+if (
+  credentialsKey !== undefined &&
+  credentialsKey.length < CREDENTIALS_KEY_MIN_LENGTH
+) {
+  throw new Error(
+    `WAYCHECK_CREDENTIALS_KEY needs at least ${CREDENTIALS_KEY_MIN_LENGTH} characters, as the app does. Nothing was changed.`,
+  );
+}
+
 const owner = postgres(ownerUrl, { max: 1, onnotice: () => {} });
 try {
   if (process.argv.includes("--roles-only")) {
@@ -95,9 +128,11 @@ try {
       if (!found) await owner.unsafe(`create role "${role}" with noinherit`);
     }
   } else {
+    if (credentialsKey) {
+      await assertKeyOpensStoredValues(owner, credentialsKey);
+    }
     await migrate(drizzle(owner), { migrationsFolder: "./drizzle" });
     await installBoss(ownerUrl);
-    const credentialsKey = process.env.WAYCHECK_CREDENTIALS_KEY;
     if (credentialsKey) {
       const sealed = await sealSensitiveColumns(owner, credentialsKey);
       console.log(`Sealed the sensitive values of ${sealed} row(s).`);

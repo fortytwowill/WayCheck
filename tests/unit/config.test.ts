@@ -228,10 +228,11 @@ describe("loadConfig", () => {
     ).toBe(30);
   });
 
-  // protects: production does not talk to a database on another machine in clear text
-  // fails_when: a remote URL without sslmode is accepted, or the bundled
-  //   database, which needs none, is refused
-  it("requires sslmode for a remote database in production", () => {
+  // protects: production does not talk to a database on another machine over a
+  //   connection anybody on the way could read or answer
+  // fails_when: a remote URL with no mode, or with one the app's driver does not
+  //   verify, is accepted, or the bundled database is refused
+  it("requires a verified or deliberate sslmode for a remote database", () => {
     const load = (url: string) =>
       loadConfig({
         ...productionEnv,
@@ -240,11 +241,17 @@ describe("loadConfig", () => {
         DATABASE_URL: url,
       });
     const base = "postgres://waycheck_app:pw@";
+    const remote = `${base}db.example.com/waycheck`;
 
     for (const url of [
-      `${base}db.example.com/waycheck`,
+      remote,
       `${base}10.0.0.5:5432/waycheck`,
       `${base}localhost/waycheck?host=db.example.com`,
+      `${remote}?sslmode=require`,
+      `${remote}?sslmode=prefer`,
+      `${remote}?sslmode=allow`,
+      `${remote}?sslmode=verify-ca`,
+      `${remote}?sslmode=verify-full&sslmode=require`,
     ]) {
       expect(() => load(url), url).toThrow(/DATABASE_URL reaches another/);
     }
@@ -252,7 +259,9 @@ describe("loadConfig", () => {
       `${base}db:5432/waycheck`,
       `${base}localhost/waycheck`,
       `${base}[::1]/waycheck`,
-      `${base}db.example.com/waycheck?sslmode=verify-full`,
+      `${remote}?sslmode=verify-full`,
+      `${remote}?sslmode=verify-ca&sslrootcert=/ca.pem`,
+      `${remote}?sslmode=disable`,
     ]) {
       expect(() => load(url), url).not.toThrow();
     }

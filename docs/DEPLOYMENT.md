@@ -75,9 +75,11 @@ The bundled `db` service is reached over the compose network and needs no TLS.
 For a database elsewhere, put `?sslmode=verify-full` on every database URL
 (`DATABASE_URL`, `AUTH_DATABASE_URL`, `WORKER_DATABASE_URL` and
 `MIGRATION_DATABASE_URL`), and `&sslrootcert=<path>` as well when the server's
-certificate comes from a private authority. In production the app refuses to
-start with a remote host and no `sslmode`. Use `verify-full`: with `require`,
-the app's driver encrypts but does not check the certificate.
+certificate comes from a private authority. For a remote host, production and the
+migrate step accept only `verify-full`, `verify-ca` together with `sslrootcert`,
+or `disable`, which sends everything in clear text on purpose (inside a private
+tunnel, for example). `require` and `prefer` are refused: the app's driver
+encrypts with them but does not check the certificate.
 
 ## The credentials key
 
@@ -92,6 +94,9 @@ seal what was stored before.
 - Losing it loses the sealed values for good: Companies enter their keys again,
   and emergency contacts and condition answers cannot be recovered.
 - Changing it has the same effect. There is no rotation yet.
+
+The migrate step refuses, before changing anything, a key shorter than 16
+characters or one that does not open what is already sealed.
 
 ## Build
 
