@@ -110,6 +110,10 @@ describe("the app role's grants", () => {
     await runWithCompanyContext(seeded.id, async () => {
       const app = getDb(testDbUrl()).db;
       await app.delete(authMember);
+      // Deleting the organization would cascade to every membership.
+      await expect(app.delete(authOrganization)).rejects.toMatchObject({
+        cause: { code: "42501" },
+      });
       await expect(
         app.execute(
           sql`select app.grant_console_access('x@example.com', 'X', 'admin', now())`,
