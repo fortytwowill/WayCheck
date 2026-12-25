@@ -60,6 +60,7 @@ const SECRET_FIELDS: ReadonlySet<string> = new Set([
   "authorization",
   "databaseUrl",
   "authDatabaseUrl",
+  "workerDatabaseUrl",
   "connectionString",
 ]);
 

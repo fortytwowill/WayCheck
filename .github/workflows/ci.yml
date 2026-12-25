@@ -45,6 +45,8 @@ jobs:
       DATABASE_URL: postgres://waycheck_app:waycheck_app@localhost:5433/waycheck_test
       AUTH_DATABASE_URL: postgres://waycheck_auth:waycheck_auth@localhost:5433/waycheck_test
       AUTH_DATABASE_URL_TEST: postgres://waycheck_auth:waycheck_auth@localhost:5433/waycheck_test
+      WORKER_DATABASE_URL: postgres://waycheck_worker:waycheck_worker@localhost:5433/waycheck_test
+      WORKER_DATABASE_URL_TEST: postgres://waycheck_worker:waycheck_worker@localhost:5433/waycheck_test
       MIGRATION_DATABASE_URL: postgres://waycheck:waycheck@localhost:5433/waycheck_test
       DATABASE_URL_TEST: postgres://waycheck_app:waycheck_app@localhost:5433/waycheck_test
       MIGRATION_DATABASE_URL_TEST: postgres://waycheck:waycheck@localhost:5433/waycheck_test

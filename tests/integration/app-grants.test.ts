@@ -48,6 +48,13 @@ describe("the app role's grants", () => {
     expect(await may("arrival_extension", "UPDATE")).toBe(false);
   });
 
+  it("can queue a job but not run, change or remove one", async () => {
+    expect(await may("pgboss.job", "INSERT")).toBe(true);
+    expect(await may("pgboss.job", "UPDATE")).toBe(false);
+    expect(await may("pgboss.job", "DELETE")).toBe(false);
+    expect(await may("pgboss.job_common", "UPDATE")).toBe(false);
+  });
+
   it("cannot read or forge a session, a sign-in link or an account", async () => {
     for (const table of [
       "auth_session",

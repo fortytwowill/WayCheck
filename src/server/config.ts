@@ -38,6 +38,8 @@ const envSchema = z.object({
   DATABASE_URL_TEST: z.string().min(1).optional(),
   /** Better Auth's login, `waycheck_auth`. Only the web process signs people in. */
   AUTH_DATABASE_URL: z.string().min(1).optional(),
+  /** The login that runs the job queue, `waycheck_worker`. Only the worker needs it. */
+  WORKER_DATABASE_URL: z.string().min(1).optional(),
   /** The database owner, for migrations and owner tools. The app never needs it in production. */
   MIGRATION_DATABASE_URL: z.string().min(1).optional(),
   MIGRATION_DATABASE_URL_TEST: z.string().min(1).optional(),
@@ -440,6 +442,7 @@ export interface Config {
   readonly databaseUrl: string;
   readonly databaseUrlTest: string | undefined;
   readonly authDatabaseUrl: string | undefined;
+  readonly workerDatabaseUrl: string | undefined;
   readonly migrationDatabaseUrl: string | undefined;
   readonly devToolsEnabled: boolean;
   readonly devToolsToken: string | undefined;
@@ -523,14 +526,16 @@ export function loadConfig(env: RawEnv): Config {
     );
   }
 
-  if (
-    nodeEnv === "production" &&
-    value.AUTH_DATABASE_URL &&
-    databaseUser(value.AUTH_DATABASE_URL) !== "waycheck_auth"
-  ) {
-    throw new ConfigError(
-      "AUTH_DATABASE_URL must use the waycheck_auth login when NODE_ENV=production.",
-    );
+  for (const [variable, role] of [
+    ["AUTH_DATABASE_URL", "waycheck_auth"],
+    ["WORKER_DATABASE_URL", "waycheck_worker"],
+  ] as const) {
+    const url = value[variable];
+    if (nodeEnv === "production" && url && databaseUser(url) !== role) {
+      throw new ConfigError(
+        `${variable} must use the ${role} login when NODE_ENV=production.`,
+      );
+    }
   }
 
   if (devToolsEnabled && !value.DEV_TOOLS_TOKEN) {
@@ -578,6 +583,7 @@ export function loadConfig(env: RawEnv): Config {
     databaseUrl: value.DATABASE_URL,
     databaseUrlTest: value.DATABASE_URL_TEST,
     authDatabaseUrl: value.AUTH_DATABASE_URL,
+    workerDatabaseUrl: value.WORKER_DATABASE_URL,
     migrationDatabaseUrl: value.MIGRATION_DATABASE_URL,
     devToolsEnabled,
     devToolsToken: value.DEV_TOOLS_TOKEN,

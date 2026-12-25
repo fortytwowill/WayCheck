@@ -16,10 +16,10 @@ import { MS_PER_HOUR } from "@/server/clock";
 import {
   createHarness,
   seedFixture,
-  testDbUrl,
   truncateAll,
   type Fixture,
   type Harness,
+  workerTestDbUrl,
 } from "../integration/support/harness";
 import { sunFetch } from "../integration/support/declare";
 
@@ -67,7 +67,10 @@ beforeEach(async () => {
   fixture = await seedFixture(harness.db);
   sid = 0;
 
-  boss = await startBoss({ connectionString: testDbUrl(), log: harness.log });
+  boss = await startBoss({
+    connectionString: workerTestDbUrl(),
+    log: harness.log,
+  });
   // truncateAll leaves pg-boss's own queue alone, so clear it: a job from an
   // earlier test would be run against rows that no longer exist.
   await harness.db.execute(sql`truncate table pgboss.job`);

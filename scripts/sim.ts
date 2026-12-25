@@ -67,7 +67,11 @@ async function main(): Promise<void> {
     now: () => systemClock.now(),
   });
 
-  const boss = await startBoss({ connectionString: config.databaseUrl, log });
+  const boss = await startBoss({
+    connectionString: config.databaseUrl,
+    log,
+    sendOnly: true,
+  });
 
   try {
     const to = args.to ?? (await soleCompanySmsNumber(db));

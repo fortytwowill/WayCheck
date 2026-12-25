@@ -8,6 +8,7 @@ import {
 import { journey, messageLog, monitorAlert } from "@/server/db/schema";
 import type { Deps } from "@/server/deps";
 import { handleInbound } from "@/server/inbound/handle-inbound";
+import { getDb } from "@/server/db/client";
 import { startBoss, type BossHandle } from "@/server/jobs/boss";
 import { runMessageSweep } from "@/server/jobs/handlers/message-sweep";
 import { createRegistry } from "@/server/jobs/registry";
@@ -16,10 +17,11 @@ import { handleAlertDeliveryReceipt } from "@/server/monitor-alerts";
 import {
   createHarness,
   seedFixture,
-  testDbUrl,
   truncateAll,
   type Fixture,
   type Harness,
+  workerTestDbUrl,
+  testDbUrl,
 } from "./support/harness";
 
 /**
@@ -60,7 +62,10 @@ beforeEach(async () => {
   harness = createHarness(START);
   await truncateAll(harness.db);
   fixture = await seedFixture(harness.db);
-  boss = await startBoss({ connectionString: testDbUrl(), log: harness.log });
+  boss = await startBoss({
+    connectionString: workerTestDbUrl(),
+    log: harness.log,
+  });
   await purgeJobs();
 });
 
@@ -104,6 +109,46 @@ describe("the sweep and a queue that is behind", () => {
     await purgeJobs();
     await runMessageSweep(workerDeps());
     expect(await jobs()).toBe(1);
+  });
+});
+
+// protects: the web process queues on the app's login, which may only add jobs
+// fails_when: queuing needs a privilege that login does not have
+describe("a send-only queue on the app's login", () => {
+  it("queues inside and outside a transaction with every option", async () => {
+    const sender = await startBoss({
+      connectionString: testDbUrl(),
+      log: harness.log,
+      sendOnly: true,
+    });
+    try {
+      const app = getDb(testDbUrl()).db;
+      await app.transaction((tx) =>
+        sender.enqueue(
+          "message.send",
+          { messageId: crypto.randomUUID() },
+          { startAfter: harness.clock.now() },
+          tx,
+        ),
+      );
+      await sender.enqueue(
+        "messaging.check",
+        {},
+        { singletonKey: "k", debounceSeconds: 60 },
+      );
+      await sender.enqueue(
+        "messaging.check",
+        {},
+        { singletonKey: "k", debounceSeconds: 60 },
+      );
+    } finally {
+      await sender.stop();
+    }
+
+    const [queued] = await harness.db.execute<{ n: number }>(
+      sql`select count(*)::int as n from pgboss.job where name in ('message.send', 'messaging.check')`,
+    );
+    expect(queued?.n).toBe(3);
   });
 });
 
@@ -161,7 +206,10 @@ describe("a job outlives the worker that queued it", () => {
     expect(harness.gateway.sent).toHaveLength(0);
 
     // A new worker starts against the same database.
-    boss = await startBoss({ connectionString: testDbUrl(), log: harness.log });
+    boss = await startBoss({
+      connectionString: workerTestDbUrl(),
+      log: harness.log,
+    });
     const registry = createRegistry(workerDeps());
 
     expect(await boss.runDue("message.send", registry["message.send"])).toBe(1);
@@ -369,7 +417,10 @@ describe("the durable acknowledgement deadline", () => {
 
     // The worker stops before the deadline runs; the job waits in the database.
     await boss.stop();
-    boss = await startBoss({ connectionString: testDbUrl(), log: harness.log });
+    boss = await startBoss({
+      connectionString: workerTestDbUrl(),
+      log: harness.log,
+    });
     const registry = createRegistry(workerDeps());
     harness.clock.set(due);
 

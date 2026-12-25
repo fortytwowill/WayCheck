@@ -27,6 +27,7 @@ app container gets it through `env_file`.
 | `POSTGRES_PASSWORD`                                                   | database owner password, for the migrate service                                                                                 |
 | `APP_DB_PASSWORD`                                                     | password of the app login `waycheck_app` (`openssl rand -hex 24`)                                                                |
 | `AUTH_DB_PASSWORD`                                                    | password of the sign-in login `waycheck_auth` (`openssl rand -hex 24`)                                                           |
+| `WORKER_DB_PASSWORD`                                                  | password of the queue login `waycheck_worker` (`openssl rand -hex 24`)                                                           |
 | `BETTER_AUTH_SECRET`                                                  | at least 32 characters (`openssl rand -hex 32`)                                                                                  |
 | `WAYCHECK_CREDENTIALS_KEY`                                            | at least 16 characters; generate with `openssl rand -base64 32`. Changing it makes every stored Company credential unreadable    |
 | `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go. To sign in, this address needs a Console user like anybody else                                    |
@@ -87,7 +88,7 @@ $P exec -T db pg_dump -U waycheck -Fc waycheck > waycheck-$(date +%Y%m%d-%H%M%S)
 ```
 
 Restore, only on purpose and only into a stopped app. A dump carries the grants
-but not the roles `waycheck_app` and `waycheck_auth`, so in a new cluster create
+but not the roles `waycheck_app`, `waycheck_auth` and `waycheck_worker`, so in a new cluster create
 them first:
 
 ```bash
@@ -108,12 +109,13 @@ $P --profile migrate run --rm migrate
 
 The migrate service connects as the database owner (`MIGRATION_DATABASE_URL`)
 and also sets the passwords of the app's logins: `waycheck_app`, which web,
-worker and watchdog use (they refuse to start as anyone else), and
+worker and watchdog use (they refuse to start as anyone else);
 `waycheck_auth`, which only web gets, as `AUTH_DATABASE_URL`, and which alone can
-read sessions and sign-in links.
+read sessions and sign-in links; and `waycheck_worker`, which only the worker gets,
+as `WORKER_DATABASE_URL`, to run the job queue.
 
-Upgrading from an earlier release: add `APP_DB_PASSWORD` and `AUTH_DB_PASSWORD`
-to `.env.production`, run the migrate service, then start the new images. Nobody
+Upgrading from an earlier release: add `APP_DB_PASSWORD`, `AUTH_DB_PASSWORD`
+and `WORKER_DB_PASSWORD` to `.env.production`, run the migrate service, then start the new images. Nobody
 is signed out.
 
 A login now belongs to one Company only. The migrate step stops, changing

@@ -1,8 +1,8 @@
 /**
  * `bun run db:migrate`: as the database owner (MIGRATION_DATABASE_URL), applies the
  * migrations, installs pg-boss's schema and gives the logins their passwords:
- * `waycheck_app` (DATABASE_URL), also given access to the job queue, and
- * `waycheck_auth` (AUTH_DATABASE_URL), Better Auth's.
+ * `waycheck_app` (DATABASE_URL), `waycheck_auth` (AUTH_DATABASE_URL), Better
+ * Auth's, and `waycheck_worker` (WORKER_DATABASE_URL), which runs the job queue.
  *
  * `--roles-only` creates the roles alone, for before a dump is restored into a new
  * cluster: a dump carries the grants but not the roles. Not for an empty database,
@@ -66,6 +66,7 @@ const logins: Login[] = (
   [
     ["DATABASE_URL", "waycheck_app"],
     ["AUTH_DATABASE_URL", "waycheck_auth"],
+    ["WORKER_DATABASE_URL", "waycheck_worker"],
   ] as const
 ).map(([variable, role]) => {
   const url = process.env[variable];

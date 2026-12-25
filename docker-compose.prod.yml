@@ -58,6 +58,10 @@ services:
 
   worker:
     <<: *app
+    environment:
+      <<: *app-env
+      # The queue's own login. The migrate service sets the password.
+      WORKER_DATABASE_URL: postgres://waycheck_worker:${WORKER_DB_PASSWORD:?set WORKER_DB_PASSWORD}@db:5432/waycheck
     command: ["bun", "src/worker.ts"]
     # pg-boss waits up to 30 s for running jobs; a kill mid-send strands a row.
     stop_grace_period: 40s
@@ -79,6 +83,7 @@ services:
     environment:
       DATABASE_URL: postgres://waycheck_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/waycheck
       AUTH_DATABASE_URL: postgres://waycheck_auth:${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD}@db:5432/waycheck
+      WORKER_DATABASE_URL: postgres://waycheck_worker:${WORKER_DB_PASSWORD:?set WORKER_DB_PASSWORD}@db:5432/waycheck
       MIGRATION_DATABASE_URL: postgres://waycheck:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/waycheck
     depends_on:
       db:

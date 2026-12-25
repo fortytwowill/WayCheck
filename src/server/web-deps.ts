@@ -28,6 +28,7 @@ function webBoss(): Promise<BossHandle> {
   globalForWeb.__waycheckWebBoss ??= startBoss({
     connectionString: config.databaseUrl,
     log,
+    sendOnly: true,
   });
   return globalForWeb.__waycheckWebBoss;
 }

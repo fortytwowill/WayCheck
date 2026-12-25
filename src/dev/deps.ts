@@ -26,14 +26,13 @@ const globalForBoss = globalThis as typeof globalThis & {
  * reloads the way the database pool is.
  *
  * The console must queue real jobs or a simulated Journey would never reach its
- * Check-ins, and `startBoss` is the only way to queue one. It also runs pg-boss
- * maintenance here, which is harmless: pg-boss is built to run many instances,
- * and this path exists only while the development tools are switched on.
+ * Check-ins, and `startBoss` is the only way to queue one.
  */
 function devBoss(): Promise<BossHandle> {
   globalForBoss.__waycheckDevBoss ??= startBoss({
     connectionString: getConfig().databaseUrl,
     log: devLogger(),
+    sendOnly: true,
   });
   return globalForBoss.__waycheckDevBoss;
 }

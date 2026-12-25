@@ -41,7 +41,14 @@ async function main(): Promise<void> {
   // zone would fire Check-ins an hour from where the Traveller was told.
   await assertTimeZoneAgreement({ db, log, process: "worker" });
 
-  const boss = await startBoss({ connectionString: config.databaseUrl, log });
+  // The queue has its own login: the app's may add jobs but not run them.
+  if (!config.workerDatabaseUrl) {
+    throw new Error("WORKER_DATABASE_URL is required. See .env.example.");
+  }
+  const boss = await startBoss({
+    connectionString: config.workerDatabaseUrl,
+    log,
+  });
 
   const deps: Deps = {
     db,

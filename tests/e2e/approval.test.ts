@@ -27,10 +27,10 @@ import type { QueueName } from "@/server/jobs/queues";
 import {
   createHarness,
   seedFixture,
-  testDbUrl,
   truncateAll,
   type Fixture,
   type Harness,
+  workerTestDbUrl,
 } from "../integration/support/harness";
 
 /**
@@ -70,7 +70,10 @@ beforeEach(async () => {
   fixture = await seedFixture(harness.db);
   sid = 0;
 
-  boss = await startBoss({ connectionString: testDbUrl(), log: harness.log });
+  boss = await startBoss({
+    connectionString: workerTestDbUrl(),
+    log: harness.log,
+  });
   // truncateAll leaves pg-boss's own queue alone; a job from an earlier test would run against deleted rows.
   await harness.db.execute(sql`truncate table pgboss.job`);
   registry = createRegistry({ ...harness.deps, enqueue: boss.enqueue });
