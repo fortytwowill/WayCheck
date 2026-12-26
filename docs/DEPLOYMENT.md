@@ -39,6 +39,7 @@ app container gets it through `env_file`.
 | `DEADMAN_URL`                                                         | external dead-man ping; the Watchdog warns when unset                                                                            |
 | `SENTRY_DSN`                                                          | optional: the DSN of your own Sentry project. Errors from `web`, `worker` and `watchdog` are reported there; unset sends nothing |
 | `SMS_PROVIDER`                                                        | `fake` until "Before the first real Traveller" in the implementation plan is complete                                                                                        |
+| `MAPS_PROVIDER`                                                       | `google` for real Routes, required with `SMS_PROVIDER=twilio`; unset means `fake`. See "Google Maps"                             |
 
 `NODE_ENV=production` and `DEV_TOOLS_ENABLED=false` are set in the compose file
 and cannot be overridden by the env file. So are blank values, in `web`, `worker`
@@ -183,6 +184,58 @@ curl http://127.0.0.1:3000/api/health   # {"status":"ok","database":"up",…}
 `restart: unless-stopped` covers a crash, and the Watchdog is itself the
 product's liveness check. `worker` gets 40 s to stop because pg-boss waits up to
 30 s for running jobs.
+
+## Google Maps
+
+Waycheck uses Google Maps to find the start and destination (Geocoding API), offer
+Routes (Routes API) and read the weather at both ends (Weather API). Each Company
+uses its own key and pays its own bill (`docs/adr/0001`). Real texting requires it:
+`SMS_PROVIDER=twilio` refuses to start without `MAPS_PROVIDER=google`. Without a
+working key a Journey cannot be declared.
+
+Set up in this order. Progress is tracked in issue #67.
+
+1. **Google Cloud project.** Create one for the Company and turn on billing.
+2. **APIs.** Enable the Geocoding API, Routes API and Weather API. No others are
+   needed.
+3. **Test key.** Create a key limited to those three APIs. On a local stack, set
+   `MAPS_PROVIDER=google`, `SMS_PROVIDER=fake` and a `WAYCHECK_CREDENTIALS_KEY`
+   in `.env`, save the key in Settings, press Test, then declare a test Journey and
+   confirm that Routes are offered.
+4. **Production key.** Create a second key. Under API restrictions choose the three
+   APIs. Under application restrictions choose IP addresses and enter the server's
+   outbound IP address (IPv4, and IPv6 if the server has one). The host needs a
+   fixed address. Do not use a website (referrer) restriction: the server makes
+   these calls, not the browser.
+5. **Spending limits.** Set a daily quota limit on each of the three APIs, well
+   above normal use, and a budget alert. A budget alert only warns. A quota limit
+   stops requests, and so stops new declarations until it resets.
+6. **Turn it on.** Set `MAPS_PROVIDER=google` in `.env.production`, then
+   `$P up -d web worker watchdog`.
+7. **Save the key.** An Admin opens Console, Settings, "Outside services", pastes
+   it into "Google Maps Platform key", saves and presses Test.
+8. **Check Routes.** Test calls Geocoding and Weather only, so it can pass while
+   the Routes API is refused. A Journey cannot be declared on production while
+   `SMS_PROVIDER=fake`, so call Routes from the server with the production key
+   (paste it at the silent prompt):
+
+   ```bash
+   read -rs KEY
+   printf 'X-Goog-Api-Key: %s\n' "$KEY" | curl -sS -H @- \
+     -H 'Content-Type: application/json' \
+     -H 'X-Goog-FieldMask: routes.duration' \
+     -d '{"origin":{"address":"Calgary, AB"},"destination":{"address":"Edmonton, AB"},"travelMode":"DRIVE"}' \
+     https://routes.googleapis.com/directions/v2:computeRoutes
+   unset KEY
+   ```
+
+   An answer with `routes` passes. An answer with `error` does not. Once texting
+   is real, also confirm that a declaration offers Routes.
+9. **Clean up.** Delete the test key.
+
+To replace a key, create the new one with the same restrictions, save it in
+Settings, repeat step 8, then delete the old one. To turn Google Maps off while
+`SMS_PROVIDER=fake`, set `MAPS_PROVIDER=fake` and restart.
 
 ## Upgrade PostgreSQL 16 to 19 (one-time)
 

@@ -41,7 +41,7 @@ Only the Traveller's answers score. Weather, Road Conditions, daylight and drivi
 
 Everything below is per Company and editable in the console:
 
-- Service credentials, stored encrypted and never shown after saving: Twilio (Account SID, Auth Token, sending number or Messaging Service SID), Google Maps (one key, used for Routes and Geocoding), the weather source, and the Road Conditions source for each region the Company drives (511 Alberta, DriveBC). A source needing no secret, such as an open data feed, is configured with its URL alone. Transactional email is not here: it is an operator credential by `docs/adr/0009-resend-over-smtp-for-email.md`.
+- Service credentials, stored encrypted and never shown after saving: Twilio (Account SID, Auth Token, sending number or Messaging Service SID), Google Maps (one key, used for Routes, Geocoding and weather), and the Road Conditions source for each region the Company drives (511 Alberta, DriveBC). A source needing no secret, such as an open data feed, is configured with its URL alone. Transactional email is not here: it is an operator credential by `docs/adr/0009-resend-over-smtp-for-email.md`.
 - Monitor and Approver, each an ordered list with Fallbacks: the top person is the Monitor (or Approver) and everyone below is a Fallback.
 - Risk weights and threshold, Check-in Frequency table, Break Allowance.
 - T1, T2, T3, acknowledgement time, Approval timeout, start-expiry time.
