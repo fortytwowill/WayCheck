@@ -77,7 +77,7 @@ A Check-in that went unanswered through the Voice Confirmation. It stays flagged
 _Avoid_: Missed ping, alarm
 
 **Arrival Confirmation**:
-The system's question to the Traveller at the expected arrival time, "Have you arrived?", answered YES or NO by text or voice. NO makes the Monitor call.
+The system's question to the Traveller at the expected arrival time, "Have you arrived?", answered YES or NO by text. NO makes the Monitor call.
 _Avoid_: Arrival check, arrival ping
 
 **Arrival Extension**:

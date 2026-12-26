@@ -8,7 +8,7 @@ This file owns the look and the usability rules of the web surfaces. Values come
 
 Three words: Not decided. The code suggests plain, calm and urgent only when needed (Inferred from `app/globals.css` and `src/server/domain/live-board.ts`: no autoplaying motion, and the rows that need a person come first).
 
-The audience is Monitors, Approvers and Admins, often on a phone and sometimes under stress. The other web visitor is an invited person filling in the Enrolment form once. Travellers see no screen after that.
+The audience is Monitors, Approvers and Admins, often on a phone and sometimes under stress. The other web visitors are an invited person filling in the Enrolment form once, and a Traveller filling in the declaration form on a phone before each Journey.
 
 ## References
 

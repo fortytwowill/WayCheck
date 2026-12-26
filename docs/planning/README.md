@@ -65,7 +65,6 @@ The code is what runs. In each row the owner must decide whether to change the c
 
 - The first Companies to serve.
 - The three design words and any reference apps.
-- Who does the real Twilio tour, and with which account.
 - Which open items in [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md), step 4, are required for launch.
 - The full lists are under "Open questions" at the end of each file.
 

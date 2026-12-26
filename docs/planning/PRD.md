@@ -40,7 +40,7 @@ The status of each feature is in [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md
 3. **Arrival.** Waycheck asks "Have you arrived?" at the expected time. NO, or silence, alerts the Monitor.
 4. **Monitor alerts that keep climbing.** SMS, one SMS retry when delivery fails, a voice call, then the next Fallback, until someone acknowledges. If nobody does, the Company's Admins and the operator are emailed (`src/server/monitor-alerts.ts`).
 5. **Watchdog and Degraded Mode.** A separate process notices a dead worker, overdue jobs or a dead database, and tells Travellers, Monitors and Admins (`src/server/watchdog/cycle.ts`).
-6. **Fail closed.** START is refused while an outage is open or the Company's messaging check fails. A Journey with no usable Route is cancelled.
+6. **Fail closed.** START is refused while an outage is open or the Company's messaging check fails. With no usable Route the form says so and the Journey cannot be declared.
 7. **Live Board.** Every Journey underway, most urgent first, with the health of the system (`app/console/live-board/`).
 8. **Monitor actions.** Acknowledge, add time (Arrival Extension), resolve an Incident, close a Journey. The last three need a written note of 1 to 500 characters.
 9. **Numbered Routes.** Up to three driving Routes. The chosen one sets the expected arrival (`docs/adr/0014-the-route-sets-the-expected-arrival.md`).
@@ -72,16 +72,16 @@ Working target, chosen on 2026-12-23 and not yet measured. Change it here once r
 
 - **How to measure:** for each flagged Check-in, the time from `flag_alerted_at` to `acknowledged_at` in the `check_in` table (`src/server/db/schema.ts`). A flagged Check-in with neither an acknowledgement nor an Undelivered Alert is a failure of the product, and the target for those is zero.
 - **Why this one:** the promise is that someone is watching. The number of Journeys or texts does not show that.
-- **Before launch:** measure it in the tour against a real Twilio number. It does not replace the launch blockers in [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md).
+- **Before launch:** not measured in the 2026-12-25 tour against a real Twilio number (issue #61); measure it in a later tour. It does not replace the launch blockers in [IMPLEMENTATION-PLAN.md](IMPLEMENTATION-PLAN.md).
 
 ## User stories
 
-1. As a Traveller, I text `JOURNEY` and answer short questions so that someone knows my route and arrival time.
+1. As a Traveller, I text `JOURNEY` and fill in a short web form so that someone knows my route and arrival time.
 2. As a Traveller, I reply `OK` at a Check-in, or press 1 on a call, so that my Monitor is not alerted.
 3. As a Traveller, I text `INCIDENT` when something goes wrong so that my Monitor calls and the Check-ins pause.
 4. As a Traveller, I text `ABORT` before I start so that nobody expects me.
 5. As a Monitor, I get a text with the Traveller's name, Journey and number when a Check-in is missed, so that I can call at once.
-6. As a Monitor, I text `ACK` with the alert number, or press Acknowledge on the Live Board, so that Waycheck stops trying other people.
+6. As a Monitor, I text `ACK`, or press Acknowledge on the Live Board, so that Waycheck stops trying other people.
 7. As a Monitor, I add time or close a Journey with a note so that the record shows what the Traveller told me.
 8. As an Approver, I get the reasons an Approval is needed and answer YES or NO by text.
 9. As an Admin, I invite people, approve what they send, and order who is tried first.
