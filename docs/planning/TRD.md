@@ -100,7 +100,7 @@ Production refuses to start without `BUG_REPORT_PROXY_SECRET`, or with `DEV_TOOL
 | Service | What it does | Who holds the key | Required or optional |
 | --- | --- | --- | --- |
 | Twilio | Sends and receives texts, places calls, sends delivery receipts | Each Company, in Settings | Required for real messages; not used while `SMS_PROVIDER=fake` |
-| Google Maps Platform (Geocoding, Routes, Weather) | Finds places, offers up to three Routes, reads current weather at both ends | Each Company, one key | Required when `SMS_PROVIDER=twilio`, which needs `MAPS_PROVIDER=google` |
+| Google Maps Platform (Geocoding, Routes, Weather) | Finds places, offers up to three Routes, reads current weather at both ends | Each Company, one key | Required when `SMS_PROVIDER=twilio`, which needs `MAPS_PROVIDER=google`. Setup: `docs/DEPLOYMENT.md`, "Google Maps" |
 | sunrise-sunset.org | Sunrise and sunset for the Daylight Window | No key | Required in practice: if it fails, the Journey needs Approval |
 | 511 Alberta | Road events near the Route | Each Company | Optional |
 | Saskatchewan Highway Hotline | Road events near the Route | Each Company | Optional |

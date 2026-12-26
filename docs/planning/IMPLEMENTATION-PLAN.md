@@ -223,6 +223,7 @@ To roll back, set `WAYCHECK_TAG` to the previous tag and run `$P up -d --no-buil
 
 - Everything under "Before the first real Traveller".
 - A restore drill, scheduled backups and a place to keep them.
+- Google Maps keys, limits and a Test that covers Routes (issue #67; `docs/DEPLOYMENT.md`, "Google Maps").
 - `DEADMAN_URL` pointed at a real service, and a test that it raises an alarm.
 - The switch to `SMS_PROVIDER=twilio`, which also needs `WAYCHECK_CREDENTIALS_KEY`, `PUBLIC_BASE_URL` and `MAPS_PROVIDER=google`. Set `TWILIO_STATUS_CALLBACK_URL` too, or no alert can be confirmed as delivered.
 - Removing the "not yet safe" warnings, only after the owner agrees.
