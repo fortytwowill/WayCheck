@@ -2,6 +2,13 @@ labels:
   type: container
 when:
   - event: [push, manual]
+
+# One workflow per TASK, so the slow parts can run on different agents at once.
+matrix:
+  include:
+    - TASK: checks
+    - TASK: test
+    - TASK: coverage
 services:
   - name: postgres
     image: postgres:19.0-alpine
@@ -32,8 +39,22 @@ steps:
       - npm install -g bun@1.5.0
       - bun install --frozen-lockfile
       - bun run db:migrate
-      - bun run typecheck
-      - bun run lint
-      - bun run test
-      - bunx vitest run --coverage
-      - NODE_ENV=production bun run build
+      # One command per line: sh -e then stops at the first failure.
+      - |
+        case "${TASK}" in
+          checks)
+            bun run typecheck
+            bun run lint
+            NODE_ENV=production bun run build
+            ;;
+          test)
+            bun run test
+            ;;
+          coverage)
+            bunx vitest run --coverage
+            ;;
+          *)
+            echo "unknown TASK ${TASK}"
+            exit 1
+            ;;
+        esac
