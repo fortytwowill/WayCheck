@@ -28,7 +28,7 @@ app container gets it through `env_file`.
 | `APP_DB_PASSWORD`                                                     | password of the app login `waycheck_app` (`openssl rand -hex 24`)                                                                |
 | `AUTH_DB_PASSWORD`                                                    | password of the sign-in login `waycheck_auth` (`openssl rand -hex 24`)                                                           |
 | `WORKER_DB_PASSWORD`                                                  | password of the queue login `waycheck_worker` (`openssl rand -hex 24`)                                                           |
-| `BETTER_AUTH_SECRET`                                                  | at least 32 characters (`openssl rand -hex 32`)                                                                                  |
+| `BETTER_AUTH_SECRET`                                                  | at least 32 characters (`openssl rand -hex 32`). Also signs declaration links: changing it voids open ones                                                                                  |
 | `WAYCHECK_CREDENTIALS_KEY`                                            | required, at least 16 characters; `openssl rand -base64 32`. Seals Company credentials and sensitive data; see "The credentials key"|
 | `BUG_REPORT_RETENTION_DAYS`                                           | optional; days a bug report is kept, 90 when unset, at least 30                                                                 |
 | `OPERATOR_EMAIL`                                                      | where Undelivered Alerts go. To sign in, this address needs a Console user like anybody else                                    |
@@ -38,7 +38,7 @@ app container gets it through `env_file`.
 | `BUG_REPORT_PROXY_SECRET`                                             | at least 32 random characters; generate with `openssl rand -hex 32`, shared with the HTTPS proxy                                 |
 | `DEADMAN_URL`                                                         | external dead-man ping; the Watchdog warns when unset                                                                            |
 | `SENTRY_DSN`                                                          | optional: the DSN of your own Sentry project. Errors from `web`, `worker` and `watchdog` are reported there; unset sends nothing |
-| `SMS_PROVIDER`                                                        | `fake` until Twilio is wired and reviewed                                                                                        |
+| `SMS_PROVIDER`                                                        | `fake` until "Before the first real Traveller" in the implementation plan is complete                                                                                        |
 
 `NODE_ENV=production` and `DEV_TOOLS_ENABLED=false` are set in the compose file
 and cannot be overridden by the env file. So are blank values, in `web`, `worker`

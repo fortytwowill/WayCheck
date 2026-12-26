@@ -18,7 +18,7 @@ This is the only file that records what is built, partly built or not started. I
 
 ## Where the project is now
 
-The whole product loop exists in code and is tested against a fake gateway: declaration, Routes, Approval, Check-ins, Voice Confirmation, Arrival, Incidents, alerts, Watchdog, Console and Enrolment. It has never been deployed, and no text has been proved on a real Twilio number (`docs/DEPLOYMENT.md`).
+The whole product loop exists in code and is tested against a fake gateway: declaration, Routes, Approval, Check-ins, Voice Confirmation, Arrival, Incidents, alerts, Watchdog, Console and Enrolment. It has never been deployed (`docs/DEPLOYMENT.md`). A tour on 2026-12-25 proved texts and calls on a real Twilio number (issue #61), before the changes of PR #65.
 
 | Feature | Status | Evidence |
 | --- | --- | --- |
@@ -33,9 +33,9 @@ The whole product loop exists in code and is tested against a fake gateway: decl
 | Incidents | Done | `src/server/inbound/incident-flow.ts`, `tests/integration/incident.test.ts` |
 | Monitor alerts, `ACK` by text and Fallbacks | Done | `src/server/monitor-alerts.ts`, `tests/integration/monitor-alert.test.ts` |
 | Watchdog and Degraded Mode, with Admin email | Done | `src/server/watchdog/cycle.ts`, `tests/integration/watchdog.test.ts` |
-| Hourly messaging check | Done, not proved against Twilio | `src/server/jobs/handlers/messaging-check.ts`, `tests/integration/messaging-check.test.ts` |
-| Per-Company Twilio credentials used to send | Done, not proved against Twilio | `src/server/gateway/twilio-gateway.ts`, `tests/integration/twilio-gateway.test.ts` |
-| Twilio webhooks with signature checks | Done, not proved against Twilio | `src/server/gateway/twilio-webhook.ts`, `tests/integration/twilio-webhook.test.ts` |
+| Hourly messaging check | Done; failure and recovery seen against Twilio (issue #61) | `src/server/jobs/handlers/messaging-check.ts`, `tests/integration/messaging-check.test.ts` |
+| Per-Company Twilio credentials used to send | Done; texts and a call sent through Twilio (issue #61) | `src/server/gateway/twilio-gateway.ts`, `tests/integration/twilio-gateway.test.ts` |
+| Twilio webhooks with signature checks | Done; delivery receipt and refused signature seen with Twilio (issue #61) | `src/server/gateway/twilio-webhook.ts`, `tests/integration/twilio-webhook.test.ts` |
 | Live Board and Monitor actions | Done | `app/console/live-board/`, `tests/integration/live-board.test.ts` |
 | Reports and Excel workbook | Partly done: no Incidents, and departure Approvals only as counts | `src/server/domain/report-workbook.ts`, `tests/integration/reports.test.ts` |
 | Enrolment | Done | `src/server/console/enrolment.ts`, `tests/integration/enrolment.test.ts` |
@@ -53,7 +53,7 @@ The whole product loop exists in code and is tested against a fake gateway: decl
 These block real use, in this order.
 
 1. **First Company and Admin in production.** Only `scripts/seed.ts` creates them, and it must not run in production. Accept: a documented, repeatable command or screen creates one Company, its organization with the same id, and one Admin.
-2. **One tour against a real Twilio number**, with its own account and a phone that belongs to the tester. Accept: a declaration, a Check-in, a Voice Confirmation, an alert with `ACK`, a delivery receipt, a refused signature and a failing messaging check have each been seen to work.
+2. **One tour against a real Twilio number.** Done 2026-12-25 (issue #61). Not tried on a phone since PR #65: the link-only declaration, bare `ACK`, `ABORT`, the "did not recognize" replies. Not tested: `STOP`, Incidents, an Approver answer, Fallbacks, Degraded Mode, Monitor enrolment, production setup.
 3. **`STOP`.** See step 4.
 
 ## Steps 1 to 6
@@ -111,7 +111,7 @@ Sign in at `http://localhost:3000/sign-in` as a seeded user from `scripts/seed.t
 
 ### Step 3: main user path
 
-**Status:** Done against the fake gateway. Not proved on a real phone.
+**Status:** Done. A Journey was run on a real phone on 2026-12-25; the changes of PR #65 have not been tried on one.
 
 **What goes in:** texts from an enrolled Traveller.
 
@@ -128,7 +128,7 @@ The simulator prints the queued reply, and the worker prints each text it would 
 
 **What is left:**
 
-- The real Twilio tour (item 3 above).
+- A phone check of the link-only declaration, bare `ACK`, `ABORT` and the "did not recognize" replies.
 - The Traveller's welcome email says "press any key" on the call, but only 1 confirms (`src/server/domain/messages.ts`, `app/api/voice/checkin/route.ts`).
 - Approver duties and welcome texts describe Approval only for added time, not for departures (`app/enrol/[token]/EnrolForm.tsx`).
 
@@ -229,7 +229,6 @@ To roll back, set `WAYCHECK_TAG` to the previous tag and run `$P up -d --no-buil
 
 ## Open questions
 
-- Who does the real Twilio tour, with which account and number?
 - Does `STOP` close a Journey underway, or alert the Monitor and leave it open?
 - Which items in step 4 are required for launch?
 - What load and response time are good enough?

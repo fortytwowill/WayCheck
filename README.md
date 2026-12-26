@@ -24,7 +24,7 @@ example of a no-silent-failure escalation system.**
 
 ## Why Waycheck is different
 
-- **SMS-first.** A Traveller needs only a phone that texts. No app, no login.
+- **SMS-first.** A Traveller needs a phone that texts and can open a web page to declare a Journey. No app, no login.
 - **The promise is that someone is watching.** Every failed send, failed job or
   skipped step leaves a visible record. A failed alert escalates; it never just
   disappears.
@@ -34,7 +34,7 @@ example of a no-silent-failure escalation system.**
 - **Fail closed.** A Journey that Waycheck knows it cannot monitor cannot start. If Google
   Maps fails, a Journey cannot be declared. If messaging is down, START is refused.
 - **Risk Score from answers, not guesses.** The score counts only what the
-  Traveller texts. Outside sources (weather, road conditions, daylight) are
+  Traveller answers. Outside sources (weather, road conditions, daylight) are
   stored with the check but never add points.
 - **Per-Company credentials.** Each Company stores its own Twilio, Resend and
   Maps keys, sealed at rest. Texts go out from that Company's own Twilio account.
@@ -115,9 +115,10 @@ Keep these settings until "Before the first real Traveller" in the
   `WAYCHECK_CREDENTIALS_KEY`, `PUBLIC_BASE_URL`, `MAPS_PROVIDER=google` and the
   Twilio credentials each Company saves in Settings.
 - Use test phone numbers only.
-- Do not point Waycheck at a real Twilio number, and do not enrol a real
-  Traveller, until one tour against a real Twilio number has checked the
-  per-Company gateway, the messaging health check and the webhook signature checks.
+- Do not point Waycheck at a real Twilio number for real use, and do not enrol a
+  real Traveller. One tour (2026-12-25) checked the gateway, messaging check and
+  signature checks; `STOP` and creating the first Company in production are still
+  missing.
 
 ## Tech stack and architecture
 

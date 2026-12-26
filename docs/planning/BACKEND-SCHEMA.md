@@ -285,6 +285,8 @@ V view, C create, E edit, D delete. "None" means no access. Every Console right 
 | Acknowledgement wait | V, E | None | None | None | None |
 | Watchdog interval | V; E only as platform operator | None | None | None | None |
 
+The declaration link (`/journey/<token>`) lets its holder submit one open declaration, including the condition answers, without a login.
+
 Anyone who can open a page other than sign-in can create a bug report. Nobody can edit or delete a Report, a message or a finished Journey in the interface. `declared_condition` is the only sensitive-answer table.
 
 ## When things are deleted

@@ -9,7 +9,7 @@ This file owns the screens and the steps people take, on both surfaces: the Trav
 | Person                                 | Way in                                                                            |
 | -------------------------------------- | --------------------------------------------------------------------------------- |
 | Invited Traveller, Monitor or Approver | A link by text, email or both to `/enrol/<token>`, valid for 7 days               |
-| Enrolled Traveller                     | Texts `JOURNEY` to the Company's number                                           |
+| Enrolled Traveller                     | Texts `JOURNEY` to the Company's number, then opens the temporary link to `/journey/<token>`                                           |
 | Monitor or Approver                    | A text or call from Waycheck, or the Console after sign-in                        |
 | Admin                                  | `/`, which redirects to `/console/live-board`, then to `/sign-in` when signed out |
 | Unknown phone number                   | That a text came is recorded, without its words. No reply is sent                 |
@@ -179,6 +179,14 @@ Every failure shows the server's sentence when there is one. No connection shows
 | Open a used or expired sign-in link | Link                                                                                          | Logo screen             | Live Board                                                        | "That sign-in link did not work"   | `/sign-in`                               |
 | Send for review (Enrolment)         | Name, number, email, consent; emergency contact with a different number, or duties accepted   | Button spinner          | "Your details are with your Admin for review"                     | Sentence for the first wrong field | Same page                                |
 | Sign out                            | None                                                                                          | Spinner or greyed entry | Session deleted                                                   | "Could not sign out. Try again."   | `/sign-in`                               |
+
+### Declaration form
+
+| Action | Checked | While loading | Success | Error | Next screen |
+| --- | --- | --- | --- | --- | --- |
+| Show Routes | Start, destination, departure; a limit on tries | Button spinner | Route list and remaining questions | The server's sentence | Same page |
+| Send | Every answer | Button spinner | "Done. Reply START to the Waycheck text when you set off." | The server's sentence | Same page |
+| Open a used or expired link | Link | None | None | "This link has been used or has expired. Text JOURNEY to start again." | None |
 
 ### Live Board
 

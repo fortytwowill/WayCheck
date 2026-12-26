@@ -82,4 +82,4 @@ When the application is done:
 
 ## Tools that do not exist yet
 
-Add each by its own issue, behind the same profile and flag: a mock Google Maps and weather server for offline Route and Risk Score tests, a stub dead-man endpoint for the Watchdog, Playwright for console end-to-end tests, and Twilio test credentials once an account exists.
+Add each by its own issue, behind the same profile and flag: a mock Google Maps and weather server for offline Route and Risk Score tests, a stub dead-man endpoint for the Watchdog, Playwright for console end-to-end tests, and Twilio test credentials.

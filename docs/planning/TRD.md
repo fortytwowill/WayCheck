@@ -10,14 +10,14 @@ Four processes share one Postgres database (`docker-compose.prod.yml`):
 
 | Process | Entry | Job |
 | --- | --- | --- |
-| `web` | Next.js, `app/` | Console, sign-in, Enrolment form, API routes, Twilio webhooks. It never sends a text |
+| `web` | Next.js, `app/` | Console, sign-in, Enrolment form, declaration form, API routes, Twilio webhooks. It never sends a text |
 | `worker` | `src/worker.ts` | Runs every job: sends, timers, escalation, source checks. Writes a heartbeat every 30 seconds |
 | `watchdog` | `src/watchdog.ts` | Checks the worker, the job queue and the database, and sends its own alerts |
 | `db` | PostgreSQL | Data and the job queue (`pgboss` schema) |
 
 People reach Waycheck in two ways:
 
-- **Travellers** use SMS and voice on any phone.
+- **Travellers** use SMS and voice, and declare a Journey on a web form that a temporary link opens in the phone's browser.
 - **Monitors, Approvers and Admins** use the Console in a browser, on a phone or a computer.
 
 `mobile/` is a Capacitor shell for Android and iOS that opens a running Waycheck over HTTPS. It exists for emulator and simulator testing and holds no app logic (`mobile/README.md`).
