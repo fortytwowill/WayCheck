@@ -214,27 +214,14 @@ Set up in this order. Progress is tracked in issue #67.
    `$P up -d web worker watchdog`.
 7. **Save the key.** An Admin opens Console, Settings, "Outside services", pastes
    it into "Google Maps Platform key", saves and presses Test.
-8. **Check Routes.** Test calls Geocoding and Weather only, so it can pass while
-   the Routes API is refused. A Journey cannot be declared on production while
-   `SMS_PROVIDER=fake`, so call Routes from the server with the production key
-   (paste it at the silent prompt):
-
-   ```bash
-   read -rs KEY
-   printf 'X-Goog-Api-Key: %s\n' "$KEY" | curl -sS -H @- \
-     -H 'Content-Type: application/json' \
-     -H 'X-Goog-FieldMask: routes.duration' \
-     -d '{"origin":{"address":"Calgary, AB"},"destination":{"address":"Edmonton, AB"},"travelMode":"DRIVE"}' \
-     https://routes.googleapis.com/directions/v2:computeRoutes
-   unset KEY
-   ```
-
-   An answer with `routes` passes. An answer with `error` does not. Once texting
-   is real, also confirm that a declaration offers Routes.
+8. **Check the result.** Test calls Geocoding, Routes and Weather from the
+   server, so it must report all three as working. A Journey cannot be declared
+   on production while `SMS_PROVIDER=fake`. Once texting is real, also confirm
+   that a declaration offers Routes.
 9. **Clean up.** Delete the test key.
 
 To replace a key, create the new one with the same restrictions, save it in
-Settings, repeat step 8, then delete the old one. To turn Google Maps off while
+Settings, press Test, then delete the old one. To turn Google Maps off while
 `SMS_PROVIDER=fake`, set `MAPS_PROVIDER=fake` and restart.
 
 ## Upgrade PostgreSQL 16 to 19 (one-time)

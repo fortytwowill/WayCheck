@@ -11,6 +11,7 @@ import {
   text,
   type FetchLike,
 } from "./http";
+import { classifyGeocodeResponse, routesBetween } from "./routes";
 
 /**
  * Live checks for the outside services a Company configures in Settings. Each
@@ -54,23 +55,6 @@ export function classifyIbiResponse(
     return { ok: false, detail: "The key was refused." };
   }
   return { ok: false, detail: `Answered HTTP ${String(status)}.` };
-}
-
-/** Google answers HTTP 200 even for a bad key, so the body's status decides. */
-export function classifyGeocodeResponse(json: unknown): ProbeResult {
-  const body = asObject(json);
-  const status = text(body.status);
-  if (status === "OK") return { ok: true, detail: "Geocoding works." };
-  if (status === "REQUEST_DENIED") {
-    return {
-      ok: false,
-      detail: `Geocoding refused: ${text(body.error_message) ?? "no reason given"}`,
-    };
-  }
-  return {
-    ok: false,
-    detail: `Geocoding answered ${status ?? "nothing readable"}.`,
-  };
 }
 
 export function classifyWeatherResponse(
@@ -120,6 +104,7 @@ export interface ProbeInput {
 }
 
 const CALGARY = { lat: 51.0447, lng: -114.0719 };
+const EDMONTON = { lat: 53.5461, lng: -113.4938 };
 
 export const IBI_BASE: Record<
   "road_alberta" | "road_saskatchewan" | "road_manitoba",
@@ -140,9 +125,14 @@ async function probeGoogle(
     fetchImpl,
   );
   const weather = await fetchText(googleWeatherUrl(key, CALGARY), fetchImpl);
+  const routes = await routesBetween(CALGARY, EDMONTON, key, fetchImpl);
   const a = classifyGeocodeResponse(parseJson(geocode.body));
   const b = classifyWeatherResponse(weather.status, parseJson(weather.body));
-  return { ok: a.ok && b.ok, detail: `${a.detail} ${b.detail}` };
+  const c = routes.ok ? "Routes work." : routes.detail;
+  return {
+    ok: a.ok && b.ok && routes.ok,
+    detail: `${a.detail} ${b.detail} ${c}`,
+  };
 }
 
 export async function probeSource(
