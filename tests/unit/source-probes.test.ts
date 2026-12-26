@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  classifyGeocodeResponse,
   classifyIbiResponse,
   classifyOpen511Response,
   classifySunResponse,
   classifyWeatherResponse,
+  probeSource,
 } from "@/server/sources/probes";
+import { classifyGeocodeResponse } from "@/server/sources/routes";
 
 /**
  * card:
@@ -68,6 +69,38 @@ describe("Google", () => {
         weatherCondition: { description: { text: "Sunny" } },
       }),
     ).toEqual({ ok: true, detail: "Weather works (Sunny)." });
+  });
+});
+
+describe("Google Maps Test button", () => {
+  const probe = (routesStatus: number, routesBody: unknown) =>
+    probeSource(
+      "google_maps",
+      { key: "k", zone: "America/Edmonton", now: new Date("2026-11-07T12:00Z") },
+      async (url) => {
+        const href = String(url);
+        if (href.startsWith("https://routes.googleapis.com/")) {
+          return Response.json(routesBody, { status: routesStatus });
+        }
+        return Response.json(
+          href.includes("geocode")
+            ? { status: "OK" }
+            : { weatherCondition: { description: { text: "Sunny" } } },
+        );
+      },
+    );
+
+  it("fails when Routes is refused though Geocoding and Weather work", async () => {
+    const result = await probe(403, { error: { message: "API not enabled" } });
+    expect(result.ok).toBe(false);
+    expect(result.detail).toContain("Routes refused: API not enabled");
+  });
+
+  it("passes when all three answer", async () => {
+    expect(await probe(200, { routes: [{ duration: "100s" }] })).toEqual({
+      ok: true,
+      detail: "Geocoding works. Weather works (Sunny). Routes work.",
+    });
   });
 });
 

@@ -7,7 +7,7 @@ import {
 import type { LatLng, SourceCheckResult } from "../domain/source-check";
 import { asObject, fetchText, parseJson, text, type FetchLike } from "./http";
 import { guarded, num } from "./check";
-import { classifyGeocodeResponse } from "./probes";
+import type { ProbeResult } from "./probes";
 
 /**
  * Looks up the two places and the Routes between them (`docs/adr/0014`). The
@@ -59,6 +59,23 @@ const FAKE_OFFER: RouteOffer = {
     fakeRoute("Test Route C", 4620, 130),
   ],
 };
+
+/** Google answers HTTP 200 even for a bad key, so the body's status decides. */
+export function classifyGeocodeResponse(json: unknown): ProbeResult {
+  const body = asObject(json);
+  const status = text(body.status);
+  if (status === "OK") return { ok: true, detail: "Geocoding works." };
+  if (status === "REQUEST_DENIED") {
+    return {
+      ok: false,
+      detail: `Geocoding refused: ${text(body.error_message) ?? "no reason given"}`,
+    };
+  }
+  return {
+    ok: false,
+    detail: `Geocoding answered ${status ?? "nothing readable"}.`,
+  };
+}
 
 export function parseGeocode(json: unknown, query: string): Place {
   const body = asObject(json);
@@ -141,7 +158,7 @@ async function geocode(
   );
 }
 
-async function routesBetween(
+export async function routesBetween(
   from: LatLng,
   to: LatLng,
   key: string,
