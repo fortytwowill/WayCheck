@@ -27,6 +27,9 @@ export default defineConfig({
     // Integration tests share one test database and truncate it in beforeEach,
     // so two test files running at once would empty each other's fixtures.
     fileParallelism: false,
+    // The truncating beforeEach hooks can pass the 10 s default on a CI host
+    // with a slow disk, and the abandoned hook then breaks the next test.
+    hookTimeout: 30_000,
     coverage: {
       provider: "v8",
       include: ["src/server/domain/**/*.ts"],
