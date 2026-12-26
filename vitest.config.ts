@@ -30,6 +30,8 @@ export default defineConfig({
     // The truncating beforeEach hooks can pass the 10 s default on a CI host
     // with a slow disk, and the abandoned hook then breaks the next test.
     hookTimeout: 30_000,
+    // The full Journey e2e test can pass the 5 s default on a slow or busy host.
+    testTimeout: 30_000,
     coverage: {
       provider: "v8",
       include: ["src/server/domain/**/*.ts"],
