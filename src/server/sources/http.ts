@@ -7,16 +7,41 @@ import {
 import { BodyTooLargeError, readBoundedText } from "../http-body";
 
 /**
- * What `check.ts` (a declared Journey) and `probes.ts` (a Settings key test)
- * share about the outside services: one timed fetch, the readers for what comes
- * back, and the request URLs, so the two cannot drift apart. A failure carries
- * only the host, never the URL: the URL holds the API key.
+ * What `check.ts` (a declared Journey), `routes.ts` (its Routes) and `probes.ts`
+ * (a Settings key test) share about the outside services: one timed fetch, the
+ * readers for what comes back, and the request URLs, so they cannot drift apart.
+ * A failure carries only the host, never the URL: the URL holds the API key.
  */
 
 export type FetchLike = typeof fetch;
 
+/** Whether a service answered well, with a message safe to show. */
+export interface ProbeResult {
+  readonly ok: boolean;
+  readonly detail: string;
+}
+
 /** Thrown when the host never answered; its message is safe to show and to store. */
 export class SourceUnreachableError extends Error {}
+
+/** A host that never answered becomes that check's failed outcome; anything else is a bug. */
+export async function guarded<T>(
+  run: () => Promise<T>,
+  failed: (detail: string) => T,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error: unknown) {
+    if (error instanceof SourceUnreachableError) return failed(error.message);
+    throw error;
+  }
+}
+
+export function num(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value)
+    ? value
+    : undefined;
+}
 
 export async function fetchText(
   url: string,

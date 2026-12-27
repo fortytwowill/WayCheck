@@ -5,9 +5,16 @@ import {
   type RouteOption,
 } from "../domain/route";
 import type { LatLng, SourceCheckResult } from "../domain/source-check";
-import { asObject, fetchText, parseJson, text, type FetchLike } from "./http";
-import { guarded, num } from "./check";
-import type { ProbeResult } from "./probes";
+import {
+  asObject,
+  fetchText,
+  guarded,
+  num,
+  parseJson,
+  text,
+  type FetchLike,
+  type ProbeResult,
+} from "./http";
 
 /**
  * Looks up the two places and the Routes between them (`docs/adr/0014`). The
