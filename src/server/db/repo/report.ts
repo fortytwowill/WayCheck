@@ -8,6 +8,7 @@ import type {
   ReportOutage,
   ReportTotals,
 } from "../../domain/report";
+import { withoutLinkTokens } from "../../domain/link-tokens";
 import type { Executor } from "../client";
 import type { ApprovalState, DenialCause, JourneyState } from "../schema";
 import { WATCHDOG_PURPOSES_SQL } from "./message-log";
@@ -303,7 +304,8 @@ export function readMessagesFor(
         purpose: r.purpose,
         status: r.status,
         attempts: r.attempts,
-        body: r.body,
+        // A text still waiting to go out holds its link; a Report never shows it.
+        body: withoutLinkTokens(r.body),
         error: r.error,
       })),
     );

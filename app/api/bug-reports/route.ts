@@ -10,6 +10,7 @@ import {
 } from "@/server/config";
 import type { Database } from "@/server/db/client";
 import { countRecentByIp, createBugReport } from "@/server/db/repo/bug-report";
+import { withoutLinkTokens } from "@/server/domain/link-tokens";
 import {
   findSession,
   sessionTokenFromCookieHeader,
@@ -98,6 +99,10 @@ async function handlePost(request: Request): Promise<Response> {
     screenshotBase64 = body.screenshotBase64;
   }
 
+  // Neither the row nor the email keeps a link token.
+  const route = withoutLinkTokens(body.route);
+  const description = withoutLinkTokens(body.description);
+
   const now = clock.now();
   const userAgent = request.headers.get("user-agent");
   const reporterUserId = await sessionUserId(
@@ -123,8 +128,8 @@ async function handlePost(request: Request): Promise<Response> {
     return createBugReport(
       tx,
       {
-        description: body.description,
-        route: body.route,
+        description,
+        route,
         userAgent,
         screenshotBase64,
         reporterUserId,
@@ -152,8 +157,8 @@ async function handlePost(request: Request): Promise<Response> {
         to: config.operatorEmail,
         subject: "Waycheck bug report",
         text:
-          `A bug report was filed from ${body.route}.\n\n` +
-          `${body.description}\n\n` +
+          `A bug report was filed from ${route}.\n\n` +
+          `${description}\n\n` +
           `Reported by: ${reporterUserId ?? "an anonymous visitor"} (ip ${ip})\n` +
           `User agent: ${userAgent ?? "unknown"}\n` +
           `Screenshot: ${screenshotBase64 ? "attached to the report record" : "none"}\n` +
