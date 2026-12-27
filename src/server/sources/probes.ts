@@ -10,6 +10,7 @@ import {
   sunriseSunsetUrl,
   text,
   type FetchLike,
+  type ProbeResult,
 } from "./http";
 import { classifyGeocodeResponse, routesBetween } from "./routes";
 
@@ -27,11 +28,6 @@ export type ProbeSource =
   | "road_manitoba"
   | "road_bc"
   | "sunrise_sunset";
-
-export interface ProbeResult {
-  readonly ok: boolean;
-  readonly detail: string;
-}
 
 /** 511 Alberta, Saskatchewan Hotline and Manitoba 511 share one vendor API. */
 export function classifyIbiResponse(

@@ -96,7 +96,7 @@ src/server/
     send-direct.ts     a Watchdog text, outside the outbox and the queue
   sources/
     probes.ts          the Settings "Test" button's reads of each outside service
-    http.ts            one timed fetch, the JSON readers and the request URLs both source modules share
+    http.ts            one timed fetch, the JSON readers and the request URLs the source modules share
     check.ts           the source check a declared Journey gets, stored for audit
     route-offer.ts     the Routes the declaration form lists
 src/worker.ts          worker entry

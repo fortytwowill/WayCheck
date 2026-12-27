@@ -11,10 +11,11 @@ import {
   asObject,
   fetchText,
   googleWeatherUrl,
+  guarded,
   localDateIso,
+  num,
   parseJson,
   parseSun,
-  SourceUnreachableError,
   sunriseSunsetUrl,
   text,
   type FetchLike,
@@ -73,12 +74,6 @@ const KEYED_FEEDS: readonly KeyedFeed[] = [
   "road_saskatchewan",
   "road_manitoba",
 ];
-
-export function num(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value)
-    ? value
-    : undefined;
-}
 
 export function parseCurrentWeather(status: number, json: unknown): Weather {
   const body = asObject(json);
@@ -250,19 +245,6 @@ export async function parseOpen511Events(
     },
     events,
   };
-}
-
-/** A host that never answered becomes that check's failed outcome; anything else is a bug. */
-export async function guarded<T>(
-  run: () => Promise<T>,
-  failed: (detail: string) => T,
-): Promise<T> {
-  try {
-    return await run();
-  } catch (error: unknown) {
-    if (error instanceof SourceUnreachableError) return failed(error.message);
-    throw error;
-  }
 }
 
 function locationOf(place: Place): LatLng | undefined {
