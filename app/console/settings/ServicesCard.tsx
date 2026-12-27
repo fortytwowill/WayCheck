@@ -15,16 +15,10 @@ import { failureMessage, saveSetting, sendJson } from "@/components/send-json";
 import { IconCircleCheckFilled, IconCircleXFilled } from "@tabler/icons-react";
 import { useCallback, useState } from "react";
 
+import type { ProbeSource } from "@/server/sources/probes";
 import type { SourcesJson } from "./types";
 
-export type TestableSource =
-  | "google_maps"
-  | "road_alberta"
-  | "road_saskatchewan"
-  | "road_manitoba"
-  | "road_bc"
-  | "sunrise_sunset"
-  | "email";
+export type TestableSource = ProbeSource | "email";
 
 /**
  * A "Test" button that asks the server to probe the saved value and shows the
@@ -109,7 +103,6 @@ interface Props {
   readonly onSaved: () => Promise<void>;
 }
 
-/** Keys for the services Waycheck reads for Routes, weather, Road Conditions and daylight. */
 export function ServicesCard({ sources, onSaved }: Props) {
   const [googleMapsKey, setGoogleMapsKey] = useState("");
   const [roadAlbertaKey, setRoadAlbertaKey] = useState("");

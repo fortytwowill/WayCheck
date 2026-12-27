@@ -25,12 +25,13 @@ import { PhoneDisclosure } from "@/components/phone-disclosure";
 import { PhoneLink } from "@/components/phone-link";
 import { LoadFailed } from "@/components/load-failed";
 import { failureMessage, sendJson } from "@/components/send-json";
+import { useRowActions } from "@/components/use-row-actions";
 import type { PersonRole } from "@/server/db/schema";
+import { ROLE_NAME } from "@/server/domain/enrolment";
 import { formatPhone } from "@/server/domain/phone";
 
 import { EditTravellerDialog } from "./EditTravellerDialog";
 import {
-  ROLE_LABEL,
   type InvitedJson,
   type SubmittedJson,
   type TravellerJson,
@@ -81,22 +82,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
   const [removing, setRemoving] = useState<TravellerJson | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
   const [editing, setEditing] = useState<TravellerJson | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
-
-  /** Runs one row action: its button shows a spinner and the others wait until it ends. */
-  const run = async (key: string, action: () => Promise<void>) => {
-    setPending(key);
-    try {
-      await action();
-    } finally {
-      setPending(null);
-    }
-  };
-
-  const busy = (key: string) => ({
-    loading: pending === key,
-    disabled: pending !== null && pending !== key,
-  });
+  const { run, busy, anyBusy } = useRowActions();
 
   const load = useCallback(async () => {
     const sent = await sendJson<TravellersJson & { error?: string }>(
@@ -378,9 +364,9 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                   value={role}
                   onChange={(value) => setRole(value as PersonRole)}
                   data={[
-                    { label: ROLE_LABEL.traveller, value: "traveller" },
-                    { label: ROLE_LABEL.monitor, value: "monitor" },
-                    { label: ROLE_LABEL.approver, value: "approver" },
+                    { label: ROLE_NAME.traveller, value: "traveller" },
+                    { label: ROLE_NAME.monitor, value: "monitor" },
+                    { label: ROLE_NAME.approver, value: "approver" },
                   ]}
                 />
                 <Flex
@@ -439,7 +425,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                         <Table.Tr key={row.enrolmentId}>
                           <Table.Td>{row.name}</Table.Td>
                           <Table.Td data-label="Role">
-                            {ROLE_LABEL[row.role]}
+                            {ROLE_NAME[row.role]}
                           </Table.Td>
                           <Table.Td data-label="Phone">
                             <PhoneLink phone={row.phone} />
@@ -468,7 +454,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                               <Button
                                 size="compact-sm"
                                 variant="default"
-                                disabled={pending !== null}
+                                disabled={anyBusy}
                                 onClick={() => setRejecting(row)}
                               >
                                 Reject
@@ -517,7 +503,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                               .join(" and ")}
                           </Table.Td>
                           <Table.Td data-label="Role">
-                            {ROLE_LABEL[row.role]}
+                            {ROLE_NAME[row.role]}
                           </Table.Td>
                           <Table.Td data-label="Link sent">
                             {clockDateTime(row.linkSentAt)}
@@ -546,7 +532,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                               <Button
                                 size="compact-sm"
                                 variant="default"
-                                disabled={pending !== null}
+                                disabled={anyBusy}
                                 onClick={() => setCancelling(row)}
                               >
                                 Cancel invitation
@@ -604,7 +590,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                               <Button
                                 size="compact-sm"
                                 variant="light"
-                                disabled={pending !== null}
+                                disabled={anyBusy}
                                 onClick={() => setEditing(who)}
                               >
                                 Edit
@@ -613,7 +599,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                                 size="compact-sm"
                                 variant="subtle"
                                 color="red"
-                                disabled={pending !== null}
+                                disabled={anyBusy}
                                 onClick={() => {
                                   setRemoveError(null);
                                   setRemoving(who);

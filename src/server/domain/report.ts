@@ -4,6 +4,7 @@ import type {
   DenialCause,
   JourneyState,
 } from "../db/schema";
+import { ROLE_NAME } from "./enrolment";
 import { localDayStart } from "./parse-time";
 import { err, ok, type Result } from "./result";
 
@@ -11,8 +12,6 @@ import { err, ok, type Result } from "./result";
  * What a Report says about finished Journeys (`GLOSSARY.md`: Report). Pure
  * vocabulary, period handling and totals; the queries live in `db/repo/report.ts`.
  */
-
-export const FINISHED_STATES = ["arrived", "cancelled", "expired"] as const;
 
 export type ReportOutcome =
   "arrived" | "monitor_closed" | "cancelled" | "expired";
@@ -53,7 +52,7 @@ export function closeReasonLabel(reason: string | null): string {
     : (CLOSE_REASON_LABELS[reason as CloseReason] ?? reason);
 }
 
-const PURPOSE_LABELS: Readonly<Record<string, string>> = {
+const MESSAGE_PURPOSE_LABELS = {
   inbound_text: "Reply",
   declaration_question: "Declaration question",
   declaration_hint: "Declaration hint",
@@ -76,8 +75,18 @@ const PURPOSE_LABELS: Readonly<Record<string, string>> = {
   monitor_alert_missed_checkin: "Alert: missed Check-in",
   monitor_alert_not_arrived: "Alert: not arrived",
   monitor_alert_extension_denied: "Alert: extension not approved",
+  monitor_alert_incident: "Alert: incident",
+  monitor_alert_acknowledged: "Alert acknowledged",
   monitor_extension_approved: "Extension approved",
   approval_request: "Approval request",
+  departure_approval_requested: "Departure approval request",
+  departure_approved: "Departure approved",
+  start_refused_approval_pending: "Start refused: approval pending",
+  start_refused_checks_pending: "Start refused: checks pending",
+  incident_already_open: "Incident already open",
+  incident_type_question: "Incident type question",
+  incident_type_ack: "Incident type recorded",
+  incident_resumed: "Incident resolved",
   approval_reprompt: "Approval reminder",
   approval_answer_ack: "Approval thanks",
   idle_help: "Help",
@@ -90,17 +99,25 @@ const PURPOSE_LABELS: Readonly<Record<string, string>> = {
   enrolment_invitation: "Enrolment link",
   traveller_welcome: "Welcome",
   contact_welcome: "Welcome",
-};
+} as const;
 
-export function purposeLabel(purpose: string): string {
-  return PURPOSE_LABELS[purpose] ?? purpose;
+/** Every message purpose the app writes. A new purpose must get a label here. */
+export type MessagePurpose = keyof typeof MESSAGE_PURPOSE_LABELS;
+
+/**
+ * A purpose read back from a stored row. Never throws: an older release may have
+ * written one with no label, and its retry or escalation must still go out.
+ */
+export function toMessagePurpose(value: string): MessagePurpose {
+  return value as MessagePurpose;
 }
 
-export const ROLE_LABELS: Readonly<Record<string, string>> = {
-  traveller: "Traveller",
-  monitor: "Monitor",
-  approver: "Approver",
-};
+export function purposeLabel(purpose: string): string {
+  const labels: Readonly<Record<string, string>> = MESSAGE_PURPOSE_LABELS;
+  return labels[purpose] ?? purpose;
+}
+
+export const ROLE_LABELS: Readonly<Record<string, string>> = ROLE_NAME;
 
 export function roleLabel(role: string | null): string | null {
   return role === null ? null : (ROLE_LABELS[role] ?? role);

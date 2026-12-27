@@ -92,11 +92,6 @@ export async function runArrivalPrompt(
     { journeyId },
     {
       startAfter: addMinutes(now, deps.config.arrivalAlertWaitMin),
-      singletonKey: arrivalRoundKey(
-        "arrival.alert",
-        journeyId,
-        current.extensionCount,
-      ),
     },
   );
 

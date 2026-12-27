@@ -10,7 +10,10 @@ import {
   findCredential,
   upsertCredentialFields,
 } from "@/server/db/repo/credential";
-import { isUsableFromAddress } from "@/server/domain/email-address";
+import {
+  FROM_RULE,
+  isUsableFromAddress,
+} from "@/server/domain/email-address";
 import { withCompanyScope } from "@/server/db/client";
 
 /**
@@ -34,7 +37,7 @@ const EmailBody = z.object({
     .max(200)
     .refine(
       isUsableFromAddress,
-      'Must be an email address, optionally as "Name <address@domain>".',
+      FROM_RULE,
     )
     .optional(),
 });

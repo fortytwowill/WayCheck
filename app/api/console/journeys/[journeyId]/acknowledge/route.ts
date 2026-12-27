@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { systemClock } from "@/server/clock";
 import { acknowledgeFlaggedCheckIns } from "@/server/console/check-in-actions";
-import { canActOnJourneys } from "@/server/console/access";
 import { consoleGate } from "@/server/console/api";
 import { noStoreJson } from "@/server/web-response";
 import { webContext } from "@/server/web-context";
@@ -26,14 +25,9 @@ async function handlePost(
   const { db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), {
     refusal: "Acknowledging a Check-in is for Monitors and Admins",
+    power: "act",
   });
   if (access instanceof Response) return access;
-  if (!canActOnJourneys(access.role)) {
-    return noStoreJson(
-      { error: "Acknowledging a Check-in is for Monitors and Admins" },
-      403,
-    );
-  }
 
   const id = z.uuid().safeParse((await params).journeyId);
   if (!id.success) return noStoreJson(NOT_FOUND, 404);

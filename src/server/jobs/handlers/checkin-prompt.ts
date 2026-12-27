@@ -78,7 +78,6 @@ export async function runCheckInPrompt(
     { checkInId },
     {
       startAfter: addMinutes(now, deps.config.checkInReplyWindowMin),
-      singletonKey: `checkin.window:${checkInId}`,
     },
   );
 

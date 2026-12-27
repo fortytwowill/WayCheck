@@ -407,6 +407,8 @@ const WATCHDOG_DEFAULTS = {
 export const BUG_REPORT_RATE_LIMIT_MAX = 5;
 export const BUG_REPORT_RATE_WINDOW_MIN = 10;
 export const BUG_REPORT_SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024;
+/** Longest description a bug report may carry; the form and the API both enforce it. */
+export const BUG_REPORT_DESCRIPTION_MAX_CHARS = 2000;
 /**
  * Largest bug report body. A screenshot at its cap is 2.7 MiB as base64; the
  * rest leaves room for one that is slightly over to get its own message.
@@ -470,7 +472,6 @@ export interface Config {
   readonly betterAuthSecret: string | undefined;
   readonly logLevel: "debug" | "info" | "warn" | "error";
   readonly databaseUrl: string;
-  readonly databaseUrlTest: string | undefined;
   readonly authDatabaseUrl: string | undefined;
   readonly workerDatabaseUrl: string | undefined;
   readonly migrationDatabaseUrl: string | undefined;
@@ -667,7 +668,6 @@ export function loadConfig(env: RawEnv): Config {
     nodeEnv,
     logLevel: value.LOG_LEVEL ?? "info",
     databaseUrl: value.DATABASE_URL,
-    databaseUrlTest: value.DATABASE_URL_TEST,
     authDatabaseUrl: value.AUTH_DATABASE_URL,
     workerDatabaseUrl: value.WORKER_DATABASE_URL,
     migrationDatabaseUrl: value.MIGRATION_DATABASE_URL,

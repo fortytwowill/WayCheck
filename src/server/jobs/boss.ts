@@ -168,11 +168,9 @@ export async function startBoss(
   const enqueue: Enqueue = async (queue, payload, jobOptions, tx) => {
     const id = await boss.send(queue, payload as object, {
       ...(jobOptions?.startAfter ? { startAfter: jobOptions.startAfter } : {}),
-      ...(jobOptions?.singletonKey
-        ? { singletonKey: jobOptions.singletonKey }
-        : {}),
-      ...(jobOptions?.debounceSeconds
+      ...(jobOptions?.debounceSeconds && jobOptions.singletonKey
         ? {
+            singletonKey: jobOptions.singletonKey,
             singletonSeconds: jobOptions.debounceSeconds,
             singletonNextSlot: true,
           }

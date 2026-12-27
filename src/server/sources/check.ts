@@ -21,7 +21,11 @@ import {
   type FetchLike,
   type Json,
 } from "./http";
-import { classifyWeatherResponse, IBI_BASE } from "./probes";
+import {
+  classifyIbiResponse,
+  classifyWeatherResponse,
+  ibiEventsUrl,
+} from "./probes";
 
 /**
  * Asks the outside sources about a declared Journey (`docs/adr/0011`). The
@@ -157,11 +161,14 @@ export async function parseIbiEvents(
       events,
     };
   }
-  const detail =
-    status === 400 && /Invalid Key/i.test(body)
-      ? "The key was refused."
-      : `Answered HTTP ${String(status)}.`;
-  return { feed: { source, ok: false, detail }, events: [] };
+  return {
+    feed: {
+      source,
+      ok: false,
+      detail: classifyIbiResponse(status, body).detail,
+    },
+    events: [],
+  };
 }
 
 /**
@@ -300,7 +307,7 @@ async function fetchFeed(
     return parseOpen511Events(answer.status, parseJson(answer.body), path);
   }
   const answer = await fetchText(
-    `${IBI_BASE[source]}/api/v2/get/event?key=${encodeURIComponent(keys[source] ?? "")}&format=json`,
+    ibiEventsUrl(source, keys[source] ?? ""),
     fetchImpl,
   );
   return parseIbiEvents(answer.status, answer.body, source, path);

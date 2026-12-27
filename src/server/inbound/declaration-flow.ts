@@ -7,6 +7,7 @@ import {
   transitionJourney,
   type JourneyPatch,
 } from "../db/repo/journey";
+import { upsertDeclaredCondition } from "../db/repo/declared-condition";
 import { linkInboundToJourney } from "../db/repo/message-log";
 import { findCompanyMonitor } from "../db/repo/person";
 import type { Journey } from "../db/schema";
@@ -111,7 +112,6 @@ export async function makeReady(
   ctx: FlowContext,
   active: Journey,
   declared: DeclaredSoFar,
-  patch: JourneyPatch,
 ): Promise<void> {
   const {
     departure,
@@ -140,6 +140,15 @@ export async function makeReady(
     );
   }
 
+  await upsertDeclaredCondition(
+    ctx.exec,
+    ctx.deps.config,
+    ctx.company.id,
+    active.id,
+    { minutesSlept, physicalCondition, mentalCondition },
+    ctx.now,
+  );
+
   // Only what the Traveller texted scores (docs/adr/0011). The outside sources
   // are checked after this commits and stored for audit.
   const score = riskScore({
@@ -156,7 +165,12 @@ export async function makeReady(
     ctx.exec,
     active,
     "ready",
-    { ...patch, riskScore: score },
+    {
+      ...patchFrom(declared),
+      badInputCount: 0,
+      lastInboundAt: ctx.now,
+      riskScore: score,
+    },
     ctx.now,
   );
 
@@ -194,7 +208,6 @@ export async function makeReady(
         ready.plannedDeparture,
         ctx.deps.config.readyExpiryMin,
       ),
-      singletonKey: ready.id,
     },
   });
 
@@ -203,7 +216,6 @@ export async function makeReady(
   ctx.jobs.push({
     queue: "sources.check",
     payload: { journeyId: ready.id },
-    options: { singletonKey: `sources.check:${ready.id}` },
   });
 }
 

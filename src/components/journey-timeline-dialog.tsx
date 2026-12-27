@@ -12,7 +12,12 @@ import {
 } from "@mantine/core";
 import { useEffect, useState } from "react";
 
+import type { Json } from "@/components/json-types";
 import { failureMessage, sendJson } from "@/components/send-json";
+import type {
+  TimelineEntry,
+  TimelineTone,
+} from "@/server/domain/journey-timeline";
 import { clockDateTime } from "./clock-time";
 import { PhoneLink } from "./phone-link";
 
@@ -23,15 +28,7 @@ import { PhoneLink } from "./phone-link";
  * `key={journeyId}`, so opening another Journey starts from a clean state.
  */
 
-type Tone = "neutral" | "good" | "warning" | "alert";
-
-interface TimelineEntryJson {
-  readonly at: string;
-  readonly title: string;
-  readonly detail: string | null;
-  readonly status: string | null;
-  readonly tone: Tone;
-}
+type TimelineEntryJson = Json<TimelineEntry>;
 
 interface JourneyJson {
   readonly startPoint: string | null;
@@ -54,7 +51,7 @@ type State =
   | { readonly kind: "failed"; readonly message: string }
   | { readonly kind: "loaded"; readonly data: JourneyJson };
 
-const TONE_COLOUR: Record<Tone, string> = {
+const TONE_COLOUR: Record<TimelineTone, string> = {
   good: "green",
   warning: "yellow",
   alert: "red",

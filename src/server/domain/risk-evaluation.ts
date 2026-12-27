@@ -69,14 +69,14 @@ const LABELS: Readonly<Record<RiskFactor, string>> = {
   duration: "Journey length",
 };
 
-const PHYSICAL = ["Well rested", "Tired", "Unwell"] as const;
-const MENTAL = [
+export const PHYSICAL = ["Well rested", "Tired", "Unwell"] as const;
+export const MENTAL = [
   "Calm and focused",
   "A little stressed",
   "Very stressed",
 ] as const;
 
-const WEATHER_TEXT: Readonly<Record<WeatherCondition, string>> = {
+export const WEATHER_TEXT: Readonly<Record<WeatherCondition, string>> = {
   clear: "Clear",
   rain: "Rain",
   snow: "Snow",
@@ -86,7 +86,7 @@ const WEATHER_TEXT: Readonly<Record<WeatherCondition, string>> = {
   other: "Other",
 };
 
-const ROAD_TEXT: Readonly<Record<RoadCondition, string>> = {
+export const ROAD_TEXT: Readonly<Record<RoadCondition, string>> = {
   dry: "Dry",
   wet: "Wet",
   snow: "Snow or slush",

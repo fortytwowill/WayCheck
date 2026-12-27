@@ -12,6 +12,11 @@ import type { Metadata } from "next";
 import NextImage from "next/image";
 import Link from "next/link";
 
+import {
+  ENROL_EXPIRED,
+  ENROL_NOT_VALID,
+  ENROL_SUBMITTED,
+} from "@/components/public-link-copy";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { systemClock } from "@/server/clock";
 import { hashEnrolmentToken } from "@/server/crypto/enrolment-token";
@@ -20,6 +25,7 @@ import { companyIdByEnrolmentTokenHash } from "@/server/db/repo/company-scope";
 import { webContext } from "@/server/web-context";
 import { findEnrolmentByTokenHash } from "@/server/db/repo/enrolment";
 import { findCompanyById } from "@/server/db/repo/person";
+import { withArticle } from "@/server/domain/enrolment";
 import { EnrolForm } from "./EnrolForm";
 
 /**
@@ -32,9 +38,6 @@ import { EnrolForm } from "./EnrolForm";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Enrol" };
-
-const SUBMITTED =
-  "Thanks. Your details are with your Admin for review. You will get a text and an email once you are approved.";
 
 export default async function EnrolPage({
   params,
@@ -63,18 +66,18 @@ export default async function EnrolPage({
   ) {
     body = (
       <Alert color="red">
-        This link is not valid. Ask your Admin to send a new one.
+        {ENROL_NOT_VALID}
       </Alert>
     );
   } else if (row.state === "submitted") {
-    body = <Alert color="green">{SUBMITTED}</Alert>;
+    body = <Alert color="green">{ENROL_SUBMITTED}</Alert>;
   } else if (row.state === "approved") {
     body =
       row.role === "traveller" ? (
         <Alert color="green">{`You are enrolled. Text JOURNEY to ${company.smsNumber} before you drive.`}</Alert>
       ) : (
         <Alert color="green">
-          {`You are now ${row.role === "monitor" ? "a Monitor" : "an Approver"} for ${company.name}. `}
+          {`You are now ${withArticle(row.role)} for ${company.name}. `}
           <Anchor component={Link} href="/sign-in">
             Sign in to the Console
           </Anchor>
@@ -84,7 +87,7 @@ export default async function EnrolPage({
   } else if (row.tokenExpiresAt.getTime() <= systemClock.now().getTime()) {
     body = (
       <Alert color="red">
-        This link has expired. Ask your Admin to send a new one.
+        {ENROL_EXPIRED}
       </Alert>
     );
   } else {

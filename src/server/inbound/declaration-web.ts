@@ -8,7 +8,6 @@ import { journeyIdFromDeclarationToken } from "../crypto/declaration-token";
 import { authSecret } from "../crypto/session-token";
 import { setCompanyContext, type Executor } from "../db/client";
 import { companyIdByJourneyId } from "../db/repo/company-scope";
-import { upsertDeclaredCondition } from "../db/repo/declared-condition";
 import {
   findJourneyParties,
   StaleJourneyError,
@@ -35,7 +34,6 @@ import {
   closeJourney,
   declaredSoFar,
   makeReady,
-  patchFrom,
 } from "./declaration-flow";
 import type { FlowContext } from "./flow-context";
 
@@ -321,21 +319,7 @@ export async function submitWebDeclaration(
         return { kind: "blocked", message };
       }
 
-      const { minutesSlept, physicalCondition, mentalCondition } =
-        outcome.declared;
-      await upsertDeclaredCondition(
-        ctx.exec,
-        deps.config,
-        company.id,
-        journey.id,
-        { minutesSlept, physicalCondition, mentalCondition },
-        ctx.now,
-      );
-      await makeReady(ctx, journey, outcome.declared, {
-        ...patchFrom(outcome.declared),
-        badInputCount: 0,
-        lastInboundAt: ctx.now,
-      });
+      await makeReady(ctx, journey, outcome.declared);
       return { kind: "declared" };
     },
   );

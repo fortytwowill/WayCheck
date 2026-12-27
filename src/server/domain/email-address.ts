@@ -9,6 +9,10 @@ import { z } from "zod";
 
 const DISPLAY_NAME_ADDRESS = /^[^<>]*<([^<>]+)>$/;
 
+/** The sentence shown when a From setting fails `isUsableFromAddress`. */
+export const FROM_RULE =
+  'Must be an email address, optionally as "Name <address@domain>".';
+
 export function isUsableFromAddress(value: string): boolean {
   const trimmed = value.trim();
   const bracketed = DISPLAY_NAME_ADDRESS.exec(trimmed);

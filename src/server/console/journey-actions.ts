@@ -22,7 +22,6 @@ import {
 import { arrivalExtended, journeyClosed } from "../domain/messages";
 import {
   addedCheckInTimes,
-  arrivalRoundKey,
   dueArrival,
 } from "../domain/schedule";
 import type { PendingJob } from "../jobs/queues";
@@ -278,7 +277,6 @@ export async function extendArrival(
             payload: { checkInId: row.id },
             options: {
               startAfter: row.dueAt,
-              singletonKey: `checkin.prompt:${row.id}`,
             },
           });
         }
@@ -297,14 +295,10 @@ export async function extendArrival(
         },
         now,
       );
-      // The round-specific key matters: pg-boss may drop a duplicate key while the old job is queued.
       jobs.push({
         queue: "arrival.prompt",
         payload: { journeyId: journey.id },
-        options: {
-          startAfter: newArrival,
-          singletonKey: arrivalRoundKey("arrival.prompt", journey.id, seq),
-        },
+        options: { startAfter: newArrival },
       });
 
       const approval = approvalRequired

@@ -170,8 +170,6 @@ export const monitorAlertStage = pgEnum("monitor_alert_stage", [
   "sms_retry",
   "voice",
 ]);
-export type MonitorAlertStageValue =
-  (typeof monitorAlertStage.enumValues)[number];
 
 /** Application role. RLS policies apply to this role; the owner role bypasses RLS. */
 export const appRole = pgRole("waycheck_app", { inherit: false });

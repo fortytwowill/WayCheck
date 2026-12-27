@@ -2,13 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { RISK_SCORE_MAX } from "@/server/config";
 import {
-  COVERAGE_POINTS,
-  NIGHT_POINTS,
   riskBand,
   riskBreakdown,
   riskScore,
-  ROAD_POINTS,
-  WEATHER_POINTS,
   type RiskAnswers,
 } from "@/server/domain/risk-score";
 
@@ -42,53 +38,64 @@ describe("riskScore", () => {
     expect(riskScore(SAFE)).toBe(0);
   });
 
-  it.each(Object.entries(WEATHER_POINTS))(
-    "weather %s scores %i",
-    (declaredWeather, points) => {
-      expect(
-        riskScore({
-          ...SAFE,
-          declaredWeather: declaredWeather as keyof typeof WEATHER_POINTS,
-        }),
-      ).toBe(points);
-    },
-  );
+  it.each([
+    ["clear", 0],
+    ["rain", 1],
+    ["wind", 1],
+    ["other", 1],
+    ["snow", 2],
+    ["fog_or_smoke", 2],
+    ["ice", 3],
+  ] as const)("weather %s scores %i", (declaredWeather, points) => {
+    expect(
+      riskScore({
+        ...SAFE,
+        declaredWeather: declaredWeather,
+      }),
+    ).toBe(points);
+  });
 
-  it.each(Object.entries(ROAD_POINTS))(
-    "roads %s score %i",
-    (declaredRoad, points) => {
-      expect(
-        riskScore({
-          ...SAFE,
-          declaredRoad: declaredRoad as keyof typeof ROAD_POINTS,
-        }),
-      ).toBe(points);
-    },
-  );
+  it.each([
+    ["dry", 0],
+    ["wet", 1],
+    ["other", 1],
+    ["snow", 2],
+    ["closure", 2],
+    ["ice", 3],
+  ] as const)("roads %s score %i", (declaredRoad, points) => {
+    expect(
+      riskScore({
+        ...SAFE,
+        declaredRoad: declaredRoad,
+      }),
+    ).toBe(points);
+  });
 
-  it.each(Object.entries(NIGHT_POINTS))(
-    "driving in the dark: %s scores %i",
-    (nightTravel, points) => {
-      expect(
-        riskScore({
-          ...SAFE,
-          nightTravel: nightTravel as keyof typeof NIGHT_POINTS,
-        }),
-      ).toBe(points);
-    },
-  );
+  it.each([
+    ["no", 0],
+    ["yes", 1],
+    ["unsure", 1],
+  ] as const)("driving in the dark: %s scores %i", (nightTravel, points) => {
+    expect(
+      riskScore({
+        ...SAFE,
+        nightTravel: nightTravel,
+      }),
+    ).toBe(points);
+  });
 
-  it.each(Object.entries(COVERAGE_POINTS))(
-    "phone coverage %s scores %i",
-    (phoneCoverage, points) => {
-      expect(
-        riskScore({
-          ...SAFE,
-          phoneCoverage: phoneCoverage as keyof typeof COVERAGE_POINTS,
-        }),
-      ).toBe(points);
-    },
-  );
+  it.each([
+    ["yes", 0],
+    ["unsure", 1],
+    ["no", 2],
+  ] as const)("phone coverage %s scores %i", (phoneCoverage, points) => {
+    expect(
+      riskScore({
+        ...SAFE,
+        phoneCoverage: phoneCoverage,
+      }),
+    ).toBe(points);
+  });
 
   it.each([
     [1, 0],

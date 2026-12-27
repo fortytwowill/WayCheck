@@ -411,7 +411,6 @@ export async function askApprover(
     payload: { approvalId: approval.id, position },
     options: {
       startAfter: addMinutes(ctx.now, ctx.config.approvalTimeoutMin),
-      singletonKey: `approval.timeout:${approval.id}:${position}`,
     },
   });
   return asked;

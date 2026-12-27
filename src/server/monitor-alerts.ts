@@ -15,7 +15,6 @@ import {
 import {
   advanceAlertStep,
   armAckDeadline,
-  findAlertById,
   findAttemptForStep,
   findFirstMessageByDedupeKey,
   insertAlert,
@@ -38,6 +37,7 @@ import type {
 import type { Deps } from "./deps";
 import type { DeliveryStatus } from "./domain/delivery";
 import { monitorAckInstruction } from "./domain/messages";
+import { toMessagePurpose } from "./domain/report";
 import type { Enqueue, PendingJob } from "./jobs/queues";
 import type { Logger } from "./log";
 
@@ -371,7 +371,7 @@ export async function advanceMonitorAlert(
       companyId: alert.companyId,
       personId: next.personId,
       journeyId: alert.journeyId,
-      purpose: attempt.purpose,
+      purpose: toMessagePurpose(attempt.purpose),
       body: attempt.body,
       channel: next.channel,
       dedupeKey: `monitor_alert:${String(alert.id)}:attempt:${String(nextStep)}`,
@@ -624,10 +624,3 @@ async function suppressionReason(
   return undefined;
 }
 
-/** Re-reads one alert by id (the mail job starts without a lock). */
-export async function readMonitorAlert(
-  exec: Executor,
-  alertId: number,
-): Promise<MonitorAlert | undefined> {
-  return findAlertById(exec, alertId);
-}

@@ -6,6 +6,7 @@ import { setCompanyContext, type Executor } from "../db/client";
 import { BodyTooLargeError, readBoundedJson } from "../http-body";
 import { bodyTooLarge, noStoreJson } from "../web-response";
 import {
+  canActOnJourneys,
   isAdmin,
   needsSignIn,
   resolveBoardAccess,
@@ -27,14 +28,17 @@ export type ConsoleAllowed = Extract<BoardAccess, { allowed: true }>;
 export interface GateOptions {
   /** The route's own sentence for who the route is for. */
   readonly refusal: string;
-  /** Configuration (Settings, Travellers, the contact lists) is Admin-only. */
-  readonly adminOnly?: boolean;
+  /**
+   * The role power the route needs: `act` for Journey actions (Monitors and
+   * Admins), `manage` for configuration (Admins only). Omitted: any signed-in role.
+   */
+  readonly power?: "act" | "manage";
 }
 
 /** The gate for every Settings handler. */
 export const ADMIN_ONLY: GateOptions = {
   refusal: "Only Admins can do this",
-  adminOnly: true,
+  power: "manage",
 };
 
 /**
@@ -46,7 +50,7 @@ export async function consoleGate(
   request: Request,
   exec: Executor,
   now: Date,
-  { refusal, adminOnly = false }: GateOptions,
+  { refusal, power }: GateOptions,
 ): Promise<ConsoleAllowed | Response> {
   if (!originAllowed(request, getConfig().publicBaseUrl)) {
     return noStoreJson(
@@ -63,7 +67,7 @@ export async function consoleGate(
   );
   const access = await resolveBoardAccess(exec, token, now);
   const refused: BoardAccess =
-    access.allowed && adminOnly && !isAdmin(access.role)
+    access.allowed && !hasPower(access.role, power)
       ? { allowed: false, reason: "forbidden" }
       : access;
 
@@ -75,6 +79,12 @@ export async function consoleGate(
     { error: refusal, reason: refused.reason },
     needsSignIn(refused) ? 401 : 403,
   );
+}
+
+function hasPower(role: string, power: GateOptions["power"]): boolean {
+  if (power === "manage") return isAdmin(role);
+  if (power === "act") return canActOnJourneys(role);
+  return true;
 }
 
 /**

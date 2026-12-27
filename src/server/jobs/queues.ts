@@ -72,16 +72,13 @@ export type QueueName = keyof typeof QUEUE_PAYLOADS;
 
 export const QUEUE_NAMES = Object.keys(QUEUE_PAYLOADS) as readonly QueueName[];
 
-export type MessageSendPayload = z.infer<
-  (typeof QUEUE_PAYLOADS)["message.send"]
->;
-export type JourneyPayload = z.infer<typeof journeyId>;
-export type CheckInPayload = z.infer<(typeof QUEUE_PAYLOADS)["checkin.prompt"]>;
-
 export interface EnqueueOptions {
   /** Do not run before this instant. */
   readonly startAfter?: Date;
-  /** Drops a duplicate job with the same key, used for the one-per-row jobs. */
+  /**
+   * With `debounceSeconds`: the key that limits the job to one per window. Without
+   * a debounce, pg-boss ignores the key on these standard queues, so it is not sent.
+   */
   readonly singletonKey?: string;
   /**
    * With `singletonKey`: at most one job per key in each window of this length;

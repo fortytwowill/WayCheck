@@ -8,6 +8,8 @@ import {
   IconTimeline,
 } from "@tabler/icons-react";
 
+import type { Json } from "@/components/json-types";
+import type { BoardMonitorAlert } from "@/server/db/repo/live-board";
 import { monitorAlertLabel } from "@/server/domain/live-board";
 
 /**
@@ -17,11 +19,7 @@ import { monitorAlertLabel } from "@/server/domain/live-board";
  * Each open Monitor alert offers its own acknowledgement action (Issue C2a).
  */
 
-export interface BoardAlertItem {
-  readonly id: number;
-  readonly purpose: string;
-  readonly exhaustionReason: "undelivered" | "unacknowledged" | null;
-}
+export type BoardAlertItem = Json<BoardMonitorAlert>;
 
 interface Props {
   readonly travellerName: string;

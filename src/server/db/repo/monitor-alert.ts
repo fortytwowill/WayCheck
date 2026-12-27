@@ -135,23 +135,6 @@ export async function insertAlert(
   return row;
 }
 
-export async function findAlertByOriginKey(
-  exec: Executor,
-  companyId: string,
-  originKey: string,
-): Promise<MonitorAlert | undefined> {
-  const [row] = await exec
-    .select()
-    .from(monitorAlert)
-    .where(
-      and(
-        eq(monitorAlert.companyId, companyId),
-        eq(monitorAlert.originKey, originKey),
-      ),
-    );
-  return row;
-}
-
 export async function findAlertById(
   exec: Executor,
   alertId: number,

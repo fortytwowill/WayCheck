@@ -48,7 +48,6 @@ function scramVerifier(password: string): string {
   return `SCRAM-SHA-256$4096:${salt.toString("base64")}$${storedKey}:${hmac("Server Key").toString("base64")}`;
 }
 
-/** Sets the password of one login and proves it can sign in. */
 async function setLogin(owner: Sql, login: Login): Promise<void> {
   const password = decodeURIComponent(new URL(login.url).password);
   if (!password) throw new Error(`${login.variable} needs a password`);

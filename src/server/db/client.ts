@@ -305,10 +305,3 @@ export function getDb(
     },
   };
 }
-
-/** Closes every pool this process opened. */
-export async function closeAllDb(): Promise<void> {
-  const all = [...handles().entries()];
-  handles().clear();
-  await Promise.all(all.map(async ([, handle]) => handle.close()));
-}

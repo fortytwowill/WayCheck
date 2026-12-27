@@ -17,6 +17,7 @@ import {
   VOICE_SUFFIX,
 } from "../../domain/delivery";
 import { undeliveredAlertEmail } from "../../domain/messages";
+import { toMessagePurpose } from "../../domain/report";
 import { confirmMonitorAlertAttempt } from "../../monitor-alerts";
 import { QUEUE_PAYLOADS } from "../queues";
 import { addMinutes } from "../../clock";
@@ -105,7 +106,7 @@ async function queueNextAttempt(
       companyId: row.companyId,
       personId: attempt.personId,
       journeyId: row.journeyId ?? undefined,
-      purpose: row.purpose,
+      purpose: toMessagePurpose(row.purpose),
       body: row.body,
       dedupeKey: attempt.dedupeKey,
       channel: attempt.channel,
@@ -127,7 +128,6 @@ async function queueNextAttempt(
     { messageId: next.id },
     {
       startAfter: addMinutes(now, deps.config.deliveryWaitMin),
-      singletonKey: `message.confirm:${next.id}`,
     },
   );
 
@@ -174,11 +174,7 @@ async function bringVoiceConfirmationForward(
     return;
   }
 
-  await deps.enqueue(
-    "checkin.window",
-    { checkInId: awaiting.id },
-    { singletonKey: `checkin.window:${awaiting.id}:early` },
-  );
+  await deps.enqueue("checkin.window", { checkInId: awaiting.id });
 
   deps.log.warn(
     "a Check-in prompt was not delivered; bringing the Voice Confirmation forward",

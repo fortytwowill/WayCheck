@@ -13,7 +13,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useState } from "react";
 
-import { failureMessage } from "@/components/send-json";
+import { failureMessage, sendJson } from "@/components/send-json";
 import { clockTime } from "@/components/clock-time";
 import { CallButton } from "@/components/phone-link";
 import { formatPhone } from "@/server/domain/phone";
@@ -64,16 +64,13 @@ export function ExtendArrivalDialog({
     setSending(true);
     setError(null);
     try {
-      const response = await fetch(
+      const sent = await sendJson<ExtendedJson & { error?: string }>(
         `/api/console/journeys/${journeyId}/extension`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ arrival, reason }),
-        },
+        "POST",
+        { arrival, reason },
       );
-      if (response.status === 201) {
-        const body = (await response.json()) as ExtendedJson;
+      if (sent.status === 201 && sent.body) {
+        const body = sent.body;
         let message = `Arrival moved to ${clockTime(body.newArrival, timeZone)}.`;
         if (body.approval?.state === "pending") {
           message += ` The Risk Score rose to ${String(body.riskScoreAfter)}, so an Approver has been asked.`;
@@ -85,19 +82,12 @@ export function ExtendArrivalDialog({
         onDone();
         return;
       }
-      const body = (await response.json().catch(() => ({}))) as {
-        error?: string;
-      };
       setError(
         failureMessage(
-          response.status,
-          body.error,
+          sent.status,
+          sent.body?.error,
           "The time could not be added.",
         ),
-      );
-    } catch {
-      setError(
-        "The time could not be added. Check your connection and try again.",
       );
     } finally {
       setSending(false);

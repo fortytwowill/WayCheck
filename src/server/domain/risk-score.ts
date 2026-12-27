@@ -17,27 +17,6 @@ import type {
  * Pure: the declaration flow supplies the answers.
  */
 
-/** Reply numbers 1–7 for the weather question (ADR 0008). */
-export const WEATHER_BY_REPLY: readonly WeatherCondition[] = [
-  "clear",
-  "rain",
-  "snow",
-  "fog_or_smoke",
-  "ice",
-  "wind",
-  "other",
-];
-
-/** Reply numbers 1–6 for the road question. */
-export const ROAD_BY_REPLY: readonly RoadCondition[] = [
-  "dry",
-  "wet",
-  "snow",
-  "ice",
-  "closure",
-  "other",
-];
-
 export const WEATHER_POINTS: Readonly<Record<WeatherCondition, number>> = {
   clear: 0,
   rain: 1,
@@ -69,6 +48,12 @@ export const COVERAGE_POINTS: Readonly<Record<PhoneCoverage, number>> = {
   no: 2,
 };
 
+/** Points for sleep under the short and very short limits. */
+export const SLEEP_SHORT_POINTS = 1;
+export const SLEEP_VERY_SHORT_POINTS = 2;
+/** Points for a Journey longer than `RISK_LONG_JOURNEY_HOURS`. */
+export const LONG_JOURNEY_POINTS = 1;
+
 /** Condition answers 1, 2, 3 score 0, 1, 2. */
 export interface RiskAnswers {
   readonly minutesSlept: number;
@@ -98,9 +83,9 @@ export function riskBreakdown(
   return {
     sleep:
       a.minutesSlept < RISK_SLEEP_VERY_SHORT_MIN
-        ? 2
+        ? SLEEP_VERY_SHORT_POINTS
         : a.minutesSlept < RISK_SLEEP_SHORT_MIN
-          ? 1
+          ? SLEEP_SHORT_POINTS
           : 0,
     physical: a.physicalCondition - 1,
     mental: a.mentalCondition - 1,
@@ -108,7 +93,10 @@ export function riskBreakdown(
     roads: ROAD_POINTS[a.declaredRoad],
     night: NIGHT_POINTS[a.nightTravel],
     coverage: COVERAGE_POINTS[a.phoneCoverage],
-    duration: a.durationMs > RISK_LONG_JOURNEY_HOURS * MS_PER_HOUR ? 1 : 0,
+    duration:
+      a.durationMs > RISK_LONG_JOURNEY_HOURS * MS_PER_HOUR
+        ? LONG_JOURNEY_POINTS
+        : 0,
   };
 }
 

@@ -123,9 +123,7 @@ export async function listAdminEmails(
     .where(
       and(
         eq(authMember.role, "admin"),
-        companyId === null
-          ? undefined
-          : eq(authMember.organizationId, companyId),
+        eq(authMember.organizationId, companyId),
       ),
     );
   return [...new Set(rows.map((row) => row.email))].sort();

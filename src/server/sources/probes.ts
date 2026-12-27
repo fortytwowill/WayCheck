@@ -111,6 +111,13 @@ export const IBI_BASE: Record<
   road_manitoba: "https://www.manitoba511.ca",
 };
 
+export function ibiEventsUrl(
+  source: keyof typeof IBI_BASE,
+  key: string,
+): string {
+  return `${IBI_BASE[source]}/api/v2/get/event?key=${encodeURIComponent(key)}&format=json`;
+}
+
 async function probeGoogle(
   key: string,
   fetchImpl: FetchLike,
@@ -143,7 +150,7 @@ export async function probeSource(
       case "road_alberta":
       case "road_saskatchewan":
       case "road_manitoba": {
-        const url = `${IBI_BASE[source]}/api/v2/get/event?key=${encodeURIComponent(input.key ?? "")}&format=json`;
+        const url = ibiEventsUrl(source, input.key ?? "");
         const answer = await fetchText(url, fetchImpl);
         return classifyIbiResponse(answer.status, answer.body);
       }

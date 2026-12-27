@@ -158,7 +158,6 @@ describe("arrival.prompt", () => {
             effectiveArrival(underway),
             harness.config.arrivalAlertWaitMin,
           ),
-          singletonKey: `arrival.alert:${underway.id}`,
         },
       },
     ]);
@@ -333,10 +332,6 @@ describe("an Arrival Extension moves the arrival round", () => {
     const [prompt, ...extra] = await outbound("arrival_prompt");
     expect(extra).toHaveLength(0);
     expect(prompt?.dedupeKey).toBe(`arrival_prompt:${underway.id}:x1`);
-    expect(
-      harness.enqueued.find((job) => job.queue === "arrival.alert")?.options
-        ?.singletonKey,
-    ).toBe(`arrival.alert:${underway.id}:x1`);
   });
 
   // protects: an alert job left from the earlier round cannot alert before the new prompt has had its wait

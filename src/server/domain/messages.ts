@@ -245,15 +245,15 @@ export function monitorNothingWaiting(): string {
  * thanks message, not a closing notice.
  * `approval_denied` is texted by `departureDenied`, which names the reasons.
  */
-export type ClosedReason = Exclude<CloseReason, "arrived" | "approval_denied">;
+export type ClosedReason = Exclude<
+  CloseReason,
+  "arrived" | "approval_denied" | "bad_input" | "no_routes"
+>;
 
 export function journeyClosed(reason: ClosedReason): string {
   const bodies: Readonly<Record<ClosedReason, string>> = {
     traveller_cancelled:
       "Waycheck: your Journey is cancelled. Text JOURNEY to declare a new one.",
-    bad_input:
-      "Waycheck: I could not understand your answers, so your Journey is cancelled. " +
-      "Text JOURNEY to try again.",
     idle_timeout:
       "Waycheck: we did not hear back from you, so your declaration is cancelled. " +
       "Text JOURNEY to start again.",
@@ -264,9 +264,6 @@ export function journeyClosed(reason: ClosedReason): string {
       "Waycheck: your Journey is closed. Nobody is watching for you now. " +
       "Text JOURNEY when you next set off.",
     no_hands_free: declarationBlocked("no_hands_free"),
-    no_routes:
-      "Waycheck: I could not get Routes from Google Maps, so this Journey cannot be declared. " +
-      "Text JOURNEY to try again shortly.",
   };
   return bodies[reason];
 }
