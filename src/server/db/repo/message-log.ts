@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
 import type { Executor } from "../client";
 import { companyIdByProviderSid } from "./company-scope";
 import type { DeliveryStatus } from "../../domain/delivery";
+import type { MessagePurpose } from "../../domain/report";
 import { LINK_TOKEN, REMOVED_TOKEN } from "../../domain/link-tokens";
 import {
   assertMessageTransition,
@@ -34,7 +35,7 @@ export interface OutboundInput {
   readonly toPhone?: string | undefined;
   readonly journeyId?: string | undefined;
   /** One of the purposes listed in docs/BACKEND.md. */
-  readonly purpose: string;
+  readonly purpose: MessagePurpose;
   readonly body: string;
   /** `<purpose>:<entity id>[:<seq>]`. The outbound idempotency key. */
   readonly dedupeKey: string;
@@ -130,7 +131,7 @@ export async function insertInbound(
  * worker retrying a Degraded Mode text after the outage has ended would tell a
  * Traveller that monitoring is down when it is back.
  */
-export const WATCHDOG_PURPOSES: readonly string[] = [
+export const WATCHDOG_PURPOSES: readonly MessagePurpose[] = [
   "degraded_mode_traveller",
   "degraded_mode_monitor",
   "monitoring_restored_traveller",

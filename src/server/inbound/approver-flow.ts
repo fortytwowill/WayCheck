@@ -9,6 +9,7 @@ import type { Executor } from "../db/client";
 import { linkInboundToJourney } from "../db/repo/message-log";
 import type { Approval, Company, Person } from "../db/schema";
 import type { Deps } from "../deps";
+import type { MessagePurpose } from "../domain/report";
 import {
   approvalAnswerAck,
   approvalChoice,
@@ -67,7 +68,7 @@ export async function routeApproverText(input: ApproverText): Promise<boolean> {
   if (!parties) throw new Error(`approval ${pending.id} lost its Journey`);
   const subject = await approvalSubject(exec, pending);
   const ctx = { exec, jobs, now, config: deps.config, log: deps.log };
-  const send = (purpose: string, body: string, dedupeKey: string) =>
+  const send = (purpose: MessagePurpose, body: string, dedupeKey: string) =>
     queueReply(
       exec,
       jobs,

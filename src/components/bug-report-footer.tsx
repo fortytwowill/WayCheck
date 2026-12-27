@@ -1,6 +1,10 @@
 "use client";
 
 import {
+  BUG_REPORT_DESCRIPTION_MAX_CHARS,
+  BUG_REPORT_SCREENSHOT_MAX_BYTES,
+} from "@/server/config";
+import {
   Box,
   Button,
   FileInput,
@@ -21,8 +25,6 @@ import { useState } from "react";
  * route and user agent captured automatically. Screenshot ceiling: 2 MB
  * decoded. Hidden on the sign-in page.
  */
-
-const SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024;
 
 export function BugReportFooter() {
   const pathname = usePathname();
@@ -49,10 +51,10 @@ export function BugReportFooter() {
           binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
         }
         screenshotBase64 = btoa(binary);
-        if (bytes.length > SCREENSHOT_MAX_BYTES) {
+        if (bytes.length > BUG_REPORT_SCREENSHOT_MAX_BYTES) {
           notifications.show({
             color: "red",
-            message: "The screenshot is larger than 2 MB.",
+            message: `The screenshot is larger than ${BUG_REPORT_SCREENSHOT_MAX_BYTES / (1024 * 1024)} MB.`,
             autoClose: false,
           });
           setBusy(false);
@@ -141,7 +143,7 @@ export function BugReportFooter() {
               autosize
               minRows={4}
               maxRows={10}
-              maxLength={2000}
+              maxLength={BUG_REPORT_DESCRIPTION_MAX_CHARS}
               value={description}
               onChange={(event) => setDescription(event.currentTarget.value)}
               data-autofocus

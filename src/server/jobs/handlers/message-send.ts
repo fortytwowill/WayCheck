@@ -149,7 +149,7 @@ async function recordSent(
     await deps.enqueue(
       "message.confirm",
       { messageId: claimed.id },
-      { ...confirmOptions, singletonKey: `message.confirm:${claimed.id}` },
+      confirmOptions,
     );
   }
   log.debug("message send recorded", { purpose: claimed.purpose });

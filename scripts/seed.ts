@@ -26,7 +26,6 @@ const COMPANY = {
   smsNumber: "+14035550100",
 } as const;
 
-/** Position 1 on the Monitor list: the Monitor. */
 const MONITOR = {
   name: "Morgan Monitor",
   phone: "+14035550102",
@@ -39,7 +38,6 @@ const TRAVELLER = {
   email: null,
 } as const;
 
-/** Position 2 on the Monitor list: the first Fallback. */
 const FALLBACK = {
   name: "Frankie Fallback",
   phone: "+14035550103",

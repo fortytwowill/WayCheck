@@ -1,6 +1,7 @@
 import { listAdminEmails } from "../../db/repo/console-member";
 import { findSendTarget, lockMessage } from "../../db/repo/message-log";
 import {
+  findAlertById,
   findAttemptForStep,
   isAlertSourceActive,
   lockAlert,
@@ -9,7 +10,7 @@ import type { Deps } from "../../deps";
 import { monitorAlertExhaustedEmail } from "../../domain/messages";
 import { QUEUE_PAYLOADS } from "../queues";
 import { sendToAll } from "../../mail/send-to-all";
-import { advanceMonitorAlert, readMonitorAlert } from "../../monitor-alerts";
+import { advanceMonitorAlert } from "../../monitor-alerts";
 
 /**
  * The durable acknowledgement deadline (Issue C2a). A delivered attempt armed
@@ -105,7 +106,7 @@ export async function runMonitorAlertNotifyExhausted(
   const { alertId } = QUEUE_PAYLOADS["alert.notify-exhausted"].parse(payload);
   const log = deps.log.child({ alertId });
 
-  const alert = await readMonitorAlert(deps.db, alertId);
+  const alert = await findAlertById(deps.db, alertId);
   if (!alert) {
     throw new Error(
       `alert.notify-exhausted: monitor_alert ${String(alertId)} does not exist`,

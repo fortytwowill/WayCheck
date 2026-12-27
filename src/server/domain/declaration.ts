@@ -2,13 +2,18 @@ import { declarationHint, type BlockReason, type HintReason } from "./messages";
 import { parseTime } from "./parse-time";
 import { classifyReply, normaliseReply } from "./reply";
 import type { RouteOption } from "./route";
-import { ROAD_BY_REPLY, WEATHER_BY_REPLY } from "./risk-score";
-import type {
-  NightTravelAnswer,
-  PhoneCoverage,
-  RoadCondition,
-  WeatherCondition,
+import {
+  declarationStep,
+  roadCondition,
+  weatherCondition,
+  type DeclarationStep,
+  type NightTravelAnswer,
+  type PhoneCoverage,
+  type RoadCondition,
+  type WeatherCondition,
 } from "../db/schema";
+
+export type { DeclarationStep };
 
 /**
  * One declaration step: validate an answer and say what comes next.
@@ -23,22 +28,7 @@ import type {
  * between the Route and the hands-free question.
  */
 
-export const DECLARATION_STEPS = [
-  "start_point",
-  "destination",
-  "departure",
-  "route",
-  "hours_slept",
-  "physical_condition",
-  "mental_condition",
-  "weather",
-  "road_conditions",
-  "night_travel",
-  "phone_coverage",
-  "hands_free",
-] as const;
-
-export type DeclarationStep = (typeof DECLARATION_STEPS)[number];
+export const DECLARATION_STEPS = declarationStep.enumValues;
 
 /**
  * Answers given so far. Every field is absent until its step is answered.
@@ -81,7 +71,6 @@ export type StepOutcome =
   | {
       readonly kind: "accepted";
       readonly declared: DeclaredSoFar;
-      readonly nextStep: DeclarationStep | null;
     }
   | RefusedStep;
 
@@ -94,18 +83,12 @@ const ANSWER_NOTE_MIN_LENGTH = 2;
 
 const MS_PER_SECOND = 1000;
 
-/** The step after `step`, or null when the declaration is complete. */
-export function nextStep(step: DeclarationStep): DeclarationStep | null {
-  const at = DECLARATION_STEPS.indexOf(step);
-  return DECLARATION_STEPS[at + 1] ?? null;
-}
-
 function invalid(step: DeclarationStep, reason: HintReason): StepOutcome {
   return { kind: "invalid", hint: declarationHint(step, reason) };
 }
 
-function accept(declared: DeclaredSoFar, step: DeclarationStep): StepOutcome {
-  return { kind: "accepted", declared, nextStep: nextStep(step) };
+function accept(declared: DeclaredSoFar): StepOutcome {
+  return { kind: "accepted", declared };
 }
 
 function answerPlace(
@@ -121,7 +104,7 @@ function answerPlace(
     step === "start_point"
       ? { ...ctx.declared, startPoint: place }
       : { ...ctx.declared, destination: place };
-  return accept(declared, step);
+  return accept(declared);
 }
 
 function answerDeparture(answer: string, ctx: DeclarationContext): StepOutcome {
@@ -131,7 +114,7 @@ function answerDeparture(answer: string, ctx: DeclarationContext): StepOutcome {
     kind: "departure",
   });
   if (!parsed.ok) return invalid("departure", parsed.error.code);
-  return accept({ ...ctx.declared, departure: parsed.value }, "departure");
+  return accept({ ...ctx.declared, departure: parsed.value });
 }
 
 /**
@@ -151,7 +134,7 @@ function answerRoute(answer: string, ctx: DeclarationContext): StepOutcome {
     departure.getTime() + choice.value.estimatedDurationSec * MS_PER_SECOND,
   );
   const routeChoice = (ctx.routes ?? []).indexOf(choice.value) + 1;
-  return accept({ ...ctx.declared, routeChoice, arrival }, "route");
+  return accept({ ...ctx.declared, routeChoice, arrival });
 }
 
 const HOURS_SLEPT = /^(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:H|HR|HRS|HOUR|HOURS)?$/;
@@ -165,10 +148,7 @@ function answerHoursSlept(
   const hours = match?.[1] ? Number(match[1].replace(",", ".")) : Number.NaN;
   if (Number.isNaN(hours) || hours > MAX_HOURS_SLEPT)
     return invalid("hours_slept", "not_hours");
-  return accept(
-    { ...ctx.declared, minutesSlept: Math.round(hours * 60) },
-    "hours_slept",
-  );
+  return accept({ ...ctx.declared, minutesSlept: Math.round(hours * 60) });
 }
 
 function answerCondition(
@@ -183,7 +163,7 @@ function answerCondition(
     step === "physical_condition"
       ? { ...ctx.declared, physicalCondition: value }
       : { ...ctx.declared, mentalCondition: value };
-  return accept(declared, step);
+  return accept(declared);
 }
 
 /** A numbered reply with optional words after it: "7 smoke from fires". */
@@ -207,37 +187,33 @@ function otherNote(words: string): string | null {
 }
 
 function answerWeather(answer: string, ctx: DeclarationContext): StepOutcome {
-  const choice = parseChoice(answer, WEATHER_BY_REPLY);
+  const choice = parseChoice(answer, weatherCondition.enumValues);
   if (!choice) return invalid("weather", "not_one_to_seven");
   if (choice.value !== "other") {
-    return accept(
-      { ...ctx.declared, declaredWeather: choice.value },
-      "weather",
-    );
+    return accept({ ...ctx.declared, declaredWeather: choice.value });
   }
   const note = otherNote(choice.words);
   if (note === null) return invalid("weather", "other_needs_words");
-  return accept(
-    { ...ctx.declared, declaredWeather: "other", declaredWeatherNote: note },
-    "weather",
-  );
+  return accept({
+    ...ctx.declared,
+    declaredWeather: "other",
+    declaredWeatherNote: note,
+  });
 }
 
 function answerRoad(answer: string, ctx: DeclarationContext): StepOutcome {
-  const choice = parseChoice(answer, ROAD_BY_REPLY);
+  const choice = parseChoice(answer, roadCondition.enumValues);
   if (!choice) return invalid("road_conditions", "not_one_to_six");
   if (choice.value !== "other") {
-    return accept(
-      { ...ctx.declared, declaredRoad: choice.value },
-      "road_conditions",
-    );
+    return accept({ ...ctx.declared, declaredRoad: choice.value });
   }
   const note = otherNote(choice.words);
   if (note === null) return invalid("road_conditions", "other_needs_words");
-  return accept(
-    { ...ctx.declared, declaredRoad: "other", declaredRoadNote: note },
-    "road_conditions",
-  );
+  return accept({
+    ...ctx.declared,
+    declaredRoad: "other",
+    declaredRoadNote: note,
+  });
 }
 
 const UNSURE_REPLIES: ReadonlySet<string> = new Set([
@@ -264,7 +240,7 @@ function answerNightTravel(
 ): StepOutcome {
   const night = parseYesNoUnsure(answer);
   if (!night) return invalid("night_travel", "not_yes_no_unsure");
-  return accept({ ...ctx.declared, nightTravel: night }, "night_travel");
+  return accept({ ...ctx.declared, nightTravel: night });
 }
 
 function answerPhoneCoverage(
@@ -273,7 +249,7 @@ function answerPhoneCoverage(
 ): StepOutcome {
   const coverage = parseYesNoUnsure(answer);
   if (!coverage) return invalid("phone_coverage", "not_yes_no_unsure");
-  return accept({ ...ctx.declared, phoneCoverage: coverage }, "phone_coverage");
+  return accept({ ...ctx.declared, phoneCoverage: coverage });
 }
 
 /**
@@ -285,7 +261,7 @@ function answerHandsFree(answer: string, ctx: DeclarationContext): StepOutcome {
   const reply = classifyReply(answer);
   if (reply === "NO") return { kind: "blocked", reason: "no_hands_free" };
   if (reply !== "YES") return invalid("hands_free", "not_yes_or_no");
-  return accept({ ...ctx.declared, handsFree: true }, "hands_free");
+  return accept({ ...ctx.declared, handsFree: true });
 }
 
 export function answerStep(

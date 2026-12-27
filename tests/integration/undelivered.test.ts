@@ -6,6 +6,7 @@ import {
   recordDeliveryReceipt,
 } from "@/server/db/repo/message-log";
 import { reorderList } from "@/server/db/repo/person";
+import type { MessagePurpose } from "@/server/domain/report";
 import {
   checkIn,
   fallback,
@@ -60,7 +61,7 @@ beforeEach(async () => {
 
 /** An alert queued the way a Check-in window job queues one. */
 async function queueAlert(
-  purpose = "monitor_alert_missed_checkin",
+  purpose: MessagePurpose = "monitor_alert_missed_checkin",
   journeyId?: string,
 ): Promise<MessageLog> {
   const row = await insertOutbound(

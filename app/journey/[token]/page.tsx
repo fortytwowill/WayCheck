@@ -1,9 +1,17 @@
 import { Alert, Card, Container, Group, Stack } from "@mantine/core";
 import type { Metadata } from "next";
 
+import { JOURNEY_CLOSED, JOURNEY_NOT_VALID } from "@/components/public-link-copy";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { enterCompanyScope } from "@/server/db/client";
+import { roadCondition, weatherCondition } from "@/server/db/schema";
 import { findWebDeclaration } from "@/server/inbound/declaration-web";
+import {
+  MENTAL,
+  PHYSICAL,
+  ROAD_TEXT,
+  WEATHER_TEXT,
+} from "@/server/domain/risk-evaluation";
 import { webContext } from "@/server/web-context";
 import { JourneyForm } from "./JourneyForm";
 
@@ -41,12 +49,16 @@ export default async function JourneyPage({
               zone={found.parties.company.timeZone}
               startPoint={found.parties.journey.startPoint ?? ""}
               destination={found.parties.journey.destination ?? ""}
+              physical={PHYSICAL}
+              mental={MENTAL}
+              weather={weatherCondition.enumValues.map((v) => WEATHER_TEXT[v])}
+              roads={roadCondition.enumValues.map((v) => ROAD_TEXT[v])}
             />
           ) : (
             <Alert color="red">
               {found.kind === "closed"
-                ? "This link has been used or has expired. Text JOURNEY to start again."
-                : "This link is not valid."}
+                ? JOURNEY_CLOSED
+                : JOURNEY_NOT_VALID}
             </Alert>
           )}
         </Card>

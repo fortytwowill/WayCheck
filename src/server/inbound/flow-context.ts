@@ -1,6 +1,7 @@
 import type { Executor } from "../db/client";
 import type { Company, Person } from "../db/schema";
 import type { Deps } from "../deps";
+import type { MessagePurpose } from "../domain/report";
 import type { PendingJob } from "../jobs/queues";
 import { queueReply } from "../outbox";
 
@@ -31,7 +32,7 @@ export interface FlowContext {
  */
 export async function reply(
   ctx: FlowContext,
-  purpose: string,
+  purpose: MessagePurpose,
   body: string,
   journeyId?: string,
 ): Promise<void> {

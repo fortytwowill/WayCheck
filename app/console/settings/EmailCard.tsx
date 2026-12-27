@@ -13,7 +13,10 @@ import {
 import { saveSetting } from "@/components/send-json";
 import { useCallback, useState } from "react";
 
-import { isUsableFromAddress } from "@/server/domain/email-address";
+import {
+  FROM_RULE,
+  isUsableFromAddress,
+} from "@/server/domain/email-address";
 
 import { SourceTestButton } from "./ServicesCard";
 import type { EmailJson } from "./types";
@@ -22,9 +25,6 @@ interface Props {
   readonly email: EmailJson;
   readonly onSaved: () => Promise<void>;
 }
-
-const FROM_RULE =
-  'Must be an email address, optionally as "Name <address@domain>".';
 
 /** The Company's own Resend key, for mail sent on its behalf (`docs/adr/0010`). */
 export function EmailCard({ email, onSaved }: Props) {

@@ -3,6 +3,7 @@ import { submitEnrolment } from "@/server/console/enrolment";
 import { BodyTooLargeError, readBoundedJson } from "@/server/http-body";
 import { webDeps } from "@/server/web-deps";
 import { bodyTooLarge, noStoreJson } from "@/server/web-response";
+import { ENROL_EXPIRED, ENROL_NOT_VALID } from "@/components/public-link-copy";
 import { withCompanyScope } from "@/server/db/client";
 
 /**
@@ -36,12 +37,12 @@ async function handlePost(
       return noStoreJson({ error: outcome.message }, 400);
     case "not_found":
       return noStoreJson(
-        { error: "This link is not valid. Ask your Admin to send a new one." },
+        { error: ENROL_NOT_VALID },
         404,
       );
     case "expired":
       return noStoreJson(
-        { error: "This link has expired. Ask your Admin to send a new one." },
+        { error: ENROL_EXPIRED },
         410,
       );
     case "already_submitted":

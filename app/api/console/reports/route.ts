@@ -1,22 +1,15 @@
 import { systemClock } from "@/server/clock";
 import { REPORT_TABLE_MAX_ROWS } from "@/server/config";
-import { consoleGate } from "@/server/console/api";
 import { noStoreJson } from "@/server/web-response";
-import { webContext } from "@/server/web-context";
-import { findCompanyById } from "@/server/db/repo/person";
 import {
   readReportBounds,
   readReportJourneys,
   readReportTotals,
 } from "@/server/db/repo/report";
 import { formatLocalDate } from "@/server/domain/parse-time";
-import {
-  OUTCOME_LABELS,
-  parseReportPeriod,
-  periodToRange,
-  reportOutcome,
-} from "@/server/domain/report";
+import { OUTCOME_LABELS, reportOutcome } from "@/server/domain/report";
 import { withCompanyScope } from "@/server/db/client";
+import { readReportRequest } from "./request";
 
 /**
  * The Reports screen's data (`GLOSSARY.md`: Report): finished Journeys of the
@@ -26,31 +19,16 @@ import { withCompanyScope } from "@/server/db/client";
 
 export const dynamic = "force-dynamic";
 
-const BAD_PERIOD =
-  "Choose dates as YYYY-MM-DD, with the start on or before the end.";
-
 async function handleGet(request: Request): Promise<Response> {
-  const { db } = webContext();
-  const access = await consoleGate(request, db, systemClock.now(), {
-    refusal: "Reports are for Monitors, Approvers and Admins",
-  });
-  if (access instanceof Response) return access;
-
-  const url = new URL(request.url);
-  const period = parseReportPeriod(
-    url.searchParams.get("from"),
-    url.searchParams.get("to"),
-  );
-  const company = await findCompanyById(db, access.companyId);
-  if (!period.ok) return noStoreJson({ error: BAD_PERIOD }, 400);
-  if (!company) return noStoreJson({ error: "No such Company" }, 404);
+  const req = await readReportRequest(request, systemClock.now());
+  if (req instanceof Response) return req;
+  const { db, companyId, range, period, company } = req;
 
   const zone = company.timeZone;
-  const range = periodToRange(period.value, zone);
   const [journeys, totals, bounds] = await Promise.all([
-    readReportJourneys(db, access.companyId, range, REPORT_TABLE_MAX_ROWS),
-    readReportTotals(db, access.companyId, range),
-    readReportBounds(db, access.companyId),
+    readReportJourneys(db, companyId, range, REPORT_TABLE_MAX_ROWS),
+    readReportTotals(db, companyId, range),
+    readReportBounds(db, companyId),
   ]);
 
   const rows = journeys.map((j) => {
@@ -74,7 +52,7 @@ async function handleGet(request: Request): Promise<Response> {
 
   return noStoreJson({
     zone,
-    period: period.value,
+    period,
     bounds: bounds
       ? {
           earliest: formatLocalDate(bounds.earliest, zone),

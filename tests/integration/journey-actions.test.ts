@@ -285,7 +285,6 @@ describe("extendArrival", () => {
       harness.enqueued.find((j) => j.queue === "arrival.prompt")?.options,
     ).toEqual({
       startAfter: at(300),
-      singletonKey: `arrival.prompt:${underway.id}:x1`,
     });
   });
 

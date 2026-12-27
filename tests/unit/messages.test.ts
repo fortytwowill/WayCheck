@@ -194,7 +194,6 @@ describe("closing a Journey", () => {
   it("gives every close reason its own text", () => {
     const reasons = [
       "traveller_cancelled",
-      "bad_input",
       "idle_timeout",
       "not_started",
     ] as const;
@@ -500,11 +499,6 @@ describe("the Route list and the texts around it", () => {
     expect(label.endsWith("...")).toBe(true);
   });
 
-  it("tells the Traveller how to try again when no Routes could be had", () => {
-    expect(journeyClosed("no_routes")).toContain(
-      "Text JOURNEY to try again shortly.",
-    );
-  });
 });
 
 describe("the Incident texts", () => {

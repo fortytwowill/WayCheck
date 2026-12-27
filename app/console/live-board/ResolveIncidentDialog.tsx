@@ -12,7 +12,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useState } from "react";
 
-import { failureMessage } from "@/components/send-json";
+import { failureMessage, sendJson } from "@/components/send-json";
 import { CallButton } from "@/components/phone-link";
 import { formatPhone } from "@/server/domain/phone";
 import { MONITOR_NOTE_MAX_CHARS } from "@/server/config";
@@ -49,42 +49,31 @@ export function ResolveIncidentDialog({
     setSending(outcome);
     setError(null);
     try {
-      const response = await fetch(
-        `/api/console/journeys/${journeyId}/incident`,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ note, outcome }),
-        },
-      );
-      if (response.ok) {
-        const body = (await response.json().catch(() => ({}))) as {
-          outcome?: string;
-          skipped?: number;
-        };
+      const sent = await sendJson<{
+        outcome?: string;
+        skipped?: number;
+        error?: string;
+      }>(`/api/console/journeys/${journeyId}/incident`, "POST", {
+        note,
+        outcome,
+      });
+      if (sent.ok) {
         notifications.show({
           color: "green",
           message:
-            body.outcome === "closed"
+            sent.body?.outcome === "closed"
               ? `${travellerName}'s Journey is closed.`
-              : `${travellerName}'s Journey continues. ${String(body.skipped ?? 0)} Check-in(s) skipped.`,
+              : `${travellerName}'s Journey continues. ${String(sent.body?.skipped ?? 0)} Check-in(s) skipped.`,
         });
         onDone();
         return;
       }
-      const body = (await response.json().catch(() => ({}))) as {
-        error?: string;
-      };
       setError(
         failureMessage(
-          response.status,
-          body.error,
+          sent.status,
+          sent.body?.error,
           "The Incident could not be resolved.",
         ),
-      );
-    } catch {
-      setError(
-        "The Incident could not be resolved. Check your connection and try again.",
       );
     } finally {
       setSending(null);

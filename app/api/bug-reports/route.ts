@@ -6,6 +6,7 @@ import {
   BUG_REPORT_BODY_MAX_BYTES,
   BUG_REPORT_RATE_LIMIT_MAX,
   BUG_REPORT_RATE_WINDOW_MIN,
+  BUG_REPORT_DESCRIPTION_MAX_CHARS,
   BUG_REPORT_SCREENSHOT_MAX_BYTES,
 } from "@/server/config";
 import type { Database } from "@/server/db/client";
@@ -37,7 +38,7 @@ import { withCompanyScope } from "@/server/db/client";
 export const dynamic = "force-dynamic";
 
 const BugReportBody = z.object({
-  description: z.string().trim().min(1).max(2000),
+  description: z.string().trim().min(1).max(BUG_REPORT_DESCRIPTION_MAX_CHARS),
   route: z.string().min(1).max(500),
   /** A base64 image the client already capped; decoded size is re-checked here. */
   screenshotBase64: z

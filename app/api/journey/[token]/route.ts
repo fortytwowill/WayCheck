@@ -1,4 +1,5 @@
 import { SMALL_FORM_MAX_BYTES } from "@/server/config";
+import { JOURNEY_CLOSED, JOURNEY_NOT_VALID } from "@/components/public-link-copy";
 import { withCompanyScope } from "@/server/db/client";
 import { BodyTooLargeError, readBoundedJson } from "@/server/http-body";
 import {
@@ -44,12 +45,11 @@ async function handlePost(
     case "invalid":
       return noStoreJson({ error: outcome.message }, 400);
     case "not_found":
-      return noStoreJson({ error: "This link is not valid." }, 404);
+      return noStoreJson({ error: JOURNEY_NOT_VALID }, 404);
     case "closed":
       return noStoreJson(
         {
-          error:
-            "This link has been used or has expired. Text JOURNEY to start again.",
+          error: JOURNEY_CLOSED,
         },
         410,
       );

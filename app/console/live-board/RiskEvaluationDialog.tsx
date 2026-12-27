@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 
 import { failureMessage, sendJson } from "@/components/send-json";
 import { clockTime } from "@/components/clock-time";
+import type { EvaluationRow } from "@/server/domain/risk-evaluation";
 import { RiskScoreBadge } from "./RiskScore";
 
 /**
@@ -24,23 +25,13 @@ import { RiskScoreBadge } from "./RiskScore";
  * `key={journeyId}`, so opening another Traveller starts from a clean state.
  */
 
-interface EvaluationRowJson {
-  readonly factor: string;
-  readonly label: string;
-  readonly traveller: string;
-  readonly points: number | null;
-  /** Null when no outside source can answer the question. */
-  readonly sources: readonly string[] | null;
-  readonly flag: string | null;
-}
-
 interface EvaluationJson {
   readonly travellerName: string;
   readonly startPoint: string;
   readonly destination: string;
   readonly riskScore: number | null;
   readonly checkedAt: string | null;
-  readonly rows: readonly EvaluationRowJson[];
+  readonly rows: readonly EvaluationRow[];
 }
 
 type State =

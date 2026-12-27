@@ -12,6 +12,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useState, type FormEvent } from "react";
 
+import { failureMessage, sendJson } from "@/components/send-json";
 import type { TravellerJson } from "./types";
 
 /** An Admin's edit of one Traveller. The server's sentence for a wrong field is shown as it comes. */
@@ -39,32 +40,31 @@ export function EditTravellerDialog(props: {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch(`/api/console/travellers/${t.personId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const sent = await sendJson(
+        `/api/console/travellers/${t.personId}`,
+        "PATCH",
+        {
           name,
           phone,
           email,
           emergencyContactName: contactName,
           emergencyContactPhone: contactPhone,
           emergencyContactRelationship: relationship,
-        }),
-      });
-      if (!response.ok) {
-        const body = (await response.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        setError(body?.error ?? "The Traveller was not saved.");
+        },
+      );
+      if (!sent.ok) {
+        setError(
+          failureMessage(
+            sent.status,
+            sent.body?.error,
+            "The Traveller was not saved.",
+          ),
+        );
         return;
       }
       notifications.show({ color: "green", message: "Traveller saved." });
       props.onClose();
       await props.onSaved();
-    } catch {
-      setError(
-        "The Traveller was not saved. Check your connection and try again.",
-      );
     } finally {
       setBusy(false);
     }

@@ -1,8 +1,5 @@
 import { systemClock } from "@/server/clock";
-import { consoleGate } from "@/server/console/api";
-import { NO_STORE, noStoreJson } from "@/server/web-response";
-import { webContext } from "@/server/web-context";
-import { findCompanyById } from "@/server/db/repo/person";
+import { NO_STORE } from "@/server/web-response";
 import {
   readOutagesInRange,
   readReportCheckIns,
@@ -10,10 +7,10 @@ import {
   readReportJourneys,
   readReportMessages,
 } from "@/server/db/repo/report";
-import { parseReportPeriod, periodToRange } from "@/server/domain/report";
 import { buildReportWorkbook } from "@/server/domain/report-workbook";
 import { workbookToXlsx, XLSX_CONTENT_TYPE } from "@/server/xlsx";
 import { withCompanyScope } from "@/server/db/client";
+import { readReportRequest } from "../request";
 
 /**
  * The Report as an Excel workbook: every finished Journey of the caller's
@@ -25,37 +22,17 @@ import { withCompanyScope } from "@/server/db/client";
 export const dynamic = "force-dynamic";
 
 async function handleGet(request: Request): Promise<Response> {
-  const { db } = webContext();
   const now = systemClock.now();
-  const access = await consoleGate(request, db, now, {
-    refusal: "Reports are for Monitors, Approvers and Admins",
-  });
-  if (access instanceof Response) return access;
+  const req = await readReportRequest(request, now);
+  if (req instanceof Response) return req;
+  const { db, companyId, range, period, company } = req;
 
-  const url = new URL(request.url);
-  const period = parseReportPeriod(
-    url.searchParams.get("from"),
-    url.searchParams.get("to"),
-  );
-  if (!period.ok) {
-    return noStoreJson(
-      {
-        error:
-          "Choose dates as YYYY-MM-DD, with the start on or before the end.",
-      },
-      400,
-    );
-  }
-  const company = await findCompanyById(db, access.companyId);
-  if (!company) return noStoreJson({ error: "No such Company" }, 404);
-
-  const range = periodToRange(period.value, company.timeZone);
   const [journeys, checkIns, messages, extensions, outages] = await Promise.all(
     [
-      readReportJourneys(db, access.companyId, range),
-      readReportCheckIns(db, access.companyId, range),
-      readReportMessages(db, access.companyId, range),
-      readReportExtensions(db, access.companyId, range),
+      readReportJourneys(db, companyId, range),
+      readReportCheckIns(db, companyId, range),
+      readReportMessages(db, companyId, range),
+      readReportExtensions(db, companyId, range),
       readOutagesInRange(db, range),
     ],
   );
@@ -64,7 +41,7 @@ async function handleGet(request: Request): Promise<Response> {
     buildReportWorkbook({
       companyName: company.name,
       zone: company.timeZone,
-      period: period.value,
+      period,
       generatedAt: now,
       journeys,
       checkIns,
@@ -74,7 +51,7 @@ async function handleGet(request: Request): Promise<Response> {
     }),
   );
 
-  const name = `waycheck-report-${period.value.from ?? "all"}_${period.value.to ?? "all"}.xlsx`;
+  const name = `waycheck-report-${period.from ?? "all"}_${period.to ?? "all"}.xlsx`;
   return new Response(new Uint8Array(buffer), {
     headers: {
       ...NO_STORE,

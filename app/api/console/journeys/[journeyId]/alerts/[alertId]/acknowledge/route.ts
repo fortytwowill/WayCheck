@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { systemClock } from "@/server/clock";
-import { canActOnJourneys } from "@/server/console/access";
 import { consoleGate } from "@/server/console/api";
 import { PG_INT_MAX } from "@/server/db/schema";
 import { acknowledgeMonitorAlert } from "@/server/monitor-alerts";
@@ -34,11 +33,11 @@ async function handlePost(
 ): Promise<Response> {
   const { db } = webContext();
   const refusal = "Acknowledging an alert is for Monitors and Admins";
-  const access = await consoleGate(request, db, systemClock.now(), { refusal });
+  const access = await consoleGate(request, db, systemClock.now(), {
+    refusal,
+    power: "act",
+  });
   if (access instanceof Response) return access;
-  if (!canActOnJourneys(access.role)) {
-    return noStoreJson({ error: refusal }, 403);
-  }
 
   const awaited = await params;
   const journeyId = z.uuid().safeParse(awaited.journeyId);

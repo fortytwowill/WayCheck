@@ -12,7 +12,7 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useState } from "react";
 
-import { failureMessage } from "@/components/send-json";
+import { failureMessage, sendJson } from "@/components/send-json";
 import { CallButton } from "@/components/phone-link";
 import { formatPhone } from "@/server/domain/phone";
 import { MONITOR_NOTE_MAX_CHARS } from "@/server/config";
@@ -46,12 +46,12 @@ export function CloseJourneyDialog({
     setSending(true);
     setError(null);
     try {
-      const response = await fetch(`/api/console/journeys/${journeyId}/close`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ note }),
-      });
-      if (response.ok) {
+      const sent = await sendJson(
+        `/api/console/journeys/${journeyId}/close`,
+        "POST",
+        { note },
+      );
+      if (sent.ok) {
         notifications.show({
           color: "green",
           message: `${travellerName}'s Journey is closed.`,
@@ -59,19 +59,12 @@ export function CloseJourneyDialog({
         onDone();
         return;
       }
-      const body = (await response.json().catch(() => ({}))) as {
-        error?: string;
-      };
       setError(
         failureMessage(
-          response.status,
-          body.error,
+          sent.status,
+          sent.body?.error,
           "The Journey could not be closed.",
         ),
-      );
-    } catch {
-      setError(
-        "The Journey could not be closed. Check your connection and try again.",
       );
     } finally {
       setSending(false);

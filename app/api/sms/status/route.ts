@@ -65,7 +65,6 @@ interface Receipt {
   readonly errorCode: string | undefined;
 }
 
-/** Reads whichever receipt arrived, and maps it with the right table. */
 function readReceipt(
   params: Readonly<Record<string, string>>,
 ): Receipt | undefined {

@@ -146,7 +146,6 @@ export async function findFallbacksAfter(
     : list.filter((entry) => entry.personId !== journeyMonitorId);
 }
 
-/** Rows of one list belonging to one Company. */
 const onLadder = (companyId: string, ladder: FallbackLadder) =>
   and(eq(fallback.companyId, companyId), eq(fallback.ladder, ladder));
 
@@ -206,7 +205,6 @@ export async function removeFromList(
     .returning({ id: fallback.id });
   if (deleted.length === 0) return;
 
-  // Close the gap: rewrite positions 1..n in the surviving order.
   const remaining = await exec
     .select({ id: fallback.id, position: fallback.position })
     .from(fallback)

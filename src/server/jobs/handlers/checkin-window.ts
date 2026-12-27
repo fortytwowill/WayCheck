@@ -75,7 +75,6 @@ export async function runCheckInWindow(
     { checkInId: current.id },
     {
       startAfter: addMinutes(now, deps.config.voiceReplyWindowMin),
-      singletonKey: `checkin.voice.window:${current.id}`,
     },
   );
 

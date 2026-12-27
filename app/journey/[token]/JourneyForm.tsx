@@ -13,27 +13,6 @@ import {
 } from "@mantine/core";
 import { useState, type FormEvent } from "react";
 
-/** The order matches WEATHER_BY_REPLY and ROAD_BY_REPLY: the value is the number a text would send. */
-const WEATHER = [
-  "Clear",
-  "Rain",
-  "Snow",
-  "Fog or smoke",
-  "Ice or freezing rain",
-  "Strong wind",
-  "Other",
-];
-const ROADS = [
-  "Dry",
-  "Wet",
-  "Snow or slush",
-  "Icy",
-  "Closure or construction",
-  "Other",
-];
-const PHYSICAL = ["Well rested", "Tired", "Unwell"];
-const MENTAL = ["Calm and focused", "A little stressed", "Very stressed"];
-
 const EMPTY_ANSWERS = {
   route: "",
   hoursSlept: "",
@@ -86,11 +65,19 @@ interface Reply {
   readonly blocked?: string;
 }
 
+/**
+ * `weather` and `roads` are in enum order: the value a form sends is its
+ * 1-based position, which the server maps back to the enum.
+ */
 export function JourneyForm(props: {
   readonly token: string;
   readonly zone: string;
   readonly startPoint: string;
   readonly destination: string;
+  readonly physical: readonly string[];
+  readonly mental: readonly string[];
+  readonly weather: readonly string[];
+  readonly roads: readonly string[];
 }) {
   const [places, setPlaces] = useState({
     startPoint: props.startPoint,
@@ -191,13 +178,13 @@ export function JourneyForm(props: {
             <Choice
               label="How do you feel physically?"
               value={answers.physical}
-              options={numbered(PHYSICAL)}
+              options={numbered(props.physical)}
               onChange={(value) => set("physical", value)}
             />
             <Choice
               label="How do you feel mentally?"
               value={answers.mental}
-              options={numbered(MENTAL)}
+              options={numbered(props.mental)}
               onChange={(value) => set("mental", value)}
             />
             <NativeSelect
@@ -206,12 +193,12 @@ export function JourneyForm(props: {
               required
               data={[
                 { value: "", label: "Choose one", disabled: true },
-                ...numbered(WEATHER).map(([value, label]) => ({ value, label })),
+                ...numbered(props.weather).map(([value, label]) => ({ value, label })),
               ]}
               value={answers.weather}
               onChange={(e) => set("weather", e.currentTarget.value)}
             />
-            {answers.weather === String(WEATHER.length) ? (
+            {answers.weather === String(props.weather.length) ? (
               <TextInput
                 label="Describe the weather"
                 required
@@ -226,12 +213,12 @@ export function JourneyForm(props: {
               required
               data={[
                 { value: "", label: "Choose one", disabled: true },
-                ...numbered(ROADS).map(([value, label]) => ({ value, label })),
+                ...numbered(props.roads).map(([value, label]) => ({ value, label })),
               ]}
               value={answers.road}
               onChange={(e) => set("road", e.currentTarget.value)}
             />
-            {answers.road === String(ROADS.length) ? (
+            {answers.road === String(props.roads.length) ? (
               <TextInput
                 label="Describe the roads"
                 required

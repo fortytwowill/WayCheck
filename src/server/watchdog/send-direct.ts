@@ -1,4 +1,5 @@
 import { insertDirectSend, markFailed, markSent } from "../db/repo/message-log";
+import type { MessagePurpose } from "../domain/report";
 import { redactReason } from "../redact";
 import type { WatchdogDeps } from "./cycle";
 
@@ -17,7 +18,7 @@ export interface DirectMessage {
   readonly personId: string;
   readonly journeyId: string;
   /** One of `WATCHDOG_PURPOSES`. */
-  readonly purpose: string;
+  readonly purpose: MessagePurpose;
   readonly body: string;
   /** The Company's SMS number. */
   readonly fromPhone: string;

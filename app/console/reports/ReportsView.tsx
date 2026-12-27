@@ -21,6 +21,7 @@ import { useCallback, useEffect, useState } from "react";
 import { LoadFailed } from "@/components/load-failed";
 import { failureMessage, sendJson } from "@/components/send-json";
 import { clockDateTime } from "@/components/clock-time";
+import type { ReportTotals } from "@/server/domain/report";
 import { ConsoleHeader } from "@/components/console-header";
 import { JourneyTimelineDialog } from "@/components/journey-timeline-dialog";
 import { RiskScoreBadge } from "../live-board/RiskScore";
@@ -49,28 +50,12 @@ interface RowJson {
   readonly endedAt: string | null;
 }
 
-interface TotalsJson {
-  readonly journeys: number;
-  readonly arrived: number;
-  readonly monitorClosed: number;
-  readonly cancelled: number;
-  readonly expired: number;
-  readonly checkInsTotal: number;
-  readonly checkInsConfirmed: number;
-  readonly checkInsFlagged: number;
-  readonly undelivered: number;
-  readonly extensions: number;
-  readonly approvalsApproved: number;
-  readonly approvalsDenied: number;
-  readonly approvalsPending: number;
-}
-
 interface ReportJson {
   readonly bounds: {
     readonly earliest: string | null;
     readonly latest: string | null;
   };
-  readonly totals: TotalsJson;
+  readonly totals: ReportTotals;
   readonly rows: readonly RowJson[];
   readonly totalRows: number;
 }

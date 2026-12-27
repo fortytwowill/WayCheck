@@ -179,7 +179,6 @@ describe("checkin.prompt", () => {
             first.dueAt,
             harness.config.checkInReplyWindowMin,
           ),
-          singletonKey: `checkin.window:${first.id}`,
         },
       },
     ]);

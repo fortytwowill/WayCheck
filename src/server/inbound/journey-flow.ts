@@ -1,6 +1,7 @@
 import { findOpenIncident } from "../db/repo/incident";
 import {
   answerIncidentType,
+  journeyMonitor,
   reportIncident,
   resolveIncidentOnArrival,
 } from "./incident-flow";
@@ -14,9 +15,8 @@ import {
 import { withdrawPendingApproval } from "../approval-flow";
 import { transitionJourney } from "../db/repo/journey";
 import { findMessagingHealth } from "../db/repo/messaging-health";
-import { findPersonById } from "../db/repo/person";
 import { findOpenOutage } from "../db/repo/watchdog";
-import type { Journey, Person, Incident } from "../db/schema";
+import type { Journey, Incident } from "../db/schema";
 import {
   arrivalThanks,
   checkInNoneDue,
@@ -51,25 +51,6 @@ import { reply, type FlowContext } from "./flow-context";
  * The declaration half is `declaration-flow.ts`. Both run inside
  * `handleInbound`'s transaction and only collect jobs (safety invariant 2).
  */
-
-/**
- * The Monitor this Journey was declared with. Not read from the Company's list:
- * an Admin may have moved someone else to the top since, and the alert goes to
- * this person, so the Traveller must be told this person.
- */
-async function journeyMonitor(
-  ctx: FlowContext,
-  active: Journey,
-): Promise<Person> {
-  const monitor = await findPersonById(
-    ctx.exec,
-    ctx.company.id,
-    active.monitorId,
-  );
-  if (!monitor)
-    throw new Error(`Journey ${active.id} names a Monitor who does not exist`);
-  return monitor;
-}
 
 /** A `ready` Journey has every declared value; reaching here without one is a bug. */
 interface Declared {
@@ -192,20 +173,14 @@ async function startJourney(ctx: FlowContext, active: Journey): Promise<void> {
     ctx.jobs.push({
       queue: "checkin.prompt",
       payload: { checkInId: checkIn.id },
-      options: {
-        startAfter: checkIn.dueAt,
-        singletonKey: `checkin.prompt:${checkIn.id}`,
-      },
+      options: { startAfter: checkIn.dueAt },
     });
   }
 
   ctx.jobs.push({
     queue: "arrival.prompt",
     payload: { journeyId: underway.id },
-    options: {
-      startAfter: arrival,
-      singletonKey: `arrival.prompt:${underway.id}`,
-    },
+    options: { startAfter: arrival },
   });
 
   ctx.deps.log.info("journey started", {

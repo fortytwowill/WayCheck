@@ -54,12 +54,11 @@ describe("question order", () => {
 });
 
 describe("start_point and destination", () => {
-  it("accepts a place and moves to the next step", () => {
+  it("accepts a place", () => {
     const outcome = answerStep("start_point", "Calgary", ctx());
     expect(outcome).toEqual({
       kind: "accepted",
       declared: { startPoint: "Calgary" },
-      nextStep: "destination",
     });
   });
 
@@ -97,7 +96,6 @@ describe("start_point and destination", () => {
       startPoint: "Calgary",
       destination: "Red Deer",
     });
-    expect(outcome.nextStep).toBe("departure");
   });
 });
 
@@ -112,7 +110,6 @@ describe("departure", () => {
     expect(outcome.declared.departure?.toISOString()).toBe(
       "2026-07-15T21:00:00.000Z",
     );
-    expect(outcome.nextStep).toBe("route");
   });
 
   it("refuses a bare hour", () => {
@@ -138,14 +135,13 @@ describe("route", () => {
   // Estimated Durations of 3 h and 3 h 30 min: arrivals of 17:30 and 18:00 from a 14:30 departure.
   const routes = [route("Test Route A", 10800), route("Test Route B", 12600)];
 
-  it("sets the arrival from the chosen Route and moves to the sleep question", () => {
+  it("sets the arrival from the chosen Route", () => {
     const outcome = answerStep("route", "2", ctx(declared, routes));
     if (outcome.kind !== "accepted") throw new Error("expected accepted");
     expect(outcome.declared.routeChoice).toBe(2);
     expect(outcome.declared.arrival?.toISOString()).toBe(
       "2026-07-16T00:00:00.000Z",
     );
-    expect(outcome.nextStep).toBe("hours_slept");
   });
 
   it("reads the first Route as number 1", () => {
@@ -183,7 +179,6 @@ describe("hands_free", () => {
     const outcome = answerStep("hands_free", "YES", ctx(declared));
     if (outcome.kind !== "accepted") throw new Error("expected accepted");
     expect(outcome.declared.handsFree).toBe(true);
-    expect(outcome.nextStep).toBeNull();
   });
 
   it("accepts the short form Y", () => {

@@ -55,8 +55,3 @@ export type TravellersJson =
       readonly travellers: readonly TravellerSummaryJson[];
     };
 
-export const ROLE_LABEL: Readonly<Record<PersonRole, string>> = {
-  traveller: "Traveller",
-  monitor: "Monitor",
-  approver: "Approver",
-};

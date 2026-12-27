@@ -23,7 +23,15 @@ import { reply, type FlowContext } from "./flow-context";
  * inside `handleInbound`'s transaction and only collects jobs (safety invariant 2).
  */
 
-async function monitorOf(ctx: FlowContext, active: Journey): Promise<Person> {
+/**
+ * The Monitor this Journey was declared with. Not read from the Company's list:
+ * an Admin may have moved someone else to the top since, and the alert goes to
+ * this person, so the Traveller must be told this person.
+ */
+export async function journeyMonitor(
+  ctx: FlowContext,
+  active: Journey,
+): Promise<Person> {
   const monitor = await findPersonById(
     ctx.exec,
     ctx.company.id,
@@ -46,7 +54,7 @@ export async function reportIncident(
   ctx: FlowContext,
   active: Journey,
 ): Promise<void> {
-  const monitor = await monitorOf(ctx, active);
+  const monitor = await journeyMonitor(ctx, active);
   const incident = await openIncident(
     ctx.exec,
     { companyId: ctx.company.id, journeyId: active.id },
@@ -111,7 +119,7 @@ export async function answerIncidentType(
   const updated = await setIncidentType(ctx.exec, open.id, type, ctx.now);
   if (!updated) return false;
 
-  const monitor = await monitorOf(ctx, active);
+  const monitor = await journeyMonitor(ctx, active);
   await reply(
     ctx,
     "incident_type_ack",

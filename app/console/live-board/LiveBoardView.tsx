@@ -23,11 +23,20 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { clockTime } from "@/components/clock-time";
-import { failureMessage, noteSession } from "@/components/send-json";
+import {
+  failureMessage,
+  noteSession,
+  sendJson,
+} from "@/components/send-json";
 import { PhoneDisclosure } from "@/components/phone-disclosure";
 import { CloseJourneyDialog } from "./CloseJourneyDialog";
 import { ExtendArrivalDialog } from "./ExtendArrivalDialog";
 import { JourneyActionsMenu, type BoardAlertItem } from "./JourneyActionsMenu";
+import type { Json } from "@/components/json-types";
+import type {
+  BoardHealthData,
+  BoardRow,
+} from "@/server/db/repo/live-board";
 import { ResolveIncidentDialog } from "./ResolveIncidentDialog";
 import {
   INCIDENT_TYPE_LABEL,
@@ -84,42 +93,11 @@ function approvalBadge(
 
 const BOARD_REFRESH_MS = BOARD_REFRESH_SEC * 1000;
 
-interface BoardRowJson {
-  readonly journeyId: string;
-  readonly travellerName: string;
-  readonly travellerPhone: string;
-  readonly monitorName: string;
-  readonly startPoint: string;
-  readonly destination: string;
-  readonly startedAt: string;
-  readonly expectedArrival: string;
-  readonly lastCheckInAt: string | null;
-  readonly nextCheckInDueAt: string | null;
-  readonly flaggedCount: number;
-  readonly acknowledgedCount: number;
-  readonly undeliveredAlertCount: number;
-  readonly unacknowledgedAlertCount: number;
-  readonly monitorAlerts: readonly BoardAlertItem[];
-  readonly riskScore: number | null;
-  readonly extensionCount: number;
-  readonly approvalState:
-    "pending" | "approved" | "denied" | "withdrawn" | null;
-  readonly incidentOpen: boolean;
-  readonly incidentType: string | null;
-}
+type BoardRowJson = Json<BoardRow>;
 
 interface BoardJson {
   readonly rows: readonly BoardRowJson[];
-  readonly health: {
-    readonly heartbeatAgeSec: number | null;
-    readonly outageOpen: boolean;
-    readonly outageSince: string | null;
-    readonly watchdogNextCheckInSec: number | null;
-    readonly watchdogIntervalSec: number;
-    readonly messagingDown: boolean;
-    readonly messagingDetail: string | null;
-    readonly messagingSince: string | null;
-  };
+  readonly health: Json<BoardHealthData>;
   readonly readAt: string;
   /** Present on a manual refresh: whether the Watchdog answered the check request in time. */
   readonly watchdogAnswered?: boolean;
@@ -239,91 +217,54 @@ export function LiveBoardView({
     };
   }, []);
 
-  // A Monitor says they are calling about this Journey's flagged Check-ins.
+  const showAcknowledgeFailure = (
+    status: number | null,
+    error: string | undefined,
+  ) =>
+    notifications.show({
+      color: "red",
+      message: failureMessage(status, error, "Could not acknowledge."),
+      autoClose: false,
+    });
+
   const acknowledge = async (row: BoardRowJson) => {
-    try {
-      const response = await fetch(
-        `/api/console/journeys/${row.journeyId}/acknowledge`,
-        {
-          method: "POST",
-          cache: "no-store",
-        },
-      );
-      if (!response.ok) {
-        const body = (await response.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        notifications.show({
-          color: "red",
-          message: failureMessage(
-            response.status,
-            body.error,
-            "Could not acknowledge.",
-          ),
-          autoClose: false,
-        });
-        return;
-      }
-      const body = (await response.json().catch(() => ({}))) as {
-        acknowledged?: number;
-        alreadyAcknowledged?: boolean;
-      };
-      notifications.show({
-        color: body.alreadyAcknowledged ? "yellow" : "green",
-        message: body.alreadyAcknowledged
-          ? `${row.travellerName}: already acknowledged.`
-          : `Acknowledged: ${row.travellerName} is being called.`,
-      });
-      void refreshRef.current("timed");
-    } catch {
-      notifications.show({
-        color: "red",
-        message: "Could not acknowledge. Check your connection and try again.",
-        autoClose: false,
-      });
+    const sent = await sendJson<{
+      alreadyAcknowledged?: boolean;
+      error?: string;
+    }>(`/api/console/journeys/${row.journeyId}/acknowledge`, "POST");
+    if (!sent.ok) {
+      showAcknowledgeFailure(sent.status, sent.body?.error);
+      return;
     }
+    notifications.show({
+      color: sent.body?.alreadyAcknowledged ? "yellow" : "green",
+      message: sent.body?.alreadyAcknowledged
+        ? `${row.travellerName}: already acknowledged.`
+        : `Acknowledged: ${row.travellerName} is being called.`,
+    });
+    void refreshRef.current("timed");
   };
 
-  // A Monitor says they are calling about one open Monitor alert (Issue C2a).
   const acknowledgeAlert = async (row: BoardRowJson, alert: BoardAlertItem) => {
     const label = monitorAlertLabel(alert.purpose);
-    try {
-      const response = await fetch(
-        `/api/console/journeys/${row.journeyId}/alerts/${String(alert.id)}/acknowledge`,
-        { method: "POST", cache: "no-store" },
-      );
-      if (!response.ok) {
-        const body = (await response.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        notifications.show({
-          color: "red",
-          message: failureMessage(
-            response.status,
-            body.error,
-            "Could not acknowledge.",
-          ),
-          autoClose: false,
-        });
-        return;
-      }
-      const body = (await response.json().catch(() => ({}))) as {
-        alreadyAcknowledged?: boolean;
-      };
-      notifications.show({
-        color: body.alreadyAcknowledged ? "yellow" : "green",
-        message: body.alreadyAcknowledged
-          ? `${label} #${String(alert.id)}: already acknowledged.`
-          : `Acknowledged: ${label} #${String(alert.id)} for ${row.travellerName}.`,
-      });
-      void refreshRef.current("timed");
-    } catch {
-      notifications.show({
-        color: "red",
-        message: "Could not acknowledge. Check your connection and try again.",
-        autoClose: false,
-      });
+    const sent = await sendJson<{
+      alreadyAcknowledged?: boolean;
+      error?: string;
+    }>(
+      `/api/console/journeys/${row.journeyId}/alerts/${String(alert.id)}/acknowledge`,
+      "POST",
+    );
+    if (!sent.ok) {
+      showAcknowledgeFailure(sent.status, sent.body?.error);
+      return;
     }
+    notifications.show({
+      color: sent.body?.alreadyAcknowledged ? "yellow" : "green",
+      message: sent.body?.alreadyAcknowledged
+        ? `${label} #${String(alert.id)}: already acknowledged.`
+        : `Acknowledged: ${label} #${String(alert.id)} for ${row.travellerName}.`,
+    });
+    void refreshRef.current("timed");
   };
 
   // Once a second: the Watchdog countdown and the age of the data, both from

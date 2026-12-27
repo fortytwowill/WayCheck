@@ -5,7 +5,7 @@ import { findOpenIncident, resolveIncident } from "../db/repo/incident";
 import { findJourneyParties } from "../db/repo/journey";
 import type { Journey } from "../db/schema";
 import { incidentResumed } from "../domain/messages";
-import { arrivalRoundKey, dueArrival } from "../domain/schedule";
+import { dueArrival } from "../domain/schedule";
 import type { PendingJob } from "../jobs/queues";
 import { enqueueAll, queueText } from "../outbox";
 import { closeJourneyInTx, type JourneyActionDeps } from "./journey-actions";
@@ -77,11 +77,6 @@ function rearmArrival(
         startAfter: new Date(
           Math.max(now.getTime(), dueArrival(journey).getTime()),
         ),
-        singletonKey: arrivalRoundKey(
-          "arrival.prompt",
-          journey.id,
-          journey.extensionCount,
-        ),
       },
     });
     return;
@@ -96,11 +91,6 @@ function rearmArrival(
             now.getTime(),
             addMinutes(journey.arrivalPromptSentAt, alertWaitMin).getTime(),
           ),
-        ),
-        singletonKey: arrivalRoundKey(
-          "arrival.alert",
-          journey.id,
-          journey.extensionCount,
         ),
       },
     });

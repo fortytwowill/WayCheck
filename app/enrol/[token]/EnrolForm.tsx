@@ -13,10 +13,9 @@ import {
 import NextImage from "next/image";
 import { useState, type FormEvent } from "react";
 
+import { ENROL_SUBMITTED } from "@/components/public-link-copy";
+import { withArticle } from "@/server/domain/enrolment";
 import type { PersonRole } from "@/server/db/schema";
-
-const SUBMITTED =
-  "Thanks. Your details are with your Admin for review. You will get a text and an email once you are approved.";
 
 const TITLE: Readonly<Record<PersonRole, string>> = {
   traveller: "Enrol with Waycheck",
@@ -117,7 +116,7 @@ export function EnrolForm(props: {
     }
   };
 
-  if (done) return <Alert color="green">{SUBMITTED}</Alert>;
+  if (done) return <Alert color="green">{ENROL_SUBMITTED}</Alert>;
 
   return (
     <form onSubmit={submit}>
@@ -137,7 +136,7 @@ export function EnrolForm(props: {
         <Text size="sm" c="dimmed">
           {props.role === "traveller"
             ? `${props.companyName} uses Waycheck to check on you by text while you drive.`
-            : `${props.companyName} has invited you to be ${props.role === "monitor" ? "a Monitor" : "an Approver"} on Waycheck.`}
+            : `${props.companyName} has invited you to be ${withArticle(props.role)} on Waycheck.`}
         </Text>
 
         <TextInput

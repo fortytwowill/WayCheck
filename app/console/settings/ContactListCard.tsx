@@ -19,6 +19,7 @@ import { useCallback, useState } from "react";
 
 import { PhoneDisclosure } from "@/components/phone-disclosure";
 import { failureMessage, sendJson } from "@/components/send-json";
+import { useRowActions } from "@/components/use-row-actions";
 
 import type { Ladder, ListEntryJson } from "./types";
 
@@ -73,22 +74,7 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
   const shown = optimistic?.base === rows ? optimistic.list : rows;
   const [removing, setRemoving] = useState<ListEntryJson | null>(null);
   const [removeError, setRemoveError] = useState<string | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
-
-  /** Runs one row action: its button shows a spinner and the others wait until it ends. */
-  const run = async (key: string, action: () => Promise<void>) => {
-    setPending(key);
-    try {
-      await action();
-    } finally {
-      setPending(null);
-    }
-  };
-
-  const busy = (key: string) => ({
-    loading: pending === key,
-    disabled: pending !== null && pending !== key,
-  });
+  const { run, busy, anyBusy } = useRowActions();
 
   // The last Monitor cannot be removed: every new Journey needs one.
   const onlyMonitor = ladder === "monitor" && shown.length === 1;
@@ -204,11 +190,9 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
                             variant="default"
                             size="compact-xs"
                             aria-label={`Move ${row.name} up`}
-                            loading={pending === `up:${row.personId}`}
+                            loading={busy(`up:${row.personId}`).loading}
                             disabled={
-                              index === 0 ||
-                              (pending !== null &&
-                                pending !== `up:${row.personId}`)
+                              index === 0 || busy(`up:${row.personId}`).disabled
                             }
                             onClick={() =>
                               void run(`up:${row.personId}`, () =>
@@ -222,11 +206,10 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
                             variant="default"
                             size="compact-xs"
                             aria-label={`Move ${row.name} down`}
-                            loading={pending === `down:${row.personId}`}
+                            loading={busy(`down:${row.personId}`).loading}
                             disabled={
                               index === shown.length - 1 ||
-                              (pending !== null &&
-                                pending !== `down:${row.personId}`)
+                              busy(`down:${row.personId}`).disabled
                             }
                             onClick={() =>
                               void run(`down:${row.personId}`, () =>
@@ -244,7 +227,7 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
                           color="red"
                           size="compact-xs"
                           aria-label={`Remove ${row.name}`}
-                          disabled={onlyMonitor || pending !== null}
+                          disabled={onlyMonitor || anyBusy}
                           onClick={() => {
                             setRemoveError(null);
                             setRemoving(row);

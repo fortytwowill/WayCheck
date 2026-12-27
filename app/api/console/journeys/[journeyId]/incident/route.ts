@@ -2,7 +2,6 @@ import { z } from "zod";
 
 import { systemClock } from "@/server/clock";
 import { MONITOR_NOTE_MAX_CHARS } from "@/server/config";
-import { canActOnJourneys } from "@/server/console/access";
 import { consoleGate, readJson } from "@/server/console/api";
 import { resolveIncidentByMonitor } from "@/server/console/incident-actions";
 import { webContext } from "@/server/web-context";
@@ -35,14 +34,9 @@ async function handlePost(
   const { db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), {
     refusal: "Resolving an Incident is for Monitors and Admins",
+    power: "act",
   });
   if (access instanceof Response) return access;
-  if (!canActOnJourneys(access.role)) {
-    return noStoreJson(
-      { error: "Resolving an Incident is for Monitors and Admins" },
-      403,
-    );
-  }
 
   const id = z.uuid().safeParse((await params).journeyId);
   if (!id.success) return noStoreJson(NOT_FOUND, 404);
