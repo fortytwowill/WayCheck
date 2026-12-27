@@ -1,7 +1,8 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { findDeclaredCondition } from "@/server/db/repo/declared-condition";
+import { readMessagesFor } from "@/server/db/repo/report";
 import {
   declaredCondition,
   fallback,
@@ -20,6 +21,7 @@ import {
 } from "@/server/domain/messages";
 import { handleInbound } from "@/server/inbound/handle-inbound";
 import { runDeclarationExpire } from "@/server/jobs/handlers/declaration-expire";
+import { runMessageSend } from "@/server/jobs/handlers/message-send";
 import { runReadyExpire } from "@/server/jobs/handlers/ready-expire";
 
 import {
@@ -112,6 +114,27 @@ describe("the link", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]?.purpose).toBe("declaration_question");
     expect(sent[0]?.body).toMatch(/\/journey\/[\w.-]+ Text ABORT/);
+  });
+
+  // protects: stored and reported texts omit the link token
+  // fails_when: a Report shows the token, or the row still holds it once sent
+  it("is never shown in a Report, and leaves the row once sent", async () => {
+    await text("JOURNEY");
+    const [queuedRow] = await outbound();
+    const { id } = await soleJourney();
+    const reported = async () =>
+      (await readMessagesFor(harness.db, sql`ml.journey_id = ${id}`))
+        .map((message) => message.body)
+        .join("\n");
+
+    expect(await reported()).toContain("/journey/[removed] Text ABORT");
+    expect(await reported()).not.toMatch(/\/journey\/[\w.-]/);
+
+    await runMessageSend(harness.deps, { messageId: queuedRow!.id });
+
+    expect(harness.gateway.sent[0]?.body).toBe(queuedRow!.body);
+    const [sentRow] = await outbound();
+    expect(sentRow?.body).toContain("/journey/[removed] Text ABORT");
   });
 
   // protects: answers are only taken on the form; a text while it is open gets the link again and changes nothing

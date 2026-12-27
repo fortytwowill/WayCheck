@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
 import type { Executor } from "../client";
 import { companyIdByProviderSid } from "./company-scope";
 import type { DeliveryStatus } from "../../domain/delivery";
+import { LINK_TOKEN, REMOVED_TOKEN } from "../../domain/link-tokens";
 import {
   assertMessageTransition,
   messageStatusesInto,
@@ -305,11 +306,12 @@ export async function findSendTarget(
 }
 
 /**
- * An enrolment link is a credential, and the row is only its send queue: once a
- * text is sent, failed or cancelled, the row drops the link. A retry is still
- * `pending`, so it keeps it. Migration `0046` did the same for older rows.
+ * An Enrolment or declaration link is a credential, and the row is only its send
+ * queue: once a text is sent, failed or cancelled, the row drops the token. A
+ * retry is still `pending`, so it keeps it. Migrations `0046` and `0053` did the
+ * same for older rows.
  */
-const bodyWithoutEnrolmentLink = sql<string>`case when ${messageLog.purpose} = 'enrolment_invitation' then regexp_replace(${messageLog.body}, '/enrol/[A-Za-z0-9_-]+', '/enrol/[removed]') else ${messageLog.body} end`;
+const bodyWithoutLinkToken = sql<string>`regexp_replace(${messageLog.body}, ${LINK_TOKEN.source}, ${`/\\1/${REMOVED_TOKEN}`}, 'g')`;
 
 /** The claim a worker holds on a row: its id and the `attempts` value its claim produced. */
 export type SendClaim = Pick<MessageLog, "id" | "attempts">;
@@ -348,7 +350,7 @@ export async function markSent(
       status: "sent",
       providerSid,
       error: null,
-      body: bodyWithoutEnrolmentLink,
+      body: bodyWithoutLinkToken,
       updatedAt: now,
     })
     .where(
@@ -393,7 +395,7 @@ export async function markFailed(
     .set({
       status: "failed",
       error,
-      body: bodyWithoutEnrolmentLink,
+      body: bodyWithoutLinkToken,
       updatedAt: now,
     })
     .where(heldBy(claim))
@@ -417,7 +419,7 @@ export async function markCancelled(
     .update(messageLog)
     .set({
       status: "cancelled",
-      body: bodyWithoutEnrolmentLink,
+      body: bodyWithoutLinkToken,
       updatedAt: now,
     })
     .where(heldBy(claim))
