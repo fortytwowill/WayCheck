@@ -1,10 +1,11 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetConfigCache } from "@/server/config";
 import { bugReport } from "@/server/db/schema";
 import { getDb } from "@/server/db/client";
+import { LogMailer } from "@/server/mail/log-mailer";
 import { ownerTestDbUrl, testDbUrl, truncateAll } from "./support/harness";
 import { POST as report } from "../../app/api/bug-reports/route";
 
@@ -90,6 +91,33 @@ describe("the Bug Report endpoint", () => {
     expect(rows[0]?.userAgent).toBe("vitest");
     expect(rows[0]?.ipAddress).toBe("198.51.100.7");
     expect(rows[0]?.screenshotBase64).toBeNull();
+  });
+
+  // protects: the row and the operator email omit link tokens
+  // fails_when: either one holds a token
+  it("drops link tokens from the route and description", async () => {
+    const send = vi.spyOn(LogMailer.prototype, "send");
+
+    for (const kind of ["journey", "enrol"]) {
+      await report(
+        reportRequest({
+          description: `Stuck at https://example.test/${kind}/s3cret.mac?x=1 today`,
+          route: `/${kind}/s3cret.mac`,
+        }),
+      );
+    }
+
+    const rows = await db.select().from(bugReport);
+    expect(rows.map((row) => row.route).sort()).toEqual([
+      "/enrol/[removed]",
+      "/journey/[removed]",
+    ]);
+    expect(rows.map((row) => row.description)).toContain(
+      "Stuck at https://example.test/journey/[removed]?x=1 today",
+    );
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify([rows, send.mock.calls])).not.toContain("s3cret");
+    send.mockRestore();
   });
 
   it("rejects client requests without the trusted proxy secret", async () => {
