@@ -348,7 +348,7 @@ export async function submitEnrolment(
     const parsed = parseEnrolmentSubmission(input.raw, row.role);
     if (!parsed.ok) return { kind: "invalid", message: parsed.error } as const;
     const details = parsed.value;
-    if (!submitTries.take(row.id, now)) return { kind: "too_many" } as const;
+    if (!submitTries.take(tokenHash, now)) return { kind: "too_many" } as const;
 
     const { existing, blocked } = await numberHolder(
       tx,
