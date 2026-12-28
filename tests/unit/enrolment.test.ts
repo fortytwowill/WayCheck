@@ -68,6 +68,38 @@ describe("parseEnrolmentSubmission", () => {
     });
   });
 
+  // protects: a name goes into texts and emails that Waycheck signs, so it stays one line of plain words
+  // fails_when: a line break, a hidden character or a web address in it reaches the people who read them
+  // no_claim: does not judge whether a name is real
+  it("keeps a name to one line and refuses a web address in it", () => {
+    const parsed = parseEnrolmentSubmission(
+      { ...valid, name: "Riley\r\n\u202EWaycheck:\u0007  sign in" },
+      "traveller",
+    );
+    expect(parsed.ok && parsed.value.name).toBe("Riley Waycheck: sign in");
+
+    for (const name of [
+      "Riley https://evil.example/a",
+      "Riley www.evil.example",
+      "Riley EVIL.COM",
+      "Riley //evil",
+    ]) {
+      const refused = "Enter your full name without a web address.";
+      expect(message({ ...valid, name })).toBe(refused);
+      expect(parseTravellerEdit({ ...valid, name })).toEqual({
+        ok: false,
+        error: refused,
+      });
+    }
+    for (const name of [
+      "J.R. Rookie",
+      "Mary St. John",
+      "Zoë O’Brien-Roy Jr.",
+    ]) {
+      expect(message({ ...valid, name })).toBeUndefined();
+    }
+  });
+
   it.each([
     ["name", { name: "R" }, "Enter your full name."],
     [

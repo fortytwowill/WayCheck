@@ -1,3 +1,4 @@
+import { oneLine } from "./one-line";
 import { declarationHint, type BlockReason, type HintReason } from "./messages";
 import { parseTime } from "./parse-time";
 import { classifyReply, normaliseReply } from "./reply";
@@ -96,7 +97,7 @@ function answerPlace(
   answer: string,
   ctx: DeclarationContext,
 ): StepOutcome {
-  const place = answer.trim();
+  const place = oneLine(answer);
   if (place.length < PLACE_MIN_LENGTH) return invalid(step, "too_short");
   if (place.length > PLACE_MAX_LENGTH) return invalid(step, "too_long");
 
@@ -182,7 +183,7 @@ export function parseChoice<T>(
 
 /** Words after the "other" number, cut to length; null when there are too few. */
 function otherNote(words: string): string | null {
-  const note = words.slice(0, ANSWER_NOTE_MAX_LENGTH);
+  const note = oneLine(words).slice(0, ANSWER_NOTE_MAX_LENGTH);
   return note.length < ANSWER_NOTE_MIN_LENGTH ? null : note;
 }
 
