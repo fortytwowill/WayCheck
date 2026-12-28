@@ -318,13 +318,23 @@ export const SWEEP_PENDING_MIN_AGE_MIN = 1;
 
 /**
  * Unsent texts at which an inbound text stops being answered, for one phone and
- * for one Company. One send worker clears about 30 a minute, and a job five
- * minutes late opens Degraded Mode for every Company. A whole declaration is
+ * for one Company. A backlog goes out as fast as the provider takes it, but a job
+ * five minutes late opens Degraded Mode for every Company. A whole declaration is
  * about 15 replies, so 30 is never met while texts go out. Alerts are never
  * held back.
  */
 export const REPLY_BACKLOG_MAX_PER_PERSON = 30;
 export const REPLY_BACKLOG_MAX_PER_COMPANY = 60;
+
+/** Texts sent at once, so that one slow provider call does not hold up every Company. */
+export const SEND_WORKERS = 4;
+
+/**
+ * Which waiting text is sent first, whatever its Company; higher goes first.
+ * Texts with neither priority are at 0.
+ */
+export const SEND_PRIORITY_ALERT = 1;
+export const SEND_PRIORITY_REPLY = -1;
 
 /** How often the Live Board refreshes itself. `SPEC.md`: every 15 seconds. */
 export const BOARD_REFRESH_SEC = 15;

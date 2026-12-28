@@ -40,6 +40,7 @@ import { monitorAckInstruction } from "./domain/messages";
 import { toMessagePurpose } from "./domain/report";
 import type { Enqueue, PendingJob } from "./jobs/queues";
 import type { Logger } from "./log";
+import { sendJob } from "./outbox";
 
 /**
  * Monitor alert lifecycle decisions (Issue C2a).
@@ -140,7 +141,7 @@ export async function queueMonitorAlert(
     );
   }
 
-  jobs.push({ queue: "message.send", payload: { messageId: first.id } });
+  jobs.push(sendJob(first));
 }
 
 /**
@@ -384,7 +385,8 @@ export async function advanceMonitorAlert(
       `monitor_alert ${alert.id} could not insert attempt ${String(nextStep)}`,
     );
   }
-  await enqueue("message.send", { messageId: row.id }, undefined, tx);
+  const job = sendJob(row);
+  await enqueue(job.queue, job.payload, job.options, tx);
 
   log.warn("an unacknowledged Monitor alert moved to its next step", {
     alertId: alert.id,

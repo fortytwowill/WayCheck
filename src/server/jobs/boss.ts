@@ -8,6 +8,7 @@ import {
   JOB_RETRY_LIMIT,
   MESSAGE_SWEEP_CRON,
   MESSAGING_CHECK_CRON,
+  SEND_WORKERS,
 } from "../config";
 import type { Logger } from "../log";
 import { QUEUE_NAMES, type Enqueue, type QueueName } from "./queues";
@@ -168,6 +169,7 @@ export async function startBoss(
   const enqueue: Enqueue = async (queue, payload, jobOptions, tx) => {
     const id = await boss.send(queue, payload as object, {
       ...(jobOptions?.startAfter ? { startAfter: jobOptions.startAfter } : {}),
+      ...(jobOptions?.priority ? { priority: jobOptions.priority } : {}),
       ...(jobOptions?.debounceSeconds && jobOptions.singletonKey
         ? {
             singletonKey: jobOptions.singletonKey,
@@ -195,11 +197,20 @@ export async function startBoss(
         const handler = loggingFailures(queue, registry[queue], options.log);
         // One job per fetch: the handlers are short, and a batch would let one
         // unexpected throw abandon the other jobs it was fetched with.
-        await boss.work<unknown>(queue, { batchSize: 1 }, async (jobs) => {
-          for (const job of jobs) {
-            await handler(job.data);
-          }
-        });
+        // While jobs are due the next fetch follows at once, not at the next poll.
+        await boss.work<unknown>(
+          queue,
+          {
+            batchSize: 1,
+            burstWhenBatchFull: true,
+            localConcurrency: queue === "message.send" ? SEND_WORKERS : 1,
+          },
+          async (jobs) => {
+            for (const job of jobs) {
+              await handler(job.data);
+            }
+          },
+        );
       }
       options.log.info("worker listening", { queues: QUEUE_NAMES.length });
     },

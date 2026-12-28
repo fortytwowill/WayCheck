@@ -2,6 +2,7 @@ import { transitionCheckIn } from "../../db/repo/check-in";
 import { insertOutbound } from "../../db/repo/message-log";
 import type { Deps } from "../../deps";
 import { checkInPrompt } from "../../domain/messages";
+import { enqueueAll, sendJob } from "../../outbox";
 import { QUEUE_PAYLOADS } from "../queues";
 import { loadCheckInForJob } from "../job-guards";
 import { addMinutes } from "../../clock";
@@ -64,7 +65,7 @@ export async function runCheckInPrompt(
   });
 
   if (queued) {
-    await deps.enqueue("message.send", { messageId: queued.id });
+    await enqueueAll(deps.enqueue, [sendJob(queued)]);
   } else {
     // The dedupe key was already present: the prompt is queued, so only the
     // reply window still needs scheduling.

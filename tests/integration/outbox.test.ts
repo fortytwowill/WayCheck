@@ -1,7 +1,11 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
-import { MAX_SEND_ATTEMPTS, SWEEP_PENDING_MIN_AGE_MIN } from "@/server/config";
+import {
+  MAX_SEND_ATTEMPTS,
+  SEND_PRIORITY_ALERT,
+  SWEEP_PENDING_MIN_AGE_MIN,
+} from "@/server/config";
 import {
   insertOutbound,
   recordDeliveryReceipt,
@@ -252,7 +256,7 @@ describe("the sweep", () => {
       {
         queue: "message.send",
         payload: { messageId: row.id },
-        options: undefined,
+        options: { priority: SEND_PRIORITY_ALERT },
       },
     ]);
   });
@@ -291,7 +295,7 @@ describe("the sweep", () => {
       {
         queue: "message.send",
         payload: { messageId: row.id },
-        options: undefined,
+        options: { priority: SEND_PRIORITY_ALERT },
       },
     ]);
     expect(harness.logs.some((record) => record.level === "warn")).toBe(true);

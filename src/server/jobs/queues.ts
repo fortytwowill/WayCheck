@@ -75,6 +75,8 @@ export const QUEUE_NAMES = Object.keys(QUEUE_PAYLOADS) as readonly QueueName[];
 export interface EnqueueOptions {
   /** Do not run before this instant. */
   readonly startAfter?: Date;
+  /** Due jobs of a queue run highest first, then oldest first. 0 when unset. */
+  readonly priority?: number;
   /**
    * With `debounceSeconds`: the key that limits the job to one per window. Without
    * a debounce, pg-boss ignores the key on these standard queues, so it is not sent.
