@@ -315,6 +315,32 @@ describe("inviting", () => {
     expect(await submit(second.token)).toEqual({ kind: "submitted" });
   });
 
+  // protects: an Admin who corrects the number or email of an open invitation sends the link to the corrected one
+  // fails_when: the old number or email gets the new link, or the form is filled in with it
+  // no_claim: does not cover a request that names only one of the two, which keeps the other as it was
+  it("sends a corrected invitation to the corrected number and email", async () => {
+    const wrongPhone = "+14035550131";
+    const first = await invite("traveller", wrongPhone, "riley@example.com");
+    const byEmail = await invite("traveller", NEW_PHONE, "riley@example.com");
+    const byPhone = await invite("traveller", NEW_PHONE, "rookie@example.com");
+    if (first.kind === "conflict" || byPhone.kind === "conflict")
+      throw new Error("expected invitations");
+    expect([byEmail.kind, byPhone.kind]).toEqual(["resent", "resent"]);
+
+    expect((await invitationRows()).map((row) => row.toPhone).sort()).toEqual(
+      [NEW_PHONE, NEW_PHONE, wrongPhone].sort(),
+    );
+    expect(harness.mailer.sent.map((mail) => mail.to)).toEqual([
+      "riley@example.com",
+      "riley@example.com",
+      "rookie@example.com",
+    ]);
+    expect(await enrolmentRow(first.enrolmentId)).toMatchObject({
+      invitedPhone: NEW_PHONE,
+      invitedEmail: "rookie@example.com",
+    });
+  });
+
   it("refuses a number or email somebody already holds, and a person who already replied", async () => {
     expect(await invite("traveller", fixture.monitor.phone, null)).toEqual({
       kind: "conflict",
