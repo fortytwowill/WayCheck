@@ -386,6 +386,13 @@
       "when": 1798436044323,
       "tag": "0054_end_sessions_on_console_grant",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798440163912,
+      "tag": "0055_reassign_removed_monitors",
+      "breakpoints": true
     }
   ]
 }
