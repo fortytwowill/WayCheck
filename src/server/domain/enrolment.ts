@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EMAIL_MAX } from "../config";
 import type { PersonRole } from "../db/schema";
 import { parsePhone } from "./phone";
 import { err, ok, type Result } from "./result";
@@ -51,8 +52,6 @@ export const ROLE_NAME: Readonly<Record<PersonRole, string>> = {
 export function withArticle(role: PersonRole): string {
   return role === "approver" ? "an Approver" : `a ${ROLE_NAME[role]}`;
 }
-
-const EMAIL_MAX = 200;
 
 const MSG = {
   name: "Enter your full name.",

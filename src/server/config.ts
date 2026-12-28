@@ -456,6 +456,9 @@ export const CLIENT_ERROR_MESSAGE_MAX = 500;
 export const CLIENT_ERROR_STACK_MAX = 4000;
 export const CLIENT_ERROR_BODY_MAX_BYTES = 16 * 1024;
 
+/** Longest email address an enrolment or a sign-in request may name. */
+export const EMAIL_MAX = 200;
+
 /** How long an emailed sign-in link works. */
 export const SIGN_IN_LINK_TTL_SEC = 5 * 60;
 /**

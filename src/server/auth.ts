@@ -5,6 +5,7 @@ import { magicLink } from "better-auth/plugins";
 
 import { MS_PER_SECOND, systemClock, type Clock } from "./clock";
 import {
+  EMAIL_MAX,
   SIGN_IN_LINK_TTL_SEC,
   SIGN_IN_LINKS_PER_EMAIL_MAX,
   SIGN_IN_LINKS_PER_EMAIL_TOTAL_MAX,
@@ -151,9 +152,16 @@ export function createAuth(
       // nothing about whether it has access.
       before: createAuthMiddleware(async (ctx) => {
         if (ctx.path !== "/sign-in/magic-link") return;
-        const email: unknown = (ctx.body as { email?: unknown } | undefined)
-          ?.email;
+        const body = ctx.body as
+          { email?: unknown; name?: unknown } | undefined;
+        const email = body?.email;
         if (typeof email !== "string") return;
+        // Both are stored before anybody is looked up, and Waycheck never sends a name.
+        if (email.length > EMAIL_MAX || body?.name !== undefined) {
+          throw new APIError("BAD_REQUEST", {
+            message: "Enter a valid email address.",
+          });
+        }
         const address = email.toLowerCase();
         // Without a vouched-for client address, everybody is one client.
         const client = ctx.headers?.get(AUTH_CLIENT_IP_HEADER) ?? "";
