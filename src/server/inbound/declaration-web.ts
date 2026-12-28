@@ -212,7 +212,7 @@ export async function planWebDeclaration(
   if (!startPoint || !destination || !departure)
     throw new Error(`Journey ${journey.id}: the plan lost an answer`);
 
-  if (!planLimiter.take(journey.id, now)) {
+  if (!planLimiter.take(journey.travellerId, now)) {
     return {
       kind: "invalid",
       message: "Too many tries. Wait a few minutes, then try again.",
