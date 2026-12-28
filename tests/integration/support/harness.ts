@@ -230,3 +230,13 @@ export async function seedFixture(db: Database): Promise<Fixture> {
 
   return { company: seededCompany, traveller, monitor };
 }
+
+/** The app login's open connections, as Postgres counts them. */
+export async function appConnectionPids(
+  owner: Database,
+): Promise<ReadonlySet<number>> {
+  const rows = await owner.execute<{ pid: number }>(
+    sql`select pid from pg_stat_activity where usename = 'waycheck_app'`,
+  );
+  return new Set(rows.map((row) => row.pid));
+}

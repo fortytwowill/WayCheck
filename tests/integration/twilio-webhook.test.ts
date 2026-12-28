@@ -32,6 +32,7 @@ import {
 import { POST as inbound } from "../../app/api/sms/route";
 import { POST as receipt } from "../../app/api/sms/status/route";
 import {
+  appConnectionPids,
   createHarness,
   seedFixture,
   testDbUrl,
@@ -248,6 +249,42 @@ describe("the inbound webhook", () => {
     );
 
     expect(response.status).toBe(403);
+  });
+
+  // protects: a request that has not proved it comes from Twilio cannot make the process open database connections, one Company after another
+  // fails_when: each unsigned request for another Company opens a pool of its own
+  // no_claim: does not limit how often anybody may call the webhook
+  it("opens no Company connection for a request whose signature is wrong", async () => {
+    const phones = Array.from(
+      { length: 6 },
+      (_, i) => `+1403555080${String(i)}`,
+    );
+    const others = await harness.db
+      .insert(company)
+      .values(
+        phones.map((smsNumber, i) => ({
+          name: `Other ${String(i)}`,
+          timeZone: "America/Edmonton",
+          smsNumber,
+        })),
+      )
+      .returning();
+    for (const other of others) await saveTwilioAccount(other.id, AUTH_TOKEN);
+    // The connection every Company shares is open before the count starts.
+    await inbound(request(INBOUND_URL, { ...text, To: "+14035559999" }, "x"));
+    const before = await appConnectionPids(harness.db);
+
+    for (const To of phones) {
+      const response = await inbound(
+        request(INBOUND_URL, { ...text, To }, "wrong"),
+      );
+      expect(response.status).toBe(403);
+    }
+
+    const opened = [...(await appConnectionPids(harness.db))].filter(
+      (pid) => !before.has(pid),
+    );
+    expect(opened).toEqual([]);
   });
 
   it("accepts a signed text and declares a Journey through handleInbound", async () => {
