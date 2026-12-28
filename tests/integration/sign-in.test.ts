@@ -1,4 +1,7 @@
+import { MantineProvider } from "@mantine/core";
 import { eq } from "drizzle-orm";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createAuth, type WaycheckAuth } from "@/server/auth";
@@ -6,7 +9,12 @@ import { resetConfigCache } from "@/server/config";
 import { authSession, authUser, authVerification } from "@/server/db/schema";
 import { MailFailedError, type Mailer } from "@/server/mail/mailer";
 
-import { POST as authPost } from "../../app/api/auth/[...all]/route";
+import {
+  GET as authGet,
+  POST as authPost,
+} from "../../app/api/auth/[...all]/route";
+import { POST as confirmPost } from "../../app/api/sign-in/confirm/route";
+import ConfirmSignInPage from "../../app/sign-in/confirm/page";
 import {
   createHarness,
   testDbUrl,
@@ -179,6 +187,98 @@ describe("asking for a sign-in link", () => {
     expect(failed).toEqual(await answer(await ask("stranger@example.com")));
     expect(harness.logs.filter((line) => line.level === "error")).toMatchObject(
       [{ msg: "the sign-in link email failed to send" }],
+    );
+  });
+});
+
+describe("opening a sign-in link", () => {
+  const cookieOf = (response: Response) =>
+    response.headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+  const openIn = (url: string, cookie = "") =>
+    authGet(new Request(url, { headers: { cookie } }));
+  const sessions = () => harness.db.select().from(authSession);
+  const page = async (search: string) =>
+    renderToStaticMarkup(
+      createElement(
+        MantineProvider,
+        null,
+        await ConfirmSignInPage({
+          searchParams: Promise.resolve(
+            Object.fromEntries(new URLSearchParams(search)),
+          ),
+        }),
+      ),
+    );
+
+  // protects: the browser that asked for a link is signed in by it at once
+  // fails_when: it is asked to confirm, or is not signed in
+  // no_claim: the cookie is carried by hand here, not by a browser
+  it("signs in the browser that asked", async () => {
+    const asked = await ask("Morgan@Example.com");
+    const opened = await openIn(sentLink(), cookieOf(asked));
+
+    expect(opened.headers.get("location")).toBe(`${ORIGIN}/console/live-board`);
+    expect(await sessions()).toHaveLength(1);
+  });
+
+  // protects: nobody is signed in to another person's account by opening the link that person sent them
+  // fails_when: a browser that did not ask, or asked for its own address, gets the sender's session unasked
+  // no_claim: does not stop somebody who reads the name and presses the button
+  it("names the account first in any other browser, and signs in on the button", async () => {
+    await harness.db.insert(authUser).values({
+      id: "user-victim",
+      name: "Vic Victim",
+      email: "victim@example.com",
+      createdAt: START,
+      updatedAt: START,
+    });
+    const own = cookieOf(await ask("victim@example.com", 2));
+    await ask(USER);
+    const link = sentLink();
+
+    for (const cookie of ["", own]) {
+      const opened = await openIn(link, cookie);
+      expect(opened.headers.get("location")).toMatch(
+        /^\/sign-in\/confirm\?token=/,
+      );
+      expect(opened.headers.getSetCookie()).toEqual([]);
+    }
+    const twice = await openIn(link.replace("?", "?token=x&"));
+    expect(twice.headers.get("location")).toBe("/sign-in?link=failed");
+    expect(await sessions()).toHaveLength(0);
+
+    const { search } = new URL(link);
+    expect(await page(search)).toContain(USER);
+
+    const press = (origin: string) =>
+      confirmPost(
+        new Request(`${ORIGIN}/api/sign-in/confirm${search}`, {
+          method: "POST",
+          headers: { origin },
+        }),
+      );
+    expect((await press("https://other.example.com")).status).toBe(403);
+    const pressed = await press(ORIGIN);
+    expect(pressed.status).toBe(303);
+    const verified = await openIn(
+      `${ORIGIN}${pressed.headers.get("location") ?? ""}`,
+      cookieOf(pressed),
+    );
+    expect(verified.headers.get("location")).toBe(
+      `${ORIGIN}/console/live-board`,
+    );
+    expect((await sessions()).map((row) => row.userId)).toEqual([
+      "user-morgan",
+    ]);
+
+    // Used up: the link, the page and the button all say so.
+    expect((await openIn(link)).headers.get("location")).toContain("error=");
+    await expect(page(search)).rejects.toThrow("NEXT_REDIRECT");
+    expect((await press(ORIGIN)).headers.get("location")).toBe(
+      "/sign-in?link=failed",
     );
   });
 });
