@@ -276,5 +276,5 @@ There is no offline mode. The Live Board reloads every 15 seconds and when its t
 - Should a Journey waiting for Approval be visible in the Console? The Live Board shows only Journeys underway, so an Approver cannot open the risk evaluation before deciding a departure.
 - Should the Monitor be told when a departure is denied?
 - What should `STOP` and `STATUS` reply?
-- What happens to a Journey already underway when its Monitor is removed from the list? It keeps that Monitor today.
+- Should a Traveller underway be texted when their Monitor is removed from the list? The Journey goes to the person now at the top, and the Traveller is not told.
 - Should an Arrival Extension past sunset need Approval, as `SPEC.md` says? Today only the Risk Score is checked.

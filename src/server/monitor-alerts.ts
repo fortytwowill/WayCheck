@@ -4,7 +4,7 @@ import {
   StaleCheckInError,
   transitionCheckIn,
 } from "./db/repo/check-in";
-import { findById as findJourneyById } from "./db/repo/journey";
+import { reassignMonitor } from "./db/repo/journey";
 import {
   insertOutbound,
   lockMessage,
@@ -21,11 +21,17 @@ import {
   isAlertSourceActive,
   listAttemptRecipientIds,
   lockAlert,
+  lockAlertsCurrentlyOn,
   lockCompanyAlert,
   markAlertAcknowledged,
   markAlertExhausted,
 } from "./db/repo/monitor-alert";
-import { findCompanyById, findFallbacksAfter } from "./db/repo/person";
+import {
+  findCompanyById,
+  findCompanyMonitor,
+  findList,
+  removeFromList,
+} from "./db/repo/person";
 import type { Executor, Tx } from "./db/client";
 import type {
   MessageChannel,
@@ -325,7 +331,8 @@ export async function handleAlertDeliveryReceipt(
 export interface AdvanceRequest {
   readonly alert: MonitorAlert;
   readonly attempt: MessageLog;
-  readonly trigger: "transport" | "ack_timeout";
+  /** `removed`: the recipient left the Monitor list, so they are not tried again. */
+  readonly trigger: "transport" | "ack_timeout" | "removed";
 }
 
 interface NextRung {
@@ -404,33 +411,55 @@ async function nextRungFor(
   tx: Tx,
   alert: MonitorAlert,
   attempt: MessageLog,
-  trigger: "transport" | "ack_timeout",
+  trigger: AdvanceRequest["trigger"],
 ): Promise<NextRung | undefined> {
   const personId = attempt.personId as string;
 
-  if (alert.stage === "sms") {
+  if (trigger !== "removed" && alert.stage === "sms") {
     return trigger === "transport"
       ? { stage: "sms_retry", channel: "sms", personId }
       : { stage: "voice", channel: "voice", personId };
   }
-  if (alert.stage === "sms_retry") {
+  if (trigger !== "removed" && alert.stage === "sms_retry") {
     return { stage: "voice", channel: "voice", personId };
   }
 
-  // Voice done either way: the next Fallback this alert has not addressed yet.
-  const journey = await findJourneyById(tx, alert.journeyId);
-  if (!journey) throw new Error(`monitor_alert ${alert.id} lost its Journey`);
-  const candidates = await findFallbacksAfter(
-    tx,
-    alert.companyId,
-    "monitor",
-    journey.monitorId,
-  );
+  // Done with this person: the next one on the list this alert has not addressed yet.
+  const candidates = await findList(tx, alert.companyId, "monitor");
   const tried = new Set(await listAttemptRecipientIds(tx, alert.id));
   const next = candidates.find((entry) => !tried.has(entry.personId));
   return next
     ? { stage: "sms", channel: "sms", personId: next.personId }
     : undefined;
+}
+
+/**
+ * Takes a person off the Monitor list. Their live Journeys go to the person now
+ * at the top, and an alert waiting on them moves to the next person at once, so
+ * they get no more Traveller details and hold up nobody's alert. The caller has
+ * checked that somebody else is on the list.
+ */
+export async function removeMonitor(
+  writer: AlertWriter,
+  companyId: string,
+  personId: string,
+): Promise<void> {
+  const { tx, now } = writer;
+  await removeFromList(tx, companyId, "monitor", personId);
+  const monitor = await findCompanyMonitor(tx, companyId);
+  await reassignMonitor(tx, companyId, personId, monitor.id, now);
+
+  for (const alert of await lockAlertsCurrentlyOn(tx, companyId, personId)) {
+    if (!(await isAlertSourceActive(tx, alert))) continue;
+    const attempt = await findAttemptForStep(tx, alert.id, alert.currentStep);
+    if (attempt)
+      await advanceMonitorAlert({
+        ...writer,
+        alert,
+        attempt,
+        trigger: "removed",
+      });
+  }
 }
 
 async function exhaustMonitorAlert(

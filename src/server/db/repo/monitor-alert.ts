@@ -2,6 +2,7 @@ import {
   and,
   asc,
   eq,
+  exists,
   getTableColumns,
   isNull,
   sql,
@@ -87,7 +88,8 @@ export interface WaitingAlertRow extends Record<string, unknown> {
 
 /**
  * The alerts an `ACK` from this person can stop: unacknowledged, still needing
- * somebody, and currently on them. Longest waiting first.
+ * somebody, and currently on them. Longest waiting first. None for a person who
+ * is no longer on the Monitor list.
  */
 export async function findAlertsWaitingFor(
   exec: Executor,
@@ -107,6 +109,11 @@ export async function findAlertsWaitingFor(
         where m.monitor_alert_id = a.id
           and m.monitor_alert_step = a.current_step
           and m.person_id = ${personId})
+      and exists (
+        select 1 from fallback f
+        where f.company_id = ${companyId}
+          and f.ladder = 'monitor'
+          and f.person_id = ${personId})
     order by a.created_at, a.id
   `);
   return [...rows];
@@ -157,6 +164,38 @@ export async function lockAlert(
     .where(eq(monitorAlert.id, alertId))
     .for("update");
   return row;
+}
+
+/** The unsettled alerts whose current attempt went to this person, locked, oldest first. */
+export async function lockAlertsCurrentlyOn(
+  exec: Executor,
+  companyId: string,
+  personId: string,
+): Promise<readonly MonitorAlert[]> {
+  return exec
+    .select()
+    .from(monitorAlert)
+    .where(
+      and(
+        eq(monitorAlert.companyId, companyId),
+        isNull(monitorAlert.acknowledgedAt),
+        isNull(monitorAlert.exhaustedAt),
+        exists(
+          exec
+            .select({ id: messageLog.id })
+            .from(messageLog)
+            .where(
+              and(
+                eq(messageLog.monitorAlertId, monitorAlert.id),
+                eq(messageLog.monitorAlertStep, monitorAlert.currentStep),
+                eq(messageLog.personId, personId),
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(asc(monitorAlert.id))
+    .for("update");
 }
 
 /** Locks one alert row only when it belongs to this Company. */

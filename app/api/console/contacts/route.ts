@@ -4,6 +4,7 @@ import { removeApprover } from "@/server/approval-flow";
 import { systemClock } from "@/server/clock";
 import { ADMIN_ONLY, consoleGate, readJson } from "@/server/console/api";
 import { noStoreJson } from "@/server/web-response";
+import { removeMonitor } from "@/server/monitor-alerts";
 import { webContext } from "@/server/web-context";
 import { webDeps } from "@/server/web-deps";
 import { enqueueAll } from "@/server/outbox";
@@ -13,7 +14,6 @@ import {
   findList,
   findPersonById,
   lockList,
-  removeFromList,
   reorderList,
 } from "@/server/db/repo/person";
 import { withCompanyScope } from "@/server/db/client";
@@ -24,8 +24,8 @@ import { withCompanyScope } from "@/server/db/client";
  * Approver) and everyone below is a Fallback. Reorder (PATCH) and remove
  * (DELETE). People join a list only through an approved invitation
  * (`src/server/console/enrolment.ts`); removing someone also removes their
- * Console access, and an Approval waiting on a removed Approver goes to the next
- * one. Admin only, behind the same gate as the rest of Settings.
+ * Console access, an Approval waiting on a removed Approver goes to the next
+ * one, and a removed Monitor's live Journeys and alerts go to the others. Admin only, behind the same gate as the rest of Settings.
  */
 
 export const dynamic = "force-dynamic";
@@ -101,20 +101,34 @@ async function handleDelete(request: Request): Promise<Response> {
       list[0]?.personId === personId
     )
       return true;
+    const now = systemClock.now();
     if (ladder === "approver")
       await removeApprover(
-        { exec: tx, jobs, now: systemClock.now(), config, log },
+        { exec: tx, jobs, now, config, log },
         access.companyId,
         personId,
       );
-    else await removeFromList(tx, access.companyId, ladder, personId);
+    else
+      await removeMonitor(
+        {
+          tx,
+          // Collected like every other job here, and queued after the commit.
+          enqueue: async (queue, payload, options) => {
+            jobs.push({ queue, payload, options });
+          },
+          log,
+          now,
+        },
+        access.companyId,
+        personId,
+      );
     const who = await findPersonById(tx, access.companyId, personId);
     if (who?.email)
       await revokeConsoleAccess(tx, access.companyId, who.email, ladder);
     return false;
   });
 
-  // Only an Approval that moved on leaves work, so most removals never start pg-boss.
+  // Only an Approval or an alert that moved on leaves work, so most removals never start pg-boss.
   if (jobs.length > 0) await enqueueAll((await webDeps()).enqueue, jobs);
 
   if (lastMonitor) {

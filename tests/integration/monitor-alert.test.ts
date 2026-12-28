@@ -46,6 +46,7 @@ import {
 } from "@/server/monitor-alerts";
 
 import { POST as alertAckRoute } from "../../app/api/console/journeys/[journeyId]/alerts/[alertId]/acknowledge/route";
+import { DELETE as removeContact } from "../../app/api/console/contacts/route";
 import { POST as journeyAckRoute } from "../../app/api/console/journeys/[journeyId]/acknowledge/route";
 import {
   createHarness,
@@ -668,6 +669,97 @@ describe("the transport ladder", () => {
       gina.id,
       gina.id,
     ]);
+  });
+
+  // protects: a Monitor removed in Settings stops being the Monitor of live Journeys: an open alert moves to the next person at once, later alerts go to the new Monitor, and the removed person's ACK stops nothing
+  // fails_when: the removed person can still acknowledge, is still the Journey's Monitor, gets the next alert, or the waiting alert stays with them
+  // no_claim: cannot call back a text that was already delivered to them
+  it("hands a removed Monitor's Journeys and waiting alerts to the next Monitor", async () => {
+    await seedConsoleUser("admin", "admin");
+    const frankie = await addFallback(2, "Frankie");
+    const gina = await addFallback(3, "Gina");
+    const { journey: active, alert, firstMessage } = await issueMissedCheckIn();
+    await send(firstMessage.id);
+    await deliverReceipt(firstMessage.id, "delivered");
+
+    const removed = await removeContact(
+      new Request(
+        `http://localhost/api/console/contacts?ladder=monitor&personId=${fixture.monitor.id}`,
+        {
+          method: "DELETE",
+          headers: {
+            cookie: sessionCookie("admin"),
+            origin: "http://localhost",
+          },
+        },
+      ),
+    );
+    expect(removed.status).toBe(200);
+
+    const [handed] = await harness.db
+      .select()
+      .from(journey)
+      .where(eq(journey.id, active.id));
+    expect(handed?.monitorId).toBe(frankie.id);
+    const toFrankie = await latestAttempt(alert.id);
+    expect(toFrankie).toMatchObject({
+      personId: frankie.id,
+      channel: "sms",
+      monitorAlertStep: 2,
+    });
+    expect(harness.enqueued).toContainEqual(
+      expect.objectContaining({
+        queue: "message.send",
+        payload: { messageId: toFrankie.id },
+      }),
+    );
+
+    const ack = async (phone: string) => {
+      sid += 1;
+      return handleInbound(harness.deps, {
+        to: fixture.company.smsNumber,
+        from: phone,
+        body: "ACK",
+        providerSid: `SM-removed-${String(sid)}`,
+      });
+    };
+    expect(await ack(fixture.monitor.phone)).toEqual({
+      handled: false,
+      reason: "no_pending_monitor_alert",
+    });
+    expect((await alertById(alert.id)).acknowledgedAt).toBeNull();
+
+    const incident = await issueIncidentAlert(active);
+    expect(incident.firstMessage.personId).toBe(frankie.id);
+
+    // Frankie does not answer: Gina is next, and nobody is asked twice.
+    for (let i = 0; i < 3; i += 1) await exhaustTransport(alert.id);
+    expect((await latestAttempt(alert.id)).personId).toBe(gina.id);
+  });
+
+  // protects: an alert still addressed to somebody who is off the list, as when it was opened during the removal, is not theirs to stop
+  // fails_when: the ACK of a person who is not on the Monitor list acknowledges the alert
+  // no_claim: does not cover the hand-over (test above)
+  it("takes no ACK from a person who is not on the Monitor list", async () => {
+    await addFallback(2, "Frankie");
+    const { alert, firstMessage } = await issueMissedCheckIn();
+    await send(firstMessage.id);
+    await removeFromList(
+      harness.db,
+      fixture.company.id,
+      "monitor",
+      fixture.monitor.id,
+    );
+
+    expect(
+      await handleInbound(harness.deps, {
+        to: fixture.company.smsNumber,
+        from: fixture.monitor.phone,
+        body: "ACK",
+        providerSid: "SM-off-list",
+      }),
+    ).toEqual({ handled: false, reason: "no_pending_monitor_alert" });
+    expect((await alertById(alert.id)).acknowledgedAt).toBeNull();
   });
 
   // protects: an empty Fallback list exhausts with `undelivered`, queues exactly one notification, and emails Admin plus operator once
