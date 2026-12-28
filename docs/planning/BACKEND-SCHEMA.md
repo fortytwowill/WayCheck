@@ -258,7 +258,7 @@ All 27 tables have row-level security with a policy for the `waycheck_app` role.
 ## Login
 
 1. The person enters an email at `/sign-in`. Better Auth stores a one-use link in `auth_verification`, with its token hashed. It is emailed only when an `auth_user` with that address exists; the answer is the same either way. Nobody can sign up: signing in never creates an `auth_user` (`src/server/auth.ts`).
-2. The link creates an `auth_session` and sets a cookie. The cookie holds the token; the row holds only its SHA-256 (`src/server/auth-session-storage.ts`).
+2. In the browser that asked, the link creates an `auth_session` and sets a cookie. Any other browser is first shown the account's email and asked to continue (`src/server/sign-in-link.ts`), so nobody is signed in to a sender's account unasked. The cookie holds the token; the row holds only its SHA-256 (`src/server/auth-session-storage.ts`).
 3. Each Console request looks up the session by that hash, its expiry and the first `auth_member` row (`src/server/console/access.ts`).
 4. A person with no membership can sign in but opens nothing.
 
