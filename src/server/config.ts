@@ -358,6 +358,11 @@ export const SWEEP_PENDING_MIN_AGE_MIN = 1;
  */
 export const REPLY_BACKLOG_MAX_PER_PERSON = 30;
 export const REPLY_BACKLOG_MAX_PER_COMPANY = 60;
+/**
+ * Texts from one phone that are answered in an hour. The backlog above empties as
+ * texts go out, so it does not bound what one phone costs the Company.
+ */
+export const REPLY_HOURLY_MAX_PER_PERSON = 60;
 
 /** Texts sent at once, so that one slow provider call does not hold up every Company. */
 export const SEND_WORKERS = 4;
@@ -473,6 +478,9 @@ export const CLIENT_ERROR_RATE_WINDOW_SEC = 60;
 export const CLIENT_ERROR_MESSAGE_MAX = 500;
 export const CLIENT_ERROR_STACK_MAX = 4000;
 export const CLIENT_ERROR_BODY_MAX_BYTES = 16 * 1024;
+
+/** Longest email address an enrolment or a sign-in request may name. */
+export const EMAIL_MAX = 200;
 
 /** How long an emailed sign-in link works. */
 export const SIGN_IN_LINK_TTL_SEC = 5 * 60;

@@ -841,6 +841,10 @@ export const messageLog = pgTable(
     // Journey. Without it every board refresh scanned the whole table for
     // each row.
     index("message_log_journey_idx").on(t.journeyId),
+    // Every reply counts what its phone sent in the last hour (`outbox.ts`).
+    index("message_log_inbound_person_idx")
+      .on(t.personId, t.createdAt)
+      .where(sql`${t.direction} = 'inbound'`),
     check(
       "message_log_outbound_has_recipient",
       sql`${t.direction} = 'inbound' or ${t.personId} is not null or ${t.toPhone} is not null`,

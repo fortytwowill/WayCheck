@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { EMAIL_MAX } from "../config";
 import type { PersonRole } from "../db/schema";
+import { oneLine } from "./one-line";
 import { parsePhone } from "./phone";
 import { err, ok, type Result } from "./result";
 
@@ -52,10 +54,12 @@ export function withArticle(role: PersonRole): string {
   return role === "approver" ? "an Approver" : `a ${ROLE_NAME[role]}`;
 }
 
-const EMAIL_MAX = 200;
+/** `//`, or words joined by a dot, which a mail app turns into a link. "J.R." and "St. John" are neither. */
+const WEB_ADDRESS = /\/\/|[\p{L}\d-]{2,}\.\p{L}{2,}/u;
 
 const MSG = {
   name: "Enter your full name.",
+  nameAddress: "Enter your full name without a web address.",
   phone:
     "Enter your mobile number with its area code, for example 403 555 0123.",
   email: "Enter a valid email address.",
@@ -78,7 +82,7 @@ const MSG = {
 
 function text(raw: Record<string, unknown>, key: string): string {
   const value = raw[key];
-  return typeof value === "string" ? value.trim() : "";
+  return typeof value === "string" ? oneLine(value) : "";
 }
 
 function between(value: string, min: number, max: number): boolean {
@@ -122,6 +126,7 @@ export function parseEnrolmentSubmission(
 
   const name = text(r, "name");
   if (!between(name, 2, 100)) return err(MSG.name);
+  if (WEB_ADDRESS.test(name)) return err(MSG.nameAddress);
   const phone = parsePhone(text(r, "phone"));
   if (!phone.ok) return err(MSG.phone);
   const mail = email(text(r, "email"));
@@ -156,6 +161,7 @@ export function parseTravellerEdit(
 
   const name = text(r, "name");
   if (!between(name, 2, 100)) return err(MSG.name);
+  if (WEB_ADDRESS.test(name)) return err(MSG.nameAddress);
   const phone = parsePhone(text(r, "phone"));
   if (!phone.ok) return err(MSG.phone);
   const rawEmail = text(r, "email");

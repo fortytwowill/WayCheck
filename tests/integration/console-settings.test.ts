@@ -80,6 +80,14 @@ afterAll(() => {
   resetConfigCache();
 });
 
+const twilioAccount = vi.hoisted(() => ({ status: vi.fn(), numbers: vi.fn() }));
+vi.mock("twilio", () => ({
+  default: () => ({
+    api: { account: { fetch: twilioAccount.status } },
+    incomingPhoneNumbers: { list: twilioAccount.numbers },
+  }),
+}));
+
 let harness: Harness;
 // The PUT queues a messaging check. The harness's recording enqueue stands in for pg-boss.
 vi.mock("@/server/web-deps", () => ({ webDeps: async () => harness.deps }));
@@ -284,6 +292,74 @@ describe("the settings API", () => {
     expect(row?.smsNumber).toBe(fixture.company.smsNumber);
   });
 
+  // protects: a Company can take only a sending number that is in its own Twilio account
+  // fails_when: an Admin takes a number they do not have, which its real owner then cannot save
+  // no_claim: Twilio is a stand-in, and a deployment on the fake provider does not ask it
+  describe("on a Twilio deployment", () => {
+    const TWILIO_ENV = {
+      SMS_PROVIDER: "twilio",
+      MAPS_PROVIDER: "google",
+      PUBLIC_BASE_URL: "http://localhost",
+    };
+    const before = { ...process.env };
+
+    beforeEach(() => {
+      Object.assign(process.env, TWILIO_ENV);
+      resetConfigCache();
+      twilioAccount.status.mockReset().mockResolvedValue({ status: "active" });
+      twilioAccount.numbers.mockReset();
+    });
+
+    afterEach(() => {
+      for (const key of Object.keys(TWILIO_ENV)) {
+        if (before[key] === undefined) delete process.env[key];
+        else process.env[key] = before[key];
+      }
+      resetConfigCache();
+    });
+
+    const save = (twilioFromNumber: string) =>
+      credentialsPut(
+        settingsRequest("PUT", { ...CREDENTIALS, twilioFromNumber }),
+      );
+    const number = async () =>
+      (await harness.db.select().from(company))[0]?.smsNumber;
+
+    it("refuses a number that is not in the account, and changes nothing", async () => {
+      twilioAccount.numbers.mockResolvedValue([]);
+      const response = await save("+14035550188");
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: "The sending number is not in the Twilio account.",
+      });
+      expect(twilioAccount.numbers).toHaveBeenCalledWith({
+        phoneNumber: "+14035550188",
+        limit: 1,
+      });
+      expect(await number()).toBe(fixture.company.smsNumber);
+      expect(await harness.db.select().from(companyCredential)).toEqual([]);
+    });
+
+    it("refuses a new number while Twilio refuses the account", async () => {
+      twilioAccount.status.mockRejectedValue(new Error("Authenticate"));
+      expect((await save("+14035550188")).status).toBe(400);
+      expect(await number()).toBe(fixture.company.smsNumber);
+    });
+
+    it("saves a number that is in the account, and a new token for the same number unasked", async () => {
+      twilioAccount.numbers.mockResolvedValue([
+        { capabilities: { sms: true } },
+      ]);
+      expect((await save("+14035550188")).status).toBe(200);
+      expect(await number()).toBe("+14035550188");
+
+      twilioAccount.numbers.mockReset();
+      expect((await save("+14035550188")).status).toBe(200);
+      expect(twilioAccount.numbers).not.toHaveBeenCalled();
+    });
+  });
+
   it("refuses a Monitor with 403 on reads and writes", async () => {
     const monitorUser = { id: "user-monitor" };
     await harness.db.insert(authUser).values({
@@ -479,11 +555,7 @@ describe("the settings API", () => {
     );
 
     const response = await fallbackRemove(
-      fallbackRequest(
-        "DELETE",
-        undefined,
-        `?ladder=approver&personId=${alex}`,
-      ),
+      fallbackRequest("DELETE", undefined, `?ladder=approver&personId=${alex}`),
     );
 
     expect(response.status).toBe(200);
@@ -601,10 +673,18 @@ describe("outside services", () => {
     const config = getConfig();
     expect(row?.googleMapsKeyEncrypted).not.toBe(KEYS.googleMapsKey);
     expect(
-      openCredential(config, fixture.company.id, row?.googleMapsKeyEncrypted ?? ""),
+      openCredential(
+        config,
+        fixture.company.id,
+        row?.googleMapsKeyEncrypted ?? "",
+      ),
     ).toBe(KEYS.googleMapsKey);
     expect(
-      openCredential(config, fixture.company.id, row?.roadAlbertaKeyEncrypted ?? ""),
+      openCredential(
+        config,
+        fixture.company.id,
+        row?.roadAlbertaKeyEncrypted ?? "",
+      ),
     ).toBe(KEYS.roadAlbertaKey);
     expect(
       openCredential(
@@ -614,7 +694,11 @@ describe("outside services", () => {
       ),
     ).toBe(KEYS.roadSaskatchewanKey);
     expect(
-      openCredential(config, fixture.company.id, row?.roadManitobaKeyEncrypted ?? ""),
+      openCredential(
+        config,
+        fixture.company.id,
+        row?.roadManitobaKeyEncrypted ?? "",
+      ),
     ).toBe(KEYS.roadManitobaKey);
     expect(row?.roadBcEnabled).toBe(true);
 
@@ -750,7 +834,11 @@ describe("Company email (Resend)", () => {
     const [row] = await harness.db.select().from(companyCredential);
     expect(row?.resendApiKeyEncrypted).not.toBe(RESEND_KEY);
     expect(
-      openCredential(getConfig(), fixture.company.id, row?.resendApiKeyEncrypted ?? ""),
+      openCredential(
+        getConfig(),
+        fixture.company.id,
+        row?.resendApiKeyEncrypted ?? "",
+      ),
     ).toBe(RESEND_KEY);
 
     const raw = await (await settingsGet(settingsRequest("GET"))).text();

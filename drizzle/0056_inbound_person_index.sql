@@ -1,0 +1,1 @@
+CREATE INDEX "message_log_inbound_person_idx" ON "message_log" USING btree ("person_id","created_at") WHERE "message_log"."direction" = 'inbound';

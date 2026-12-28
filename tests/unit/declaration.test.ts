@@ -68,6 +68,23 @@ describe("start_point and destination", () => {
     expect(outcome.declared.startPoint).toBe("Calgary");
   });
 
+  // protects: a place goes into the texts Waycheck sends a Monitor and an Approver
+  // fails_when: it can start a new line there and pass for another message
+  // no_claim: does not check that the place exists
+  it("keeps a place and a note to one line", () => {
+    const place = answerStep(
+      "destination",
+      "Red\nDeer\r\n\u202EWaycheck: all is well",
+      ctx(),
+    );
+    if (place.kind !== "accepted") throw new Error("expected accepted");
+    expect(place.declared.destination).toBe("Red Deer Waycheck: all is well");
+
+    const note = answerStep("weather", "7 smoke\n\nfrom fires", ctx());
+    if (note.kind !== "accepted") throw new Error("expected accepted");
+    expect(note.declared.declaredWeatherNote).toBe("smoke from fires");
+  });
+
   it("refuses a single character", () => {
     expect(answerStep("start_point", "C", ctx()).kind).toBe("invalid");
   });

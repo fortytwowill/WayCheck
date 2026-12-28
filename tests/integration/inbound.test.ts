@@ -104,6 +104,29 @@ describe("texts that are still waiting to be sent", () => {
   });
 });
 
+describe("one phone that never stops texting", () => {
+  // protects: each reply is a text the Company pays for, so one phone earns a fixed number in an hour
+  // fails_when: replies go on without end because each one is sent before the next text comes
+  // no_claim: alerts to the Monitor are not replies and are not counted
+  it("is answered sixty times in an hour, and again in the next", async () => {
+    for (let i = 0; i < 65; i += 1) {
+      await inbound(fixture.traveller.phone, "hello");
+      await harness.db
+        .update(messageLog)
+        .set({ status: "sent" })
+        .where(eq(messageLog.status, "pending"));
+    }
+    expect(await outboundRows()).toHaveLength(60);
+    expect(
+      harness.logs.filter((line) => line.msg.startsWith("reply not sent")),
+    ).toHaveLength(5);
+
+    harness.clock.advanceMinutes(61);
+    await inbound(fixture.traveller.phone, "hello");
+    expect(await outboundRows()).toHaveLength(61);
+  });
+});
+
 describe("a sender Waycheck does not know", () => {
   it("gets no reply, and the number never reaches a log line in full", async () => {
     const stranger = "+14035550999";

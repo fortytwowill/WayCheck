@@ -12,6 +12,7 @@ import type {
   FallbackLadder,
   PersonRole,
 } from "../db/schema";
+import { oneLine } from "./one-line";
 import type { DeclarationStep } from "./declaration";
 import type { ApprovalReason, DaylightWindow } from "./departure-approval";
 import { ROLE_NAME, withArticle } from "./enrolment";
@@ -159,7 +160,7 @@ export interface RouteLinesInput {
  * points, counting the ASCII ellipsis inside the limit when cut.
  */
 function routeLabel(description: string, index: number): string {
-  const collapsed = description.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim();
+  const collapsed = oneLine(description);
   if (collapsed.length === 0) return `Route ${String(index + 1)}`;
   let kept = "";
   let count = 0;
