@@ -16,6 +16,7 @@ import {
   ENROL_EXPIRED,
   ENROL_NOT_VALID,
   ENROL_SUBMITTED,
+  ENROL_USED,
 } from "@/components/public-link-copy";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { systemClock } from "@/server/clock";
@@ -64,13 +65,14 @@ export default async function EnrolPage({
     row.state === "cancelled" ||
     row.state === "rejected"
   ) {
-    body = (
-      <Alert color="red">
-        {ENROL_NOT_VALID}
-      </Alert>
-    );
+    body = <Alert color="red">{ENROL_NOT_VALID}</Alert>;
   } else if (row.state === "submitted") {
     body = <Alert color="green">{ENROL_SUBMITTED}</Alert>;
+  } else if (
+    row.state === "approved" &&
+    row.tokenExpiresAt.getTime() <= systemClock.now().getTime()
+  ) {
+    body = <Alert color="green">{ENROL_USED}</Alert>;
   } else if (row.state === "approved") {
     body =
       row.role === "traveller" ? (
@@ -81,15 +83,11 @@ export default async function EnrolPage({
           <Anchor component={Link} href="/sign-in">
             Sign in to the Console
           </Anchor>
-          {` with ${row.email ?? ""}.`}
+          {" with the email address you gave."}
         </Alert>
       );
   } else if (row.tokenExpiresAt.getTime() <= systemClock.now().getTime()) {
-    body = (
-      <Alert color="red">
-        {ENROL_EXPIRED}
-      </Alert>
-    );
+    body = <Alert color="red">{ENROL_EXPIRED}</Alert>;
   } else {
     body = (
       <EnrolForm
@@ -126,7 +124,8 @@ export default async function EnrolPage({
         </Card>
         <Box ta="center">
           <Text size="xs" c="dimmed">
-            Journey management by SMS or Prompted Call for people who travel by road.
+            Journey management by SMS or Prompted Call for people who travel by
+            road.
           </Text>
         </Box>
       </Stack>
