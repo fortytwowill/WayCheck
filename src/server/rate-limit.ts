@@ -24,12 +24,21 @@ export function createRateLimiter(options: RateLimitOptions): RateLimiter {
   // Insertion order is window order: a key is inserted when its window starts.
   const windows = new Map<string, { startMs: number; count: number }>();
 
-  const dropOldest = (nowMs: number): void => {
+  /** Makes room for one key. One that used up its window goes last, so a flood of invented keys does not unblock it. */
+  const makeRoom = (nowMs: number): void => {
     for (const [key, window] of windows) {
-      const expired = nowMs - window.startMs >= windowMs;
-      if (!expired && windows.size < maxKeys) return;
+      if (nowMs - window.startMs < windowMs) break;
       windows.delete(key);
     }
+    if (windows.size < maxKeys) return;
+    let victim = windows.keys().next().value;
+    for (const [key, window] of windows) {
+      if (window.count < max) {
+        victim = key;
+        break;
+      }
+    }
+    if (victim !== undefined) windows.delete(victim);
   };
 
   return {
@@ -42,7 +51,7 @@ export function createRateLimiter(options: RateLimitOptions): RateLimiter {
         return true;
       }
       windows.delete(key);
-      dropOldest(nowMs);
+      makeRoom(nowMs);
       windows.set(key, { startMs: nowMs, count: 1 });
       return true;
     },
