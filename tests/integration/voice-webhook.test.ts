@@ -176,6 +176,19 @@ async function journeyAwaitingKeypress(): Promise<{
   return { active, checkIn: prompted, messageId: call.id };
 }
 
+function scriptRequest(messageId: string): Request {
+  const url = `${BASE_URL}/api/voice/script?messageId=${messageId}`;
+  return new Request(url, {
+    headers: {
+      "x-twilio-signature": twilio.getExpectedTwilioSignature(
+        AUTH_TOKEN,
+        url,
+        {},
+      ),
+    },
+  });
+}
+
 function keypressRequest(
   messageId: string,
   digits: string | null,
@@ -217,19 +230,7 @@ async function states(): Promise<readonly string[]> {
 describe("the spoken script", () => {
   it("gathers one digit and carries the message id in its action URL", async () => {
     const { messageId } = await journeyAwaitingKeypress();
-    const url = `${BASE_URL}/api/voice/script?messageId=${messageId}`;
-
-    const response = await script(
-      new Request(url, {
-        headers: {
-          "x-twilio-signature": twilio.getExpectedTwilioSignature(
-            AUTH_TOKEN,
-            url,
-            {},
-          ),
-        },
-      }),
-    );
+    const response = await script(scriptRequest(messageId));
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/xml");
@@ -338,5 +339,54 @@ describe("the keypress", () => {
     expect(response.status).toBe(200);
     expect(await response.text()).toContain(voiceCheckInNoneDue());
     expect(await states()).toEqual(["confirmed"]);
+  });
+
+  // protects: a keypress answers only the Check-in its call was placed for
+  // fails_when: the same signed keypress, sent again, confirms the next Check-in nobody answered
+  // no_claim: does not cover how a signed request could be captured
+  it("does not confirm a later Check-in when a keypress is sent again", async () => {
+    const { active, messageId } = await journeyAwaitingKeypress();
+    await keypress(keypressRequest(messageId, "1"));
+    const [later] = await createScheduled(
+      harness.db,
+      active.id,
+      [new Date(NOW.getTime() + 90 * 60_000)],
+      NOW,
+      { firstSeq: 2, total: 2 },
+    );
+    await transitionCheckIn(
+      harness.db,
+      later!,
+      "prompted",
+      { promptSentAt: NOW },
+      NOW,
+    );
+
+    const response = await keypress(keypressRequest(messageId, "1"));
+
+    expect(await response.text()).toContain(voiceCheckInNoneDue());
+    expect(await states()).toEqual(["confirmed", "prompted"]);
+    expect(await (await script(scriptRequest(messageId))).text()).toContain(
+      voiceCheckInNoneDue(),
+    );
+  });
+
+  // protects: a Check-in is answered only while the Journey is underway
+  // fails_when: a call that rings after arrival records a Check-in on the finished Journey
+  // no_claim: does not stop the call itself from ringing
+  it("confirms nothing once the Journey has arrived", async () => {
+    const { active, messageId } = await journeyAwaitingKeypress();
+    await transitionJourney(
+      harness.db,
+      active,
+      "arrived",
+      { arrivedAt: NOW, closeReason: "arrived" },
+      NOW,
+    );
+
+    const response = await keypress(keypressRequest(messageId, "1"));
+
+    expect(await response.text()).toContain(voiceCheckInNoneDue());
+    expect(await states()).toEqual(["prompted"]);
   });
 });

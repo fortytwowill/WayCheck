@@ -51,11 +51,15 @@ export const AUTH_CLIENT_IP_HEADER = "x-waycheck-client-ip";
  * tokens in them. Only hashes are stored, so they would answer "done" and change
  * nothing. Waycheck has no screen for them; `/revoke-sessions`, which ends every
  * session of the person, works and stays.
+ *
+ * `/update-user` is off too: a Console user's name goes into texts to Approvers,
+ * so it stays the one an Admin approved.
  */
-const SESSION_PATHS_OFF = [
+const PATHS_OFF = [
   "/list-sessions",
   "/revoke-session",
   "/revoke-other-sessions",
+  "/update-user",
 ] as const;
 
 /** The configured Better Auth instance. Consumers import this name. */
@@ -125,7 +129,7 @@ export function createAuth(
         },
       }),
     ),
-    disabledPaths: [...SESSION_PATHS_OFF],
+    disabledPaths: [...PATHS_OFF],
     // Its default logger writes straight to the console, past the redaction.
     // `level` is left unset on purpose: naming one makes Better Auth log every
     // refused request as an error too.

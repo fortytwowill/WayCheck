@@ -285,7 +285,7 @@ export const CONSOLE_JSON_MAX_BYTES = 256 * 1024;
 /** Largest body the public Enrolment form, the sign-in routes and the dev simulator read. */
 export const SMALL_FORM_MAX_BYTES = 16 * 1024;
 
-/** Route lookups one declaration link may ask for; each one is a paid Google call. */
+/** Route lookups one Traveller may ask for in the window below; each one is a paid Google call. */
 export const DECLARATION_PLAN_RATE_LIMIT_MAX = 10;
 export const DECLARATION_PLAN_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 

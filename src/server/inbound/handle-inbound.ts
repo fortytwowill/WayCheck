@@ -22,6 +22,8 @@ import { handleMonitorAck, isMonitorAck } from "./monitor-ack-flow";
 export interface InboundText {
   /** The Company's SMS number the text arrived at, E.164. */
   readonly to: string;
+  /** The Company whose token signed the request. Omitted when nothing was signed: `to` names it. */
+  readonly companyId?: string;
   /** The sender, E.164. */
   readonly from: string;
   readonly body: string;
@@ -54,7 +56,8 @@ export async function handleInbound(
   const msg = { ...received, body: received.body.slice(0, SMS_BODY_MAX_CHARS) };
   const now = deps.clock.now();
 
-  const companyId = await companyIdBySmsNumber(deps.db, msg.to);
+  const companyId =
+    msg.companyId ?? (await companyIdBySmsNumber(deps.db, msg.to));
   if (!companyId) {
     // Invariant 8: no reply to a number Waycheck does not serve. Invariant 1:
     // it is still visible, because a misrouted number is an operator problem.

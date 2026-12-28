@@ -1,8 +1,22 @@
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  sql,
+} from "drizzle-orm";
 
 import { assertCheckInTransition } from "../../domain/transitions";
-import type { Executor } from "../client";
-import { checkIn, type CheckIn, type CheckInState } from "../schema";
+import type { Database, Executor } from "../client";
+import {
+  checkIn,
+  journey,
+  type CheckIn,
+  type CheckInState,
+  type MessageLog,
+} from "../schema";
 
 /**
  * Queries against `check_in`, plus the one function allowed to write
@@ -41,6 +55,9 @@ export async function findById(
   return row;
 }
 
+/** States in which the Traveller can still answer. */
+const AWAITING_REPLY: CheckInState[] = ["prompted", "flagged", "acknowledged"];
+
 /**
  * The Check-in a Traveller's `OK` answers.
  *
@@ -65,7 +82,7 @@ export async function findAwaitingReply(
     .where(
       and(
         eq(checkIn.journeyId, journeyId),
-        inArray(checkIn.state, ["prompted", "flagged", "acknowledged"]),
+        inArray(checkIn.state, AWAITING_REPLY),
       ),
     )
     .orderBy(
@@ -128,34 +145,58 @@ export async function claimVoiceCall(
   return row;
 }
 
+const VOICE_PROMPT_KEY = "checkin_voice_prompt:";
+
+/** The `message_log` key of a Check-in's Voice Confirmation. It names the Check-in the call is about. */
+export function voicePromptKey(checkInId: string): string {
+  return `${VOICE_PROMPT_KEY}${checkInId}`;
+}
+
 /**
- * Confirms whichever Check-in is awaiting a reply on a Journey.
- *
- * Shared by the two ways a Traveller can answer: an `OK` text and a keypress on
- * the Voice Confirmation (`GLOSSARY.md`: a Check-in is "sent by SMS reply, or by
- * keypress on a Voice Confirmation"). Returns `undefined` when nothing is
- * awaiting, so the caller can say so rather than inventing a confirmation.
+ * The Check-in a Voice Confirmation was placed for, while it still awaits a reply
+ * on a Journey underway. Inside a transaction the Journey stays underway until it ends.
+ */
+export async function findCheckInOfCall(
+  exec: Executor,
+  call: Pick<MessageLog, "dedupeKey">,
+): Promise<CheckIn | undefined> {
+  if (!call.dedupeKey?.startsWith(VOICE_PROMPT_KEY)) return undefined;
+  const [row] = await exec
+    .select(getTableColumns(checkIn))
+    .from(checkIn)
+    .innerJoin(journey, eq(journey.id, checkIn.journeyId))
+    .where(
+      and(
+        eq(checkIn.id, call.dedupeKey.slice(VOICE_PROMPT_KEY.length)),
+        inArray(checkIn.state, AWAITING_REPLY),
+        eq(journey.state, "underway"),
+      ),
+    )
+    .for("share", { of: journey });
+  return row;
+}
+
+/**
+ * Confirms the Check-in a Voice Confirmation was placed for, by keypress. Returns
+ * `undefined` when it no longer awaits a reply, so the caller can say so rather
+ * than inventing a confirmation, and so a repeated request cannot answer a later one.
  *
  * A late answer on a `flagged` Check-in still confirms and leaves
  * `flag_alerted_at` in place: the alert the Monitor already received is part of
  * the record.
  */
-export async function confirmAwaitingCheckIn(
-  exec: Executor,
-  journeyId: string,
+export async function confirmCheckInOfCall(
+  db: Database,
+  call: Pick<MessageLog, "dedupeKey">,
   now: Date,
 ): Promise<CheckIn | undefined> {
-  const awaiting = await findAwaitingReply(exec, journeyId);
-  if (!awaiting) {
-    return undefined;
-  }
-  return transitionCheckIn(
-    exec,
-    awaiting,
-    "confirmed",
-    { repliedAt: now },
-    now,
-  );
+  return db.transaction(async (tx) => {
+    const awaiting = await findCheckInOfCall(tx, call);
+    return (
+      awaiting &&
+      transitionCheckIn(tx, awaiting, "confirmed", { repliedAt: now }, now)
+    );
+  });
 }
 
 /**

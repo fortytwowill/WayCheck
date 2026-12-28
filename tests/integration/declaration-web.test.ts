@@ -1,6 +1,7 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { DECLARATION_PLAN_RATE_LIMIT_MAX } from "@/server/config";
 import { sealCredential } from "@/server/crypto/credentials";
 import { upsertCredentialFields } from "@/server/db/repo/credential";
 import { journey, messageLog, type Journey } from "@/server/db/schema";
@@ -340,4 +341,62 @@ describe("the Routes on the form", () => {
       expect(row.routeOffer).toBeNull();
     },
   );
+});
+
+describe("the Route lookup limit", () => {
+  // protects: each Route lookup is a paid call on the Company's key, so one Traveller gets a fixed number in a window
+  // fails_when: ending the declaration and opening another starts the count again
+  // no_claim: does not cover a restart of the web process, which forgets the count
+  it("counts a Traveller's lookups across declarations", async () => {
+    const planned: string[] = [];
+    for (let i = 0; i <= DECLARATION_PLAN_RATE_LIMIT_MAX; i += 1) {
+      await text("JOURNEY");
+      const token = /\/journey\/([\w.-]+)/.exec(
+        (await sentBodies()).at(-1) ?? "",
+      )?.[1];
+      planned.push(
+        (await planWebDeclaration(harness.deps, token ?? "", PLAN)).kind,
+      );
+      await text("ABORT");
+    }
+    expect(planned).toEqual([
+      ...Array<string>(DECLARATION_PLAN_RATE_LIMIT_MAX).fill("routes"),
+      "invalid",
+    ]);
+  });
+});
+
+describe("a Route lookup and a submit at once", () => {
+  // protects: the places a Journey is declared with are the ones its Route offer is for, which the daylight check uses
+  // fails_when: the submit writes the earlier places back over a lookup that committed meanwhile
+  // no_claim: does not run the daylight check
+  it("declares the places of the stored Route offer", async () => {
+    const token = await openLink();
+    await planWebDeclaration(harness.deps, token, PLAN);
+
+    let submitting!: ReturnType<typeof submitWebDeclaration>;
+    await harness.db.transaction(async (tx) => {
+      // The lookup's write, held open until the submit waits for it.
+      await tx
+        .update(journey)
+        .set({ startPoint: "Banff", destination: "Jasper" });
+      submitting = submitWebDeclaration(harness.deps, token, ANSWERS);
+      for (let tries = 0; ; tries += 1) {
+        const [row] = await harness.db.execute<{ waiting: number }>(
+          sql`select count(*)::int as waiting from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        if ((row?.waiting ?? 0) > 0) break;
+        if (tries === 200) throw new Error("the submit never waited");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    });
+
+    expect(await submitting).toEqual({ kind: "declared" });
+    expect(await soleJourney()).toMatchObject({
+      state: "ready",
+      startPoint: "Banff",
+      destination: "Jasper",
+    });
+  });
 });
