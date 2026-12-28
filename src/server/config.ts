@@ -209,6 +209,18 @@ export const APPROVAL_CHOICE_MAX = 5;
 export const ROUTE_DESCRIPTION_MAX_CHARS = 100;
 /** Rows the Reports screen shows; the workbook always has every row. */
 export const REPORT_TABLE_MAX_ROWS = 200;
+/**
+ * The largest Report built as a workbook. It is built in the memory of the web
+ * process every Company shares: 50,000 texts take about 190 MB and 5 seconds. A
+ * larger period is refused, because a workbook with rows missing would be wrong.
+ */
+export const REPORT_WORKBOOK_MAX_ROWS = 50_000;
+export const REPORT_WORKBOOK_MAX_TEXT_BYTES = 16 * 1024 * 1024;
+/** Workbooks one Company may build in the window below, one at a time. */
+export const REPORT_WORKBOOK_RATE_LIMIT_MAX = 10;
+export const REPORT_WORKBOOK_RATE_WINDOW_MIN = 10;
+/** Texts and calls one Journey's Timeline shows, newest kept. */
+export const TIMELINE_MESSAGES_MAX = 1_000;
 /** Highest weight of every answer plus the long-Journey point: 2+2+2+3+3+1+2+1. */
 export const RISK_SCORE_MAX = 16;
 /** Under six hours of sleep adds a point. */
@@ -260,6 +272,9 @@ export const RECEIPT_SID_RETRY_MS = 250;
 
 /** Names the sending Company on the status callback URL Twilio is given. */
 export const STATUS_CALLBACK_COMPANY_PARAM = "companyId";
+
+/** A concatenated SMS tops out at 1600 characters; a signed request can hold more. */
+export const SMS_BODY_MAX_CHARS = 1600;
 
 /** Largest Twilio webhook form body accepted before signature verification. */
 export const TWILIO_WEBHOOK_MAX_BYTES = 64 * 1024;

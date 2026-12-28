@@ -21,6 +21,8 @@ export interface JourneyDetail {
   readonly checkIns: readonly ReportCheckIn[];
   readonly extensions: readonly ReportExtension[];
   readonly messages: readonly ReportMessage[];
+  /** `messages` holds only the newest. */
+  readonly olderMessagesHidden?: boolean;
 }
 
 export type TimelineTone = "neutral" | "good" | "warning" | "alert";
@@ -136,6 +138,17 @@ export function buildJourneyTimeline(
     if (approval) entries.push(approval);
   }
 
+  const [oldestShown] = detail.messages;
+  if (detail.olderMessagesHidden && oldestShown) {
+    entries.push({
+      at: oldestShown.at,
+      kind: "message",
+      title: "Earlier texts and calls are not shown",
+      detail: null,
+      status: null,
+      tone: "warning",
+    });
+  }
   for (const m of detail.messages) {
     const who = m.personName ?? "an unknown number";
     const role = roleLabel(m.personRole);

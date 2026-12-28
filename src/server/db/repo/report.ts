@@ -264,10 +264,17 @@ export function readCheckInsFor(
     );
 }
 
+/** The texts and calls of the Journeys `where` names, oldest first; only the `newest` when given. */
 export function readMessagesFor(
   exec: Executor,
   where: SQL,
+  newest?: number,
 ): Promise<readonly ReportMessage[]> {
+  // The newest rows are picked first, then put back in the order they happened.
+  const [direction, limit] =
+    newest === undefined
+      ? [sql`asc`, sql``]
+      : [sql`desc`, sql` limit ${newest}`];
   return exec
     .execute<{
       journey_id: string;
@@ -290,11 +297,11 @@ export function readMessagesFor(
       join journey j on j.id = ml.journey_id
       left join person p on p.id = ml.person_id
       where ${where}
-      order by j.created_at desc, ml.created_at asc, ml.id asc
+      order by j.created_at desc, ml.created_at ${direction}, ml.id ${direction}${limit}
     `,
     )
     .then((rows) =>
-      rows.map((r) => ({
+      (newest === undefined ? [...rows] : [...rows].reverse()).map((r) => ({
         journeyId: r.journey_id,
         at: toDate(r.at),
         direction: r.direction,
@@ -413,4 +420,27 @@ export async function readOutagesInRange(
     endedAt: toDateOrNull(r.ended_at),
     reasons: r.reasons,
   }));
+}
+
+/** How much a workbook over this range would hold, counted without loading it. */
+export async function readReportSize(
+  exec: Executor,
+  companyId: string,
+  range: ReportRange,
+): Promise<{ readonly rows: number; readonly textBytes: number }> {
+  const where = finishedFilter(companyId, range);
+  const [row] = await exec.execute<{ rows: number; textBytes: number }>(sql`
+    select (
+        (select count(*) from journey j where ${where})
+        + (select count(*) from check_in c join journey j on j.id = c.journey_id where ${where})
+        + (select count(*) from arrival_extension e join journey j on j.id = e.journey_id where ${where})
+        + count(*)
+      )::float8 as "rows",
+      coalesce(sum(octet_length(ml.body) + coalesce(octet_length(ml.error), 0)), 0)::float8 as "textBytes"
+    from message_log ml
+    join journey j on j.id = ml.journey_id
+    where ${where}
+  `);
+  if (!row) throw new Error("report: the size query returned no row");
+  return row;
 }
