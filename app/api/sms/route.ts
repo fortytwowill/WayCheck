@@ -64,6 +64,7 @@ async function handlePost(request: Request): Promise<Response> {
   // `handleInbound` owns everything from here: the unknown sender, the duplicate
   // SID, the transaction and the jobs. This route only proves who is calling.
   await handleInbound(await webDeps(), {
+    companyId: verified.companyId,
     to: parsed.data.To,
     from: parsed.data.From,
     body: parsed.data.Body,
