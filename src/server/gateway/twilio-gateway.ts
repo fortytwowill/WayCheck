@@ -40,6 +40,49 @@ const TWILIO_REQUEST_TIMEOUT_MS = 15_000;
 
 type TwilioClient = ReturnType<typeof twilio>;
 
+/**
+ * Twilio's default request timeout is 30 s. A send that hangs that long holds a
+ * `sending` claim across the whole retry ladder, so Waycheck bounds it well
+ * inside the outbox's recovery window.
+ */
+function clientOf(accountSid: string, authToken: string): TwilioClient {
+  return twilio(accountSid, authToken, { timeout: TWILIO_REQUEST_TIMEOUT_MS });
+}
+
+/** Whether the account is active, and whether the number is in it and can send SMS. */
+async function askAccount(
+  client: TwilioClient,
+  from: string,
+): Promise<MessagingProbe> {
+  const account = await client.api.account.fetch();
+  const numbers = await client.incomingPhoneNumbers.list({
+    phoneNumber: from,
+    limit: 1,
+  });
+  return {
+    kind: "answered",
+    accountStatus: account.status,
+    numberFound: numbers.length > 0,
+    smsCapable: numbers[0]?.capabilities.sms === true,
+  };
+}
+
+/** The same question about an account an Admin is about to save. Never throws. */
+export async function probeTwilioAccount(input: {
+  readonly accountSid: string;
+  readonly authToken: string;
+  readonly from: string;
+}): Promise<MessagingProbe> {
+  try {
+    return await askAccount(
+      clientOf(input.accountSid, input.authToken),
+      input.from,
+    );
+  } catch (error: unknown) {
+    return { kind: "failed", reason: redactReason(error) };
+  }
+}
+
 export interface TwilioGatewayOptions {
   readonly db: Database;
   readonly config: Config;
@@ -91,12 +134,7 @@ export class TwilioGateway implements MessageGateway {
       );
     }
 
-    // Twilio's default request timeout is 30 s. A send that hangs that long
-    // holds a `sending` claim across the whole retry ladder, so Waycheck
-    // bounds it well inside the outbox's recovery window.
-    return twilio(credential.twilioAccountSid, authToken, {
-      timeout: TWILIO_REQUEST_TIMEOUT_MS,
-    });
+    return clientOf(credential.twilioAccountSid, authToken);
   }
 
   async sendSms(input: SendSmsInput): Promise<SendSmsResult> {
@@ -179,23 +217,9 @@ export class TwilioGateway implements MessageGateway {
     }
 
     try {
-      const client = await this.#clientFor(credential);
-      const account = await client.api.account.fetch();
-      const numbers = await client.incomingPhoneNumbers.list({
-        phoneNumber: input.from,
-        limit: 1,
-      });
-      return {
-        kind: "answered",
-        accountStatus: account.status,
-        numberFound: numbers.length > 0,
-        smsCapable: numbers[0]?.capabilities.sms === true,
-      };
+      return await askAccount(await this.#clientFor(credential), input.from);
     } catch (error: unknown) {
-      return {
-        kind: "failed",
-        reason: redactReason(error),
-      };
+      return { kind: "failed", reason: redactReason(error) };
     }
   }
 }

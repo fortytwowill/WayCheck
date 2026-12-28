@@ -9,6 +9,7 @@ import {
   WATCHDOG_INTERVAL_DEFAULT_SEC,
   WATCHDOG_INTERVAL_MAX_SEC,
   WATCHDOG_INTERVAL_MIN_SEC,
+  type Config,
 } from "@/server/config";
 import { isPlatformOperator } from "@/server/console/access";
 import {
@@ -29,7 +30,9 @@ import {
   findList,
   setCompanySmsNumber,
 } from "@/server/db/repo/person";
-import { withCompanyScope } from "@/server/db/client";
+import { withCompanyScope, type Database } from "@/server/db/client";
+import { assessMessaging } from "@/server/domain/messaging-health";
+import { probeTwilioAccount } from "@/server/gateway/twilio-gateway";
 
 /**
  * Admin-only Company configuration (`docs/adr/0001` + `SPEC.md` Company
@@ -94,6 +97,31 @@ async function handleGet(request: Request): Promise<Response> {
   });
 }
 
+/**
+ * Why the Company may not take this sending number, or undefined when it may. A
+ * number belongs to one Company, so it must be in the Twilio account being saved:
+ * otherwise an Admin could take one that another Company needs.
+ */
+async function numberRefusal(
+  db: Database,
+  config: Config,
+  companyId: string,
+  body: z.infer<typeof CredentialsBody>,
+): Promise<string | undefined> {
+  if (config.smsProvider !== "twilio") return undefined;
+  const company = await findCompanyById(db, companyId);
+  if (company?.smsNumber === body.twilioFromNumber) return undefined;
+  const probe = await probeTwilioAccount({
+    accountSid: body.twilioAccountSid,
+    authToken: body.twilioAuthToken,
+    from: body.twilioFromNumber,
+  });
+  // Any other fault, such as a suspended account, is the messaging check's to report.
+  return probe.kind === "answered" && probe.numberFound
+    ? undefined
+    : assessMessaging(probe).detail;
+}
+
 async function handlePut(request: Request): Promise<Response> {
   const { config, db } = webContext();
   const access = await consoleGate(request, db, systemClock.now(), ADMIN_ONLY);
@@ -101,6 +129,9 @@ async function handlePut(request: Request): Promise<Response> {
 
   const body = await readJson(request, CredentialsBody);
   if (body instanceof Response) return body;
+
+  const notOwned = await numberRefusal(db, config, access.companyId, body);
+  if (notOwned) return noStoreJson({ error: notOwned }, 400);
 
   const now = systemClock.now();
   // One transaction, so a number taken by another Company between the check
