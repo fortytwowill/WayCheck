@@ -38,3 +38,19 @@
     background-color: var(--mantine-color-body);
   }
 }
+
+/* Phones: a dialog with no text field sits on the bottom edge, where the
+   thumb is. Never for forms: the on-screen keyboard would cover them. */
+@media (max-width: 48em) {
+  .sheetInner {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .sheetContent {
+    flex: 0 0 100%;
+    max-height: 90dvh;
+    border-radius: var(--mantine-radius-lg) var(--mantine-radius-lg) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

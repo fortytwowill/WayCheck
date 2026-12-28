@@ -24,6 +24,7 @@ import { ConsoleHeader } from "@/components/console-header";
 import { PhoneDisclosure } from "@/components/phone-disclosure";
 import { PhoneLink } from "@/components/phone-link";
 import { LoadFailed } from "@/components/load-failed";
+import { LoadingRows } from "@/components/loading-rows";
 import { failureMessage, sendJson } from "@/components/send-json";
 import { useRowActions } from "@/components/use-row-actions";
 import type { PersonRole } from "@/server/db/schema";
@@ -269,7 +270,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
               }}
             />
           ) : (
-            <Text c="dimmed">Loading Travellers…</Text>
+            <LoadingRows label="Loading Travellers" />
           )}
         </Stack>
       </Container>
@@ -624,6 +625,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
         opened={rejecting !== null}
         onClose={() => setRejecting(null)}
         title={`Reject ${rejecting?.name ?? ""}'s enrolment?`}
+        variant="sheet"
       >
         <Stack gap="sm">
           <Text size="sm">
@@ -654,6 +656,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
         opened={removing !== null}
         onClose={() => setRemoving(null)}
         title={`Remove ${removing?.name ?? ""}?`}
+        variant="sheet"
       >
         <Stack gap="sm">
           <Text size="sm">
@@ -685,6 +688,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
         opened={cancelling !== null}
         onClose={() => setCancelling(null)}
         title="Cancel this invitation?"
+        variant="sheet"
       >
         <Stack gap="sm">
           <Text size="sm">

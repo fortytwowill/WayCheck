@@ -1,0 +1,32 @@
+/*
+ * State motion. Decorative entrance or hover easing stops for someone who asked
+ * for less motion; press still answers, only without the scale and the easing.
+ * No animation-duration blanket here: that would also silence feedback the user needs.
+ */
+
+/* Press response for every control Mantine gives theme.activeClassName to
+   (Button, ActionIcon, CloseButton). Fast in, slight overshoot back out. */
+.press {
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.press:active {
+  transform: scale(0.96);
+  transition: transform 80ms ease-out;
+}
+
+fieldset:disabled .press:active {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Pressing is a state change, so it stays; the scale and the easing go. */
+  .press,
+  .press:active {
+    transition: none;
+  }
+
+  .press:active {
+    transform: translateY(1px);
+  }
+}

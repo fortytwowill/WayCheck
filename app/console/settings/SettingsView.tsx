@@ -1,11 +1,12 @@
 "use client";
 
-import { Container, Stack, Text } from "@mantine/core";
+import { Container, Stack } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useCallback, useEffect, useState } from "react";
 
 import { ConsoleHeader } from "@/components/console-header";
 import { LoadFailed } from "@/components/load-failed";
+import { LoadingRows } from "@/components/loading-rows";
 import { failureMessage, sendJson } from "@/components/send-json";
 
 import { ContactListCard } from "./ContactListCard";
@@ -77,7 +78,7 @@ export function SettingsView() {
                 }}
               />
             ) : (
-              <Text c="dimmed">Loading settings…</Text>
+              <LoadingRows label="Loading settings" />
             )}
           </Stack>
         </Stack>

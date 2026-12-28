@@ -26,8 +26,9 @@ The audience is Monitors, Approvers and Admins, often on a phone and sometimes u
 | Page background | `#ffffff` | `#242424` | Mantine; repeated in `app/global-error.tsx` |
 | Card background | `#ffffff` | `#2e2e2e` | Comment in `src/theme.ts` |
 | Text | `#000000` | `#c9c9c9` | Mantine; repeated in `app/global-error.tsx` |
-| Secondary text | `#6c757d` | `#b8b8b8` | `src/theme.ts` |
-| Error text | `#e03131` | `#ff6b6b` | `red` shades 8 and 5, `src/theme.ts` |
+| Secondary text | `#5c636a` | `#b8b8b8` | `src/theme.ts` (6.09:1 on white; 6.85:1 on `#2e2e2e`) |
+| Placeholder | `#5c636a` | `#969696` | `src/theme.ts` (4.59:1 on `#2e2e2e`) |
+| Error text | `#af2525` | `#ff6b6b` | `src/theme.ts` (4.51:1 light; 4.89:1 dark) |
 | Destructive button | `#e03131` | `#e03131` | `red`, shade 8 |
 | Success button and healthy icon | `#2f9e44` | `#2f9e44` | `green`, shade 8 |
 | Warning icon | `#e67700` | `#e67700` | `yellow`, shade 9, `src/components/board-status-icon.tsx` |
@@ -71,7 +72,7 @@ Both fonts load through `next/font/google` in `app/layout.tsx`. On a touch scree
 ## Corners and spacing
 
 - Radius `md`, 8 px (Mantine), on buttons, cards, text fields and selects.
-- Spacing scale (Mantine): 10, 12, 16, 20 and 32 px for `xs` to `xl`.
+- Spacing scale: 8, 12, 16, 24 and 32 px for `xs` to `xl` (`sm`, `md` and `xl` are Mantine defaults).
 - Page widths: Console pages use the `lg` container. Travellers content is at most 960 px wide, Settings 760 px, error pages 420 px and sign-in 380 px.
 - The one layout breakpoint is `sm`, 768 px.
 - Pages keep clear of phone notches with safe-area insets.
@@ -104,6 +105,42 @@ Both fonts load through `next/font/google` in `app/layout.tsx`. On a touch scree
 | Missing page or crash | Logo with the check mark replaced by a dashed outline |
 
 The full list of screens for each state is in [FLOW.md](FLOW.md).
+
+## Family rules
+
+Shared by iCTRL, Waycheck, WrenchIO and SafeOps. A difference from a rule is listed under "Deliberate differences".
+
+1. **Primary colour.** Mantine blue 8, `#1971c2`, in light and dark. White text on it measures 5.02:1.
+2. **Text contrast.** Every text colour measures at least 4.5:1 on the surface it sits on. That includes grey secondary text, placeholders, error text and the words in coloured badges.
+3. **Spacing.** 8, 12, 16, 24, 32 px.
+4. **Corners.** 8 px.
+5. **Icons.** lucide only. No emoji.
+6. **Fonts.** Outfit for text, JetBrains Mono for codes. The app serves them itself.
+7. **Buttons.** One filled blue action per view. Other actions are outlined (`default`). A delete trigger is quiet red (light or subtle); its confirm button is filled red. Cancel sits left of confirm.
+8. **Confirmations.** A confirmation with no text field sits on the bottom edge on phones. A form never does.
+9. **Target size.** On a touch screen every control is at least 44 px and field text is 16 px. With a mouse nothing is under 24 px.
+10. **Headings.** One `h1` per page, drawn at 26 px, weight 600, plain colour. Sections are `h2` at 18 px. The gradient is for the wordmark and the 404 number only.
+11. **Phones.** A list is cards or blocks, not a table that scrolls sideways. Navigation is a bottom tab bar plus a menu.
+12. **Toasts.** Bottom right, above the tab bar. A red toast stays until closed. Green and yellow toasts close themselves.
+13. **Saved.** A form that stays on screen confirms on its own Save button: a check and "Saved" for 2 s. A dialog that closes confirms with a green toast.
+14. **Lists.** Loading shows placeholder rows. Empty shows one sentence and the first action. A failed load shows the reason and "Try again".
+15. **Status.** A badge with a colour and a word. Never colour alone.
+16. **Capitals.** Sentence case for labels, buttons and titles. Product names and glossary terms keep their capitals.
+17. **Lines.** Field edges measure at least 3:1. Other lines stay light.
+18. **Motion.** 150 to 220 ms, ease-out, only to show a change of state. Reduced motion is respected.
+19. **Disabled.** A submit button is not disabled for missing input; the form says what is missing. Applies to new forms.
+20. **Forms.** One column on phones. Two columns only on wide screens, for long forms.
+21. **Style name.** "Swiss-leaning soft minimal: strict grid, one sans, one blue accent, borders not shadows."
+22. **Choices.** Up to five options are shown side by side (segmented control or radios). Six to fifteen use a dropdown. A longer list can be searched by typing. Applies to new forms.
+
+### Not yet met
+
+5, 11, 13, 17
+
+### Deliberate differences
+
+- A dialog closes at once, with no exit motion.
+- English only.
 
 ## Open questions
 
