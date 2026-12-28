@@ -1,7 +1,11 @@
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetConfigCache } from "@/server/config";
+import {
+  INVITATIONS_PER_COMPANY_MAX,
+  INVITATIONS_PER_PERSON_MAX,
+  resetConfigCache,
+} from "@/server/config";
 import { openContact } from "@/server/crypto/field-seal";
 import { getDb, runWithCompanyContext } from "@/server/db/client";
 import { resolveBoardAccess } from "@/server/console/access";
@@ -753,6 +757,30 @@ describe("the routes", () => {
     ]);
     expect(body.submitted).toHaveLength(0);
     expect(body.travellers).toHaveLength(1);
+  });
+
+  // protects: an Admin cannot make Waycheck text or email one person, or the whole world, without end
+  // fails_when: a sixth invitation in an hour goes to one number or email, or a hundred and first to anybody
+  // no_claim: the counts are kept by one web process and start again with it
+  it("limits invitations to one person and for the whole Company", async () => {
+    const send = async (body: object) =>
+      (await post("admin-token", { role: "traveller", ...body })).status;
+    const toOne: number[] = [];
+    for (let i = 0; i <= INVITATIONS_PER_PERSON_MAX; i += 1) {
+      toOne.push(await send({ phone: "403 555 0121" }));
+    }
+    expect(toOne).toEqual([
+      ...Array<number>(INVITATIONS_PER_PERSON_MAX).fill(201),
+      429,
+    ]);
+    expect(await invitationRows()).toHaveLength(INVITATIONS_PER_PERSON_MAX);
+
+    const toMany: number[] = [];
+    const left = INVITATIONS_PER_COMPANY_MAX - INVITATIONS_PER_PERSON_MAX;
+    for (let i = 0; i <= left; i += 1) {
+      toMany.push(await send({ email: `person${String(i)}@example.com` }));
+    }
+    expect(toMany).toEqual([...Array<number>(left).fill(201), 429]);
   });
 
   // protects: an Approver's Travellers list names and numbers Travellers only
