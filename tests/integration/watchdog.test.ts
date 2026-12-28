@@ -590,9 +590,9 @@ describe("Degraded Mode and its recovery reach the Admins", () => {
     ]);
   });
 
-  // protects: one Company's underway lookup failure does not stop announcements for other Companies, and the notice says coverage was incomplete
-  // fails_when: the cycle aborts, the reachable Company's Traveller is not texted, or the email claims every Company was checked
-  it("still announces checked Companies and warns when one Company lookup fails", async () => {
+  // protects: each Company's Admins read about their own Journeys only, and are told when theirs could not be looked up
+  // fails_when: an email counts another Company's Journeys, one failed lookup stops the other Company's texts, or the failed Company is told its Travellers were texted
+  it("tells each Company about its own Journeys, and says so when a lookup fails", async () => {
     await seedAdmins();
     const [second] = await harness.db
       .insert(company)
@@ -605,9 +605,37 @@ describe("Degraded Mode and its recovery reach the Admins", () => {
       .returning();
     if (!second)
       throw new Error("fixture: the second Company insert returned no row");
+    await harness.db.insert(authOrganization).values({
+      id: second.id,
+      name: "Second Co",
+      slug: "second-co",
+      createdAt: NOW,
+    });
+    await harness.db.insert(authUser).values({
+      id: "auth-second",
+      name: "Second Admin",
+      email: "second@example.com",
+      createdAt: NOW,
+      updatedAt: NOW,
+    });
+    await harness.db.insert(authMember).values({
+      id: "member-second",
+      organizationId: second.id,
+      userId: "auth-second",
+      role: "admin",
+      createdAt: NOW,
+    });
     await underwayJourney();
-    await beatSecondsAgo(600);
+    const emailTo = (to: string) =>
+      harness.mailer.sent.filter((m) => m.to === to).at(-1)?.text;
 
+    await beatSecondsAgo(600);
+    await runWatchdogCycle(deps);
+    expect(emailTo("a@example.com")).toContain("Journeys underway: 1\n");
+    expect(emailTo("second@example.com")).toContain("Journeys underway: 0\n");
+
+    await harness.db.delete(messageLog);
+    await harness.db.delete(outage);
     const original = watchdogRepo.findUnderwayJourneys;
     const spy = vi
       .spyOn(watchdogRepo, "findUnderwayJourneys")
@@ -616,22 +644,23 @@ describe("Degraded Mode and its recovery reach the Admins", () => {
           throw new Error("simulated Company lookup failure");
         return original(exec, companyId);
       });
-
     try {
       await runWatchdogCycle(deps);
+      expect(await outbound("degraded_mode_traveller")).toHaveLength(1);
+      expect(emailTo("a@example.com")).toContain("have been texted");
+      expect(emailTo("a@example.com")).not.toContain("could not");
+      expect(emailTo("second@example.com")).toContain(
+        "could not look up your Journeys",
+      );
+
+      await beatSecondsAgo(0);
+      await runWatchdogCycle(deps);
+      expect(emailTo("second@example.com")).toMatch(
+        /monitoring is working again.*could not look up your Journeys/is,
+      );
     } finally {
       spy.mockRestore();
     }
-
-    expect(await outbound("degraded_mode_traveller")).toHaveLength(1);
-    const email = harness.mailer.sent.find(
-      (m) =>
-        m.subject === "Waycheck is in Degraded Mode: monitoring is interrupted",
-    );
-    expect(email?.text).toContain("Could not check 1 Company;");
-    expect(email?.text).toContain(
-      "Travellers on the road and their Monitors have been texted for the Companies checked.",
-    );
   });
 
   // protects: an outage with no Admin to email is logged at error, so the silence is visible

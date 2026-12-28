@@ -619,44 +619,47 @@ export function undeliveredAlertEmail(input: UndeliveredAlertInput): EmailBody {
 }
 
 /**
- * The Degraded Mode email to every Admin. An Admin has an email address and no
+ * The Degraded Mode email to a Company's Admins. An Admin has an email address and no
  * phone, so the platform's notices reach them as mail.
  */
 export function degradedModeEmail(input: {
   readonly since: Date;
   readonly reasons: string;
-  readonly journeysUnderway: number;
-  readonly companiesNotChecked?: number;
+  /** The Company's own. Null when they could not be looked up. */
+  readonly journeysUnderway: number | null;
 }): EmailBody {
   return {
     subject: "Waycheck is in Degraded Mode: monitoring is interrupted",
     text:
       `Waycheck found itself unhealthy at ${input.since.toISOString()}.\n\n` +
       `What it found: ${input.reasons}\n` +
-      `Journeys underway: ${String(input.journeysUnderway)}\n` +
-      (input.companiesNotChecked
-        ? `Could not check ${String(input.companiesNotChecked)} ${input.companiesNotChecked === 1 ? "Company" : "Companies"}; their Travellers may not have been texted.\n\n`
-        : "\n") +
-      "Travellers on the road and their Monitors have been texted for the Companies checked. No Journey can start " +
-      "until monitoring is restored. Check the worker process and the database.",
+      (input.journeysUnderway === null
+        ? `${NOT_LOOKED_UP}\n\n`
+        : `Journeys underway: ${String(input.journeysUnderway)}\n\n` +
+          "Your Travellers on the road and their Monitors have been texted. ") +
+      "No Journey can start until monitoring is restored. Check the worker process and the database.",
   };
 }
 
-/** The recovery email to every Admin, `SPEC.md` Reliability 4. */
+const NOT_LOOKED_UP =
+  "Waycheck could not look up your Journeys, so your Travellers and Monitors may not have been texted.";
+
+/** The recovery email to a Company's Admins, `SPEC.md` Reliability 4. */
 export function monitoringRestoredEmail(input: {
   readonly startedAt: Date;
   readonly endedAt: Date;
-  readonly companiesNotChecked?: number;
+  /** Whether the Company's Journeys could be looked up. */
+  readonly wasChecked: boolean;
 }): EmailBody {
   return {
     subject: "Waycheck monitoring is restored",
     text:
       "Monitoring is working again. " +
       `The interruption lasted from ${input.startedAt.toISOString()} to ${input.endedAt.toISOString()}. ` +
-      (input.companiesNotChecked
-        ? `Could not check ${String(input.companiesNotChecked)} ${input.companiesNotChecked === 1 ? "Company" : "Companies"}; their Travellers may not have been texted. `
-        : "") +
-      "Travellers and Monitors have been texted for the Companies checked. Journeys can start again.",
+      (input.wasChecked
+        ? "Your Travellers and Monitors have been texted."
+        : NOT_LOOKED_UP) +
+      " Journeys can start again.",
   };
 }
 
