@@ -1362,7 +1362,7 @@ export const bugReport = pgTable(
     reporterUserId: text("reporter_user_id").references(() => authUser.id, {
       onDelete: "set null",
     }),
-    /** Raw client IP, for the rate limit and for tracing a flood. */
+    /** The client IP, or its /64 for IPv6, for the rate limit and for tracing a flood. */
     ipAddress: text("ip_address").notNull(),
     createdAt,
   },

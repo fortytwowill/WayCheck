@@ -406,6 +406,11 @@ const WATCHDOG_DEFAULTS = {
  */
 export const BUG_REPORT_RATE_LIMIT_MAX = 5;
 export const BUG_REPORT_RATE_WINDOW_MIN = 10;
+/**
+ * Reports a day from everybody together. Each may carry 2.7 MiB and sends one
+ * email, so this bounds the shared database and the operator's inbox.
+ */
+export const BUG_REPORT_DAILY_LIMIT_MAX = 100;
 export const BUG_REPORT_SCREENSHOT_MAX_BYTES = 2 * 1024 * 1024;
 /** Longest description a bug report may carry; the form and the API both enforce it. */
 export const BUG_REPORT_DESCRIPTION_MAX_CHARS = 2000;
