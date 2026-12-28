@@ -1,4 +1,6 @@
-import { and, asc, eq } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+
+import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_SEND_ATTEMPTS, resetConfigCache } from "@/server/config";
@@ -43,9 +45,11 @@ import {
   acknowledgeMonitorAlert,
   advanceMonitorAlert,
   handleAlertDeliveryReceipt,
+  removeMonitor,
 } from "@/server/monitor-alerts";
 
 import { POST as alertAckRoute } from "../../app/api/console/journeys/[journeyId]/alerts/[alertId]/acknowledge/route";
+import { DELETE as removeContact } from "../../app/api/console/contacts/route";
 import { POST as journeyAckRoute } from "../../app/api/console/journeys/[journeyId]/acknowledge/route";
 import {
   createHarness,
@@ -668,6 +672,170 @@ describe("the transport ladder", () => {
       gina.id,
       gina.id,
     ]);
+  });
+
+  // protects: a Monitor removed in Settings stops being the Monitor of live Journeys: an open alert moves to the next person at once, later alerts go to the new Monitor, and the removed person's ACK stops nothing
+  // fails_when: the removed person can still acknowledge, is still the Journey's Monitor, gets the next alert, or the waiting alert stays with them
+  // no_claim: cannot call back a text that was already delivered to them
+  it("hands a removed Monitor's Journeys and waiting alerts to the next Monitor", async () => {
+    await seedConsoleUser("admin", "admin");
+    const frankie = await addFallback(2, "Frankie");
+    const gina = await addFallback(3, "Gina");
+    const { journey: active, alert, firstMessage } = await issueMissedCheckIn();
+    await send(firstMessage.id);
+    await deliverReceipt(firstMessage.id, "delivered");
+
+    const removed = await removeContact(
+      new Request(
+        `http://localhost/api/console/contacts?ladder=monitor&personId=${fixture.monitor.id}`,
+        {
+          method: "DELETE",
+          headers: {
+            cookie: sessionCookie("admin"),
+            origin: "http://localhost",
+          },
+        },
+      ),
+    );
+    expect(removed.status).toBe(200);
+
+    const [handed] = await harness.db
+      .select()
+      .from(journey)
+      .where(eq(journey.id, active.id));
+    expect(handed?.monitorId).toBe(frankie.id);
+    const toFrankie = await latestAttempt(alert.id);
+    expect(toFrankie).toMatchObject({
+      personId: frankie.id,
+      channel: "sms",
+      monitorAlertStep: 2,
+    });
+    expect(harness.enqueued).toContainEqual(
+      expect.objectContaining({
+        queue: "message.send",
+        payload: { messageId: toFrankie.id },
+      }),
+    );
+
+    const ack = async (phone: string) => {
+      sid += 1;
+      return handleInbound(harness.deps, {
+        to: fixture.company.smsNumber,
+        from: phone,
+        body: "ACK",
+        providerSid: `SM-removed-${String(sid)}`,
+      });
+    };
+    expect(await ack(fixture.monitor.phone)).toEqual({
+      handled: false,
+      reason: "no_pending_monitor_alert",
+    });
+    expect((await alertById(alert.id)).acknowledgedAt).toBeNull();
+
+    const incident = await issueIncidentAlert(active);
+    expect(incident.firstMessage.personId).toBe(frankie.id);
+
+    // Frankie does not answer: Gina is next, and nobody is asked twice.
+    for (let i = 0; i < 3; i += 1) await exhaustTransport(alert.id);
+    expect((await latestAttempt(alert.id)).personId).toBe(gina.id);
+  });
+
+  // protects: an alert still addressed to somebody who is off the list, as when it was opened during the removal, is not theirs to stop
+  // fails_when: the ACK of a person who is not on the Monitor list acknowledges the alert
+  // no_claim: does not cover the hand-over (test above)
+  it("takes no ACK from a person who is not on the Monitor list", async () => {
+    await addFallback(2, "Frankie");
+    const { alert, firstMessage } = await issueMissedCheckIn();
+    await send(firstMessage.id);
+    await removeFromList(
+      harness.db,
+      fixture.company.id,
+      "monitor",
+      fixture.monitor.id,
+    );
+
+    expect(
+      await handleInbound(harness.deps, {
+        to: fixture.company.smsNumber,
+        from: fixture.monitor.phone,
+        body: "ACK",
+        providerSid: "SM-off-list",
+      }),
+    ).toEqual({ handled: false, reason: "no_pending_monitor_alert" });
+    expect((await alertById(alert.id)).acknowledgedAt).toBeNull();
+  });
+
+  // protects: a Journey declared while its Monitor is being removed never keeps the removed person
+  // fails_when: the declaration does not wait for the removal, and stores the person it read before
+  // no_claim: covers the removal committing first; the other order is the hand-over test
+  it("gives a Journey declared during a removal to the Monitor who is left", async () => {
+    const frankie = await addFallback(2, "Frankie");
+    let declaring: ReturnType<typeof handleInbound> | undefined;
+    await harness.db.transaction(async (tx) => {
+      await removeMonitor(
+        { tx, enqueue: harness.deps.enqueue, log: harness.log, now: NOW },
+        fixture.company.id,
+        fixture.monitor.id,
+      );
+      declaring = handleInbound(harness.deps, {
+        to: fixture.company.smsNumber,
+        from: fixture.traveller.phone,
+        body: "JOURNEY",
+        providerSid: "SM-declared-during-removal",
+      });
+      declaring.catch(() => undefined);
+      // Commit only once the declaration is waiting for the list.
+      await vi.waitFor(async () => {
+        const [row] = await harness.db.execute<{ waiting: number }>(
+          sql`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        expect(row?.waiting).toBe(1);
+      });
+    });
+
+    expect((await declaring)?.handled).toBe(true);
+    const [declared] = await harness.db.select().from(journey);
+    expect(declared?.monitorId).toBe(frankie.id);
+  });
+
+  // protects: at deploy, live Journeys whose Monitor was removed earlier go to the Monitor at the top of the list
+  // fails_when: one keeps the removed person, or a Journey that is finished or whose Monitor is still listed is changed
+  // no_claim: does not move an alert already waiting on the removed person; its own timer does
+  it("the migration hands over Journeys whose Monitor was removed before it", async () => {
+    const frankie = await addFallback(2, "Frankie");
+    const second = await addTraveller("Second", "+14035550301");
+    const orphaned = await underwayJourney();
+    const finished = await underwayJourney({ state: "arrived" });
+    const listed = await underwayJourney({ monitorId: frankie.id }, second.id);
+    await addFallback(3, "Gina");
+    await removeFromList(
+      harness.db,
+      fixture.company.id,
+      "monitor",
+      fixture.monitor.id,
+    );
+    // Frankie stays listed, below Gina, who is now the Monitor.
+    const [gina] = await harness.db
+      .select()
+      .from(person)
+      .where(eq(person.name, "Gina"));
+    await reorderList(harness.db, fixture.company.id, "monitor", [
+      gina!.id,
+      frankie.id,
+    ]);
+
+    await harness.db.execute(
+      sql.raw(
+        readFileSync("drizzle/0055_reassign_removed_monitors.sql", "utf8"),
+      ),
+    );
+
+    const rows = await harness.db.select().from(journey);
+    const monitorOf = (id: string) =>
+      rows.find((row) => row.id === id)?.monitorId;
+    expect(monitorOf(orphaned.id)).toBe(gina!.id);
+    expect(monitorOf(finished.id)).toBe(fixture.monitor.id);
+    expect(monitorOf(listed.id)).toBe(frankie.id);
   });
 
   // protects: an empty Fallback list exhausts with `undelivered`, queues exactly one notification, and emails Admin plus operator once

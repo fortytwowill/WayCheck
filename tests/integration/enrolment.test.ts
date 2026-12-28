@@ -1121,5 +1121,9 @@ describe("inviting a Monitor or an Approver", () => {
     expect(await membershipsFor("casey@example.com")).toEqual([
       { role: "monitor" },
     ]);
+    // The browser signed in before the removal stays out: access given again starts with a new sign-in.
+    expect(
+      await resolveBoardAccess(harness.db, "casey-token", now),
+    ).toMatchObject({ allowed: false, reason: "no_session" });
   });
 });

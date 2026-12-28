@@ -480,7 +480,7 @@ stays `ready`, so START works as soon as monitoring is back.
 
 What is still to build is in `docs/planning/IMPLEMENTATION-PLAN.md`. These behaviours are easy to miss when reading the code:
 
-- A Journey keeps the Monitor it was declared with. Moving someone else to the top of the Monitor list changes the Monitor of Journeys declared afterwards, not of ones already underway: their alerts still go to the original Monitor first, then to everyone else on the list in order.
+- A Journey keeps the Monitor it was declared with. Moving someone else to the top of the Monitor list changes the Monitor of Journeys declared afterwards, not of ones already underway: their alerts still go to the original Monitor first, then to everyone else on the list in order. Removing a Monitor from the list is different (`removeMonitor`): their live Journeys go to the person now at the top, an alert waiting on them moves to the next person not yet asked, and their `ACK` stops nothing. The Traveller is not told that their Monitor changed.
 - The `messaging.check` probe has been seen to fail and recover against a real Twilio account (2026-12-25, issue #61).
 - Older inbound `message_log` rows have a null `journey_id` and do not appear on a timeline. They are not backfilled.
 - `src/server/domain/phone.ts` accepts `+1` North American Numbering Plan numbers only.

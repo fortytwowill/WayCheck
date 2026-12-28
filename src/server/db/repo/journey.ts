@@ -287,3 +287,23 @@ export async function findJourneyParties(
 
   return row;
 }
+
+/** Gives every live Journey of one Monitor to another. */
+export async function reassignMonitor(
+  exec: Executor,
+  companyId: string,
+  from: string,
+  to: string,
+  now: Date,
+): Promise<void> {
+  await exec
+    .update(journey)
+    .set({ monitorId: to, updatedAt: now })
+    .where(
+      and(
+        eq(journey.companyId, companyId),
+        eq(journey.monitorId, from),
+        inArray(journey.state, [...ACTIVE_STATES]),
+      ),
+    );
+}
