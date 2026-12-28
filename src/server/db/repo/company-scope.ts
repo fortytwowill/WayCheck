@@ -131,12 +131,3 @@ export async function consoleMembershipForUser(
     ? { organizationId: row.organization_id, role: row.role }
     : undefined;
 }
-
-export async function allAdminEmails(
-  exec: Executor,
-): Promise<readonly string[]> {
-  const rows = await exec.execute<{ email: string }>(
-    sql`select email from app.admin_emails()`,
-  );
-  return rows.map((row) => row.email);
-}

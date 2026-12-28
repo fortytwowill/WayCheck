@@ -160,7 +160,7 @@ The Monitor sets a later arrival and a reason. It applies at once: new Check-ins
 
 ### Degraded Mode
 
-The Watchdog checks every 60 seconds by default. When the worker's heartbeat is older than 90 seconds or a job is more than 5 minutes overdue, it opens an outage, texts every Traveller underway and their Monitor, and emails every Admin. START is refused until recovery. A second text and email follow recovery. If the database itself is down, Waycheck can send nothing; the Watchdog stops pinging the dead-man URL so an outside service can raise the alarm.
+The Watchdog checks every 60 seconds by default. When the worker's heartbeat is older than 90 seconds or a job is more than 5 minutes overdue, it opens an outage, texts every Traveller underway and their Monitor, and emails each Company's Admins about their own Journeys. START is refused until recovery. A second text and email follow recovery. If the database itself is down, Waycheck can send nothing; the Watchdog stops pinging the dead-man URL so an outside service can raise the alarm.
 
 ### Words Waycheck does not act on
 
