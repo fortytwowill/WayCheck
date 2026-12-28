@@ -8,6 +8,7 @@ import {
   WATCHDOG_PROCESS,
   WORKER_PROCESS,
 } from "@/server/db/repo/watchdog";
+import { listCompanyIds } from "@/server/db/repo/company-scope";
 import * as watchdogRepo from "@/server/db/repo/watchdog";
 import {
   authMember,
@@ -15,6 +16,7 @@ import {
   authUser,
   company,
   journey,
+  person,
   messageLog,
   outage,
   type Journey,
@@ -709,4 +711,85 @@ describe("Degraded Mode and its recovery reach the Admins", () => {
       });
     }
   }
+});
+
+describe("Companies sharing the Watchdog", () => {
+  // protects: a Company whose texts hang does not hold up another Company's Degraded Mode warning
+  // fails_when: the other Company's Traveller is texted only after the hanging texts give up
+  // no_claim: the gateway is a stand-in; more than eight hanging texts at once still delay the rest
+  it("texts one Company while another Company's gateway hangs", async () => {
+    const [second] = await harness.db
+      .insert(company)
+      .values({
+        name: "Second Co",
+        timeZone: "America/Edmonton",
+        smsNumber: "+14035550199",
+      })
+      .returning();
+    const people = await harness.db
+      .insert(person)
+      .values([
+        {
+          companyId: second!.id,
+          name: "Sam Second",
+          phone: "+14035550191",
+          role: "traveller",
+          consent: "granted",
+        },
+        {
+          companyId: second!.id,
+          name: "Max Monitor",
+          phone: "+14035550192",
+          role: "monitor",
+          consent: "granted",
+        },
+      ])
+      .returning();
+    const first = await underwayJourney();
+    await harness.db.insert(journey).values({
+      companyId: second!.id,
+      travellerId: people.find((p) => p.role === "traveller")!.id,
+      monitorId: people.find((p) => p.role === "monitor")!.id,
+      state: "underway",
+      startPoint: "Banff",
+      destination: "Jasper",
+      plannedDeparture: first.plannedDeparture,
+      expectedArrival: first.expectedArrival,
+      handsFree: true,
+      startedAt: first.startedAt,
+    });
+    await beatSecondsAgo(600);
+
+    let release!: () => void;
+    const hanging = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const reached = new Set<string>();
+    const send = harness.gateway.sendSms.bind(harness.gateway);
+    const cycle = (hangs: string) =>
+      runWatchdogCycle({
+        ...deps,
+        gateway: {
+          placeCall: harness.gateway.placeCall.bind(harness.gateway),
+          probe: harness.gateway.probe.bind(harness.gateway),
+          sendSms: async (input) => {
+            if (input.companyId === hangs) await hanging;
+            reached.add(input.companyId);
+            return send(input);
+          },
+        },
+      });
+    // Whichever Company comes first in the list is the one that hangs.
+    const [firstId] = await listCompanyIds(harness.db);
+    const other = firstId === second!.id ? fixture.company.id : second!.id;
+
+    const running = cycle(firstId!);
+    try {
+      await vi.waitFor(() => expect([...reached]).toEqual([other]), 3000);
+    } finally {
+      release();
+      await running;
+    }
+    expect(harness.gateway.sent).toHaveLength(4);
+  });
 });
