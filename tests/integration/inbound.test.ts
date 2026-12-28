@@ -84,6 +84,17 @@ describe("texts that are still waiting to be sent", () => {
     expect(harness.enqueued).toHaveLength(30);
   });
 
+  // protects: a Monitor's ACK with no alert waiting is answered under the same limit as any other text
+  // fails_when: the thirty-first unsent answer is queued
+  // no_claim: an ACK that stops an alert is always answered (monitor-alert.test.ts)
+  it("stops answering a Monitor's needless ACKs once thirty are unsent", async () => {
+    for (let i = 0; i < 35; i += 1) {
+      await inbound(fixture.monitor.phone, "ACK");
+    }
+
+    expect(harness.enqueued).toHaveLength(30);
+  });
+
   it("stops answering every phone of a Company with sixty unsent texts", async () => {
     await backlog(fixture.monitor.id, 60);
 

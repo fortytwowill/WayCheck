@@ -9,7 +9,7 @@ import {
 } from "../domain/messages";
 import type { PendingJob } from "../jobs/queues";
 import { acknowledgeMonitorAlert } from "../monitor-alerts";
-import { queueText } from "../outbox";
+import { queueReply, queueText } from "../outbox";
 import type { InboundResult } from "./handle-inbound";
 
 /**
@@ -88,7 +88,7 @@ export async function handleMonitorAck(
   ctx.deps.log.info("monitor ACK text did not acknowledge an alert", {
     personId: ctx.monitor.id,
   });
-  await queueText(
+  await queueReply(
     ctx.exec,
     ctx.jobs,
     {
@@ -99,6 +99,7 @@ export async function handleMonitorAck(
       dedupeKey: `not_recognized:${ctx.inboundId}`,
     },
     ctx.now,
+    ctx.deps.log,
   );
   return { handled: false, reason: "no_pending_monitor_alert" };
 }
