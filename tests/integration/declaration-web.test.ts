@@ -1,6 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { DECLARATION_PLAN_RATE_LIMIT_MAX } from "@/server/config";
 import { sealCredential } from "@/server/crypto/credentials";
 import { upsertCredentialFields } from "@/server/db/repo/credential";
 import { journey, messageLog, type Journey } from "@/server/db/schema";
@@ -340,4 +341,27 @@ describe("the Routes on the form", () => {
       expect(row.routeOffer).toBeNull();
     },
   );
+});
+
+describe("the Route lookup limit", () => {
+  // protects: each Route lookup is a paid call on the Company's key, so one Traveller gets a fixed number in a window
+  // fails_when: ending the declaration and opening another starts the count again
+  // no_claim: does not cover a restart of the web process, which forgets the count
+  it("counts a Traveller's lookups across declarations", async () => {
+    const planned: string[] = [];
+    for (let i = 0; i <= DECLARATION_PLAN_RATE_LIMIT_MAX; i += 1) {
+      await text("JOURNEY");
+      const token = /\/journey\/([\w.-]+)/.exec(
+        (await sentBodies()).at(-1) ?? "",
+      )?.[1];
+      planned.push(
+        (await planWebDeclaration(harness.deps, token ?? "", PLAN)).kind,
+      );
+      await text("ABORT");
+    }
+    expect(planned).toEqual([
+      ...Array<string>(DECLARATION_PLAN_RATE_LIMIT_MAX).fill("routes"),
+      "invalid",
+    ]);
+  });
 });
