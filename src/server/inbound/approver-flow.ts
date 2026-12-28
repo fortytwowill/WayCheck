@@ -3,7 +3,12 @@ import {
   decideApproval,
   type ApprovalSubject,
 } from "../approval-flow";
-import { listPendingApprovalsAskedOf } from "../db/repo/approval";
+import { addMinutes } from "../clock";
+import { APPROVAL_LATE_ANSWER_HOURS } from "../config";
+import {
+  listPendingApprovalsAskedOf,
+  missedAnApproval,
+} from "../db/repo/approval";
 import { findJourneyParties, type JourneyParties } from "../db/repo/journey";
 import type { Executor } from "../db/client";
 import { linkInboundToJourney } from "../db/repo/message-log";
@@ -59,8 +64,18 @@ export async function routeApproverText(input: ApproverText): Promise<boolean> {
     return true;
   }
   // A number that names nothing waiting decides nothing, even with one Approval left.
-  const decision =
-    answer && (named || answer.reference === null) ? answer : null;
+  // Nor does an answer without one that may be late, and meant for an Approval that has ended.
+  const isBare = answer?.reference === null;
+  const isClear =
+    named !== undefined ||
+    (isBare &&
+      !(await missedAnApproval(
+        exec,
+        company.id,
+        approver.id,
+        addMinutes(now, -APPROVAL_LATE_ANSWER_HOURS * 60),
+      )));
+  const decision = isClear ? answer : undefined;
 
   await linkInboundToJourney(exec, input.inboundId, pending.journeyId, now);
 
@@ -99,11 +114,16 @@ export async function routeApproverText(input: ApproverText): Promise<boolean> {
       `approval_answer_ack:${pending.id}`,
     );
   } else {
+    const reminder = repromptBody(
+      subject,
+      parties,
+      company.timeZone,
+      pending.reference,
+    );
     await send(
       "approval_reprompt",
-      notRecognized(
-        repromptBody(subject, parties, company.timeZone, pending.reference),
-      ),
+      // A bare YES or NO was understood; it just does not say which one.
+      isBare ? reminder : notRecognized(reminder),
       `approval_reprompt:${input.inboundId}`,
     );
   }
