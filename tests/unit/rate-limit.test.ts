@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clientAddress, trustedClientIp } from "@/server/client-ip";
+import { callerKey, clientAddress, trustedClientIp } from "@/server/client-ip";
 import { createRateLimiter } from "@/server/rate-limit";
 
 /**
@@ -62,5 +62,23 @@ describe("clientAddress", () => {
       clientAddress(request({ "x-waycheck-proxy-secret": SECRET }), SECRET)
         .kind,
     ).toBe("missing");
+  });
+});
+
+// protects: a per-caller limit sees one IPv6 network as one caller however its addresses are written, and leaves IPv4 callers apart
+// fails_when: two spellings of one /64 count apart, two networks or two IPv4 addresses count together
+// no_claim: a caller with several networks still has several keys
+describe("callerKey", () => {
+  it.each([
+    ["2001:db8:0:1::5", "2001:db8:0:1::/64"],
+    ["2001:0DB8:0000:0001:ffff:1:2:3", "2001:db8:0:1::/64"],
+    ["2001:db8:0:2::5", "2001:db8:0:2::/64"],
+    ["::1", "0:0:0:0::/64"],
+    ["fe80::1%eth0", "fe80:0:0:0::/64"],
+    ["::ffff:198.51.100.7", "198.51.100.7"],
+    ["198.51.100.7", "198.51.100.7"],
+    ["unknown", "unknown"],
+  ])("%s counts as %s", (ip, key) => {
+    expect(callerKey(ip)).toBe(key);
   });
 });

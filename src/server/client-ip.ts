@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { isIPv6 } from "node:net";
 
 /**
  * Who sent a request, as far as this process can know. A Route Handler does not
@@ -42,4 +43,29 @@ export function trustedClientIp(
 ): string | undefined {
   const address = clientAddress(request, proxySecret);
   return address.kind === "trusted" ? address.ip : undefined;
+}
+
+/**
+ * What a per-caller limit counts by. One IPv6 subscriber holds at least a whole
+ * /64 and can send from any address in it, so the network is the caller. An IPv4
+ * address written as IPv6 is that IPv4 address.
+ */
+export function callerKey(ip: string): string {
+  const [address = ip] = ip.split("%");
+  if (!isIPv6(address)) return ip;
+  // The URL parser writes every IPv6 address one way: hex groups, one `::`.
+  const canonical = new URL(`http://[${address}]`).hostname.slice(1, -1);
+  const [head = "", tail = ""] = canonical.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const zeros = Array<string>(8 - left.length - right.length).fill("0");
+  const groups = [...left, ...zeros, ...right];
+  if (groups.slice(0, 6).join(":") === "0:0:0:0:0:ffff") {
+    return groups
+      .slice(6)
+      .map((group) => parseInt(group, 16))
+      .flatMap((value) => [value >> 8, value & 255])
+      .join(".");
+  }
+  return `${groups.slice(0, 4).join(":")}::/64`;
 }
