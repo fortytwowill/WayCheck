@@ -676,6 +676,36 @@ describe("editing a Traveller", () => {
     });
   });
 
+  // protects: a declaration link sent to a Traveller's old number stops working when an Admin changes the number
+  // fails_when: whoever holds the old phone can still open and submit the declaration
+  // no_claim: does not cover an edit that keeps the number, which leaves the link alone
+  it("ends an open declaration when the number changes, and tells the new number", async () => {
+    await inbound(fixture.traveller.phone, "JOURNEY", "SM-open");
+    const edit = (phone: string) =>
+      updateTraveller(harness.deps, {
+        companyId: fixture.company.id,
+        personId: fixture.traveller.id,
+        raw: { name: "Taylor Traveller", phone },
+      });
+    const state = async () =>
+      (await harness.db.select().from(journey)).map((row) => row.state);
+
+    expect(await edit(fixture.traveller.phone)).toEqual({ kind: "updated" });
+    expect(await state()).toEqual(["declaring"]);
+
+    expect(await edit("+14035550177")).toEqual({ kind: "updated" });
+    expect(await state()).toEqual(["expired"]);
+    const told = await harness.db
+      .select()
+      .from(messageLog)
+      .where(eq(messageLog.purpose, "journey_expired"));
+    expect(told.map((row) => row.personId)).toEqual([fixture.traveller.id]);
+    expect(harness.enqueued.at(-1)).toMatchObject({
+      queue: "message.send",
+      payload: { messageId: told[0]?.id },
+    });
+  });
+
   it("will not edit a Monitor through the Traveller route", async () => {
     const result = await updateTraveller(harness.deps, {
       companyId: fixture.company.id,
