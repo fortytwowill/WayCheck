@@ -28,6 +28,7 @@ import type {
 import { findConsoleUserName } from "./console/access";
 import { RISK_SCORE_THRESHOLD_DEFAULT, type Config } from "./config";
 import {
+  arrivalVerdict,
   daylightVerdict,
   daylightWindow,
   departureApprovalReasons,
@@ -313,13 +314,21 @@ async function requestBody(
     ctx.exec,
     subject.extension.requestedByUserId,
   );
+  const { newArrival, riskScoreAfter } = subject.extension;
+  const daylight = await daylightOf(ctx.exec, parties.journey.id);
   return approvalRequest({
+    reasons: departureApprovalReasons({
+      riskScore: riskScoreAfter,
+      threshold: RISK_SCORE_THRESHOLD_DEFAULT,
+      phoneCoverage: null, // accepted before START; more time does not change it
+      daylight: arrivalVerdict(newArrival, daylight),
+    }),
+    window: daylight ? daylightWindow(daylight) : null,
     requesterName,
     travellerName: parties.traveller.name,
     destination: parties.journey.destination ?? "their destination",
-    newArrival: subject.extension.newArrival,
-    riskScore: subject.extension.riskScoreAfter,
-    threshold: RISK_SCORE_THRESHOLD_DEFAULT,
+    newArrival,
+    riskScore: riskScoreAfter,
     reason: subject.extension.reason,
     zone: parties.company.timeZone,
     reference,

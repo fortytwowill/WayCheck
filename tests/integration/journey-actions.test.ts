@@ -23,7 +23,9 @@ import {
   person,
   type Journey,
 } from "@/server/db/schema";
+import { saveSourceCheck } from "@/server/db/repo/source-check";
 import { arrivalExtended, journeyClosed } from "@/server/domain/messages";
+import type { SourceCheckResult } from "@/server/domain/source-check";
 
 import {
   createHarness,
@@ -71,6 +73,29 @@ beforeEach(async () => {
 const at = (minutes: number): Date =>
   new Date(START.getTime() + minutes * MS_PER_MINUTE);
 
+/** 22:00 in America/Edmonton, 12 h after START. */
+const SUNSET = at(720);
+
+/** A stored source check that knows only the sun times, or not even those. */
+function sunTimes(sunset: Date | null): SourceCheckResult {
+  const failed = { ok: false, detail: "not looked up", query: "" };
+  const window = sunset
+    ? {
+        ok: true,
+        detail: "",
+        sunrise: at(-240).toISOString(),
+        sunset: sunset.toISOString(),
+      }
+    : failed;
+  return {
+    places: { start: failed, destination: failed },
+    weather: { start: failed, destination: failed },
+    daylight: { start: window, destination: window },
+    route: failed,
+    roads: { feeds: [], events: [] },
+  };
+}
+
 /** An underway 3 h Journey started at 10:00 with its two Check-ins, scoring `risk` (snow, snowy roads, unsure coverage = 5 before length). */
 async function underwayJourney(risk = 5, calm = false): Promise<Journey> {
   const [row] = await harness.db
@@ -97,6 +122,7 @@ async function underwayJourney(risk = 5, calm = false): Promise<Journey> {
     })
     .returning();
   if (!row) throw new Error("fixture: the Journey insert returned no row");
+  await saveSourceCheck(harness.db, row.id, sunTimes(SUNSET), START);
   await upsertDeclaredCondition(
     harness.db,
     harness.config,
@@ -416,6 +442,52 @@ describe("extendArrival", () => {
       approval: null,
     });
     expect(await states()).toEqual(["withdrawn", "denied", "approved"]);
+  });
+
+  // protects: adding time past sunset needs an Approver whatever the Risk Score is, and so does adding time when sunset is not known
+  // fails_when: an arrival after sunset or with no sun times opens no Approval, one exactly at sunset does, or the Approver is told the Risk Score is the reason
+  // no_claim: does not cover how the sun times are looked up (source-check.test.ts)
+  it("asks an Approver when the new arrival is past sunset or sunset is unknown", async () => {
+    const [alex] = await harness.db
+      .insert(person)
+      .values({
+        companyId: fixture.company.id,
+        name: "Alex Approver",
+        phone: "+14035550104",
+        role: "approver",
+        consent: "granted",
+      })
+      .returning();
+    await harness.db.insert(fallback).values({
+      companyId: fixture.company.id,
+      ladder: "approver",
+      personId: alex!.id,
+      position: 1,
+    });
+    const underway = await underwayJourney(0, true);
+
+    expect(await extend(underway.id, "22:00")).toMatchObject({
+      kind: "extended",
+      approval: null,
+    });
+    expect(await extend(underway.id, "22:30")).toMatchObject({
+      riskScoreAfter: 1,
+      approval: { state: "pending" },
+    });
+    await saveSourceCheck(harness.db, underway.id, sunTimes(null), START);
+    expect(await extend(underway.id, "22:45")).toMatchObject({
+      approval: { state: "pending" },
+    });
+
+    const bodies = (await outbound("approval_request")).map((row) => row.body);
+    expect(bodies).toHaveLength(2);
+    expect(bodies.some((body) => body?.includes("sunset 22:00"))).toBe(true);
+    expect(
+      bodies.some((body) =>
+        body?.includes("sunrise and sunset could not be confirmed"),
+      ),
+    ).toBe(true);
+    expect(bodies.join(" ")).not.toContain("Risk Score");
   });
 
   // protects: bad times are refused with a reason a Monitor can act on, and nothing is written

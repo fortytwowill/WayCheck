@@ -79,6 +79,7 @@ describe("assessExtension", () => {
           startedAt: start,
           newArrival: hours(newHours),
           threshold: 5,
+          daylight: { kind: "inside" },
         }),
       ).toEqual({ riskAfter, approvalRequired });
     },
@@ -95,6 +96,7 @@ describe("assessExtension", () => {
         startedAt: start,
         newArrival: hours(5),
         threshold: 5,
+        daylight: { kind: "inside" },
       }),
     ).toEqual({ riskAfter: null, approvalRequired: false });
   });

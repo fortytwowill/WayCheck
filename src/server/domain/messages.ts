@@ -748,21 +748,20 @@ function approvalInstruction(reference: number): string {
   return `Reply YES ${String(reference)} to approve or NO ${String(reference)} to deny.`;
 }
 
-export function approvalRequest(input: {
-  readonly requesterName: string;
-  readonly travellerName: string;
-  readonly destination: string;
-  readonly newArrival: Date;
-  readonly riskScore: number | null;
-  readonly threshold: number;
-  readonly reason: string;
-  readonly zone: string;
-  readonly reference: number;
-}): string {
+export function approvalRequest(
+  input: ApprovalReasonsInput & {
+    readonly requesterName: string;
+    readonly travellerName: string;
+    readonly destination: string;
+    readonly newArrival: Date;
+    readonly reason: string;
+    readonly reference: number;
+  },
+): string {
   return (
     `Waycheck APPROVAL: ${input.requesterName} extended ${input.travellerName}'s Journey to ` +
     `${input.destination} until ${formatWallTime(input.newArrival, input.zone)}. ` +
-    `Risk Score is now ${input.riskScore ?? "unknown"}, above the threshold of ${input.threshold}. ` +
+    `Approval is needed because ${reasonPhrases(input)}. ` +
     `Reason: ${cutReason(input.reason)}. ${approvalInstruction(input.reference)}`
   );
 }
@@ -825,7 +824,7 @@ export function monitorAlertExtensionDenied(input: {
   }
 }
 
-/** Why a Journey needs Approval before START, with the facts each reason's wording names. */
+/** Why a Journey or an Arrival Extension needs Approval, with the facts each reason's wording names. */
 export interface ApprovalReasonsInput {
   readonly reasons: readonly ApprovalReason[];
   readonly riskScore: number | null;

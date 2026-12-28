@@ -38,7 +38,6 @@ The code is what runs. In each row the owner must decide whether to change the c
 | Joining | `SPEC.md`, "Journey lifecycle" 1: first text asks for YES | A link, a form with consent and an Admin's approval (`src/server/console/enrolment.ts`) |
 | `STOP`, `STATUS` | `SPEC.md`: both work | No handling (`src/server/domain/reply.ts`) |
 | Approval | `SPEC.md`, "Journey lifecycle" 5: a text and a web card | Text only (`src/server/approval-flow.ts`) |
-| Extension past sunset | `SPEC.md`, "Journey lifecycle" 8: needs Approval | Only the Risk Score is checked (`src/server/console/journey-actions.ts`) |
 | Unacknowledged Approver alert | `SPEC.md`, Reliability 2: retried, then called | Only the Approval timeout moves it on (`src/server/domain/delivery.ts`) |
 | Failed weather or daylight source | `SPEC.md`, Reliability 9: stored only | Missing sun times also require Approval (`src/server/domain/departure-approval.ts`) |
 | Check-in Frequency, thresholds, timers | `SPEC.md`, "Company configuration": editable per Company | Constants or environment values (`src/server/config.ts`), except the acknowledgement wait |
