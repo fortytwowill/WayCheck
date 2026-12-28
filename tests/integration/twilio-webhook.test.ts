@@ -29,6 +29,7 @@ import {
   person,
 } from "@/server/db/schema";
 
+import * as webDepsModule from "@/server/web-deps";
 import { POST as inbound } from "../../app/api/sms/route";
 import { POST as receipt } from "../../app/api/sms/status/route";
 import {
@@ -298,6 +299,45 @@ describe("the inbound webhook", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.state).toBe("declaring");
     expect(rows[0]?.travellerId).toBe(fixture.traveller.id);
+  });
+
+  // protects: a text is handled for the Company whose token signed it
+  // fails_when: the number moves to another Company after the check and that Company gets the text
+  // no_claim: the move is made at a fixed point, not by a real concurrent save
+  it("keeps a text with the Company that signed it when the number moves meanwhile", async () => {
+    const [other] = await harness.db
+      .insert(company)
+      .values({
+        name: "Other Co",
+        timeZone: "America/Edmonton",
+        smsNumber: "+14035550900",
+      })
+      .returning();
+    const moveNumber = vi
+      .spyOn(webDepsModule, "webDeps")
+      .mockImplementationOnce(async () => {
+        await harness.db
+          .update(company)
+          .set({ smsNumber: "+14035550901" })
+          .where(eq(company.id, fixture.company.id));
+        await harness.db
+          .update(company)
+          .set({ smsNumber: fixture.company.smsNumber })
+          .where(eq(company.id, other!.id));
+        return harness.deps;
+      });
+
+    const response = await inbound(
+      request(INBOUND_URL, text, sign(INBOUND_URL, text)),
+    );
+    moveNumber.mockRestore();
+
+    expect(response.status).toBe(204);
+    const rows = await harness.db
+      .select()
+      .from(messageLog)
+      .where(eq(messageLog.direction, "inbound"));
+    expect(rows.map((row) => row.companyId)).toEqual([fixture.company.id]);
   });
 
   it("processes a redelivered text once, because the provider SID is unique", async () => {
