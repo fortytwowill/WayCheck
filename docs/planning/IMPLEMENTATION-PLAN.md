@@ -159,7 +159,6 @@ bun run test
 | CSV Report | The on-screen Report as CSV. Accept: same rows and period as the workbook |
 | Incidents and departure Approvals in Reports | `SPEC.md` "Reports" lists Incidents. The workbook sheets are Summary, Journeys, Check-ins, Messages, Arrival Extensions and Outages. `src/server/domain/report.ts` also lacks labels for Incident and departure messages, so their raw names show |
 | Configurable thresholds and timers | Risk weights and threshold, Break Allowance, reply windows, Approval timeout and start expiry per Company (`SPEC.md`, "Company configuration"). Today they are constants or environment values |
-| Approval when an extension passes sunset | `SPEC.md`, "Journey lifecycle" 8. Today only the Risk Score is checked |
 | Approver message delivery | An Approval request is not tracked, retried or called when undelivered (`src/server/domain/delivery.ts`). Silence is covered by the 15-minute timeout |
 | Approval visible in the Console | `SPEC.md` "Journey lifecycle" 5 asks for a web card. The board shows a badge for extensions only and no Journey that has not started |
 | Road Conditions and Daylight Window shown to the Traveller | `SPEC.md`, "Journey lifecycle" 3 and 4. The Route list has neither; sun times appear only in Approval texts |

@@ -1,13 +1,16 @@
-import { and, asc, eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withdrawPendingApproval } from "@/server/approval-flow";
 import {
   closeJourneyByMonitor,
   extendArrival,
 } from "@/server/console/journey-actions";
 import {
   findApprovalById,
+  findPendingApprovalForJourney,
   insertPendingApproval,
+  transitionApproval,
 } from "@/server/db/repo/approval";
 import { insertArrivalExtension } from "@/server/db/repo/arrival-extension";
 import { upsertDeclaredCondition } from "@/server/db/repo/declared-condition";
@@ -21,7 +24,9 @@ import {
   person,
   type Journey,
 } from "@/server/db/schema";
+import { saveSourceCheck } from "@/server/db/repo/source-check";
 import { arrivalExtended, journeyClosed } from "@/server/domain/messages";
+import type { SourceCheckResult } from "@/server/domain/source-check";
 
 import {
   createHarness,
@@ -69,6 +74,29 @@ beforeEach(async () => {
 const at = (minutes: number): Date =>
   new Date(START.getTime() + minutes * MS_PER_MINUTE);
 
+/** 22:00 in America/Edmonton, 12 h after START. */
+const SUNSET = at(720);
+
+/** A stored source check that knows only the sun times, or not even those. */
+function sunTimes(sunset: Date | null): SourceCheckResult {
+  const failed = { ok: false, detail: "not looked up", query: "" };
+  const window = sunset
+    ? {
+        ok: true,
+        detail: "",
+        sunrise: at(-240).toISOString(),
+        sunset: sunset.toISOString(),
+      }
+    : failed;
+  return {
+    places: { start: failed, destination: failed },
+    weather: { start: failed, destination: failed },
+    daylight: { start: window, destination: window },
+    route: failed,
+    roads: { feeds: [], events: [] },
+  };
+}
+
 /** An underway 3 h Journey started at 10:00 with its two Check-ins, scoring `risk` (snow, snowy roads, unsure coverage = 5 before length). */
 async function underwayJourney(risk = 5, calm = false): Promise<Journey> {
   const [row] = await harness.db
@@ -95,6 +123,7 @@ async function underwayJourney(risk = 5, calm = false): Promise<Journey> {
     })
     .returning();
   if (!row) throw new Error("fixture: the Journey insert returned no row");
+  await saveSourceCheck(harness.db, row.id, sunTimes(SUNSET), START);
   await upsertDeclaredCondition(
     harness.db,
     harness.config,
@@ -350,6 +379,166 @@ describe("extendArrival", () => {
       askedPersonId: alex!.id,
       askedPosition: 1,
     });
+  });
+
+  // protects: a score above the threshold that nobody approved is never taken as accepted, so adding more time asks again; one that was approved is not asked about twice
+  // fails_when: the next extension after a denied or unanswered one opens no Approval, two Approvals wait at once, or an approved score is asked about again
+  // no_claim: does not cover the Approver's own reply path (approval.test.ts)
+  it("asks again after an unapproved extension, and not after an approved one", async () => {
+    const [alex] = await harness.db
+      .insert(person)
+      .values({
+        companyId: fixture.company.id,
+        name: "Alex Approver",
+        phone: "+14035550104",
+        role: "approver",
+        consent: "granted",
+      })
+      .returning();
+    await harness.db.insert(fallback).values({
+      companyId: fixture.company.id,
+      ladder: "approver",
+      personId: alex!.id,
+      position: 1,
+    });
+    const underway = await underwayJourney(5);
+    const states = async () =>
+      (
+        await harness.db.select().from(approval).orderBy(asc(approval.reference))
+      ).map((row) => row.state);
+    const decideLatest = async (state: "approved" | "denied") => {
+      const pending = await findPendingApprovalForJourney(
+        harness.db,
+        underway.id,
+      );
+      await transitionApproval(
+        harness.db,
+        pending!,
+        state,
+        {
+          decidedByPersonId: alex!.id,
+          ...(state === "denied" ? { denialCause: "approver_no" } : {}),
+        },
+        START,
+      );
+    };
+
+    await extend(underway.id, "14:30");
+    expect(await extend(underway.id, "15:00")).toMatchObject({
+      riskScoreBefore: 6,
+      riskScoreAfter: 6,
+      approval: { state: "pending" },
+    });
+    expect(await states()).toEqual(["withdrawn", "pending"]);
+
+    await decideLatest("denied");
+    expect(await extend(underway.id, "15:30")).toMatchObject({
+      approval: { state: "pending" },
+    });
+
+    await decideLatest("approved");
+    expect(await extend(underway.id, "16:00")).toMatchObject({
+      kind: "extended",
+      riskScoreAfter: 6,
+      approval: null,
+    });
+    expect(await states()).toEqual(["withdrawn", "denied", "approved"]);
+  });
+
+  // protects: adding time past sunset needs an Approver whatever the Risk Score is, and so does adding time when sunset is not known
+  // fails_when: an arrival after sunset or with no sun times opens no Approval, one exactly at sunset does, or the Approver is told the Risk Score is the reason
+  // no_claim: does not cover how the sun times are looked up (source-check.test.ts)
+  it("asks an Approver when the new arrival is past sunset or sunset is unknown", async () => {
+    const [alex] = await harness.db
+      .insert(person)
+      .values({
+        companyId: fixture.company.id,
+        name: "Alex Approver",
+        phone: "+14035550104",
+        role: "approver",
+        consent: "granted",
+      })
+      .returning();
+    await harness.db.insert(fallback).values({
+      companyId: fixture.company.id,
+      ladder: "approver",
+      personId: alex!.id,
+      position: 1,
+    });
+    const underway = await underwayJourney(0, true);
+
+    expect(await extend(underway.id, "22:00")).toMatchObject({
+      kind: "extended",
+      approval: null,
+    });
+    expect(await extend(underway.id, "22:30")).toMatchObject({
+      riskScoreAfter: 1,
+      approval: { state: "pending" },
+    });
+    await saveSourceCheck(harness.db, underway.id, sunTimes(null), START);
+    expect(await extend(underway.id, "22:45")).toMatchObject({
+      approval: { state: "pending" },
+    });
+
+    const bodies = (await outbound("approval_request")).map((row) => row.body);
+    expect(bodies).toHaveLength(2);
+    expect(bodies.some((body) => body?.includes("sunset 22:00"))).toBe(true);
+    expect(
+      bodies.some((body) =>
+        body?.includes("sunrise and sunset could not be confirmed"),
+      ),
+    ).toBe(true);
+    expect(bodies.join(" ")).not.toContain("Risk Score");
+  });
+
+  // protects: an Approver's answer that lands while the Monitor adds time again neither fails the Monitor's action nor is overwritten
+  // fails_when: withdrawing the Approval throws once the answer has committed, or the answer is replaced by withdrawn
+  // no_claim: drives the withdrawal itself, which every caller shares
+  it("leaves an answer that commits first as it is", async () => {
+    const underway = await underwayJourney(5);
+    const extension = await insertArrivalExtension(
+      harness.db,
+      {
+        journeyId: underway.id,
+        seq: 1,
+        requestedByUserId: "auth-monitor",
+        previousArrival: at(180),
+        newArrival: at(300),
+        reason: "x",
+        riskScoreBefore: 5,
+        riskScoreAfter: 6,
+      },
+      START,
+    );
+    const pending = await insertPendingApproval(
+      harness.db,
+      {
+        companyId: fixture.company.id,
+        journeyId: underway.id,
+        arrivalExtensionId: extension.id,
+      },
+      START,
+    );
+    let withdrawing: Promise<void> | undefined;
+    await harness.db.transaction(async (approver) => {
+      await transitionApproval(approver, pending, "approved", {}, START);
+      withdrawing = harness.db.transaction((monitor) =>
+        withdrawPendingApproval(monitor, underway.id, START),
+      );
+      withdrawing.catch(() => undefined);
+      // Commit only once the withdrawal has read `pending` and waits for this row.
+      await vi.waitFor(async () => {
+        const [row] = await harness.db.execute<{ waiting: number }>(
+          sql`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        expect(row?.waiting).toBe(1);
+      });
+    });
+
+    await expect(withdrawing).resolves.toBeUndefined();
+    expect((await findApprovalById(harness.db, pending.id))?.state).toBe(
+      "approved",
+    );
   });
 
   // protects: bad times are refused with a reason a Monitor can act on, and nothing is written

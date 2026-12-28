@@ -156,7 +156,7 @@ A finished call is not an acknowledgement. `ACK` by text, from the person the al
 
 ### Adding time
 
-The Monitor sets a later arrival and a reason. It applies at once: new Check-ins are added and the Traveller is texted. If the Risk Score rises above 5, an Approver is asked. A refusal does not undo the extension; it alerts the Monitor to call.
+The Monitor sets a later arrival and a reason. It applies at once: new Check-ins are added and the Traveller is texted. If the Risk Score rises above 5, the new arrival is past sunset, or the sun times are not known, an Approver is asked. Adding more time after a refusal, or before an answer, asks again. A refusal does not undo the extension; it alerts the Monitor to call.
 
 ### Degraded Mode
 
@@ -277,4 +277,3 @@ There is no offline mode. The Live Board reloads every 15 seconds and when its t
 - Should the Monitor be told when a departure is denied?
 - What should `STOP` and `STATUS` reply?
 - What happens to a Journey already underway when its Monitor is removed from the list? It keeps that Monitor today.
-- Should an Arrival Extension past sunset need Approval, as `SPEC.md` says? Today only the Risk Score is checked.

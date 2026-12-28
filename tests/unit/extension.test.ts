@@ -71,14 +71,15 @@ describe("assessExtension", () => {
     ["4 reaches 5, which is not above 5", four, 4, 4.5, 5, false],
   ])(
     "%s",
-    (_name, answers, riskBefore, newHours, riskAfter, approvalRequired) => {
+    (_name, answers, riskAccepted, newHours, riskAfter, approvalRequired) => {
       expect(
         assessExtension({
-          riskBefore,
+          riskAccepted,
           answers,
           startedAt: start,
           newArrival: hours(newHours),
           threshold: 5,
+          daylight: { kind: "inside" },
         }),
       ).toEqual({ riskAfter, approvalRequired });
     },
@@ -90,11 +91,12 @@ describe("assessExtension", () => {
   it("never needs Approval when the answers are missing", () => {
     expect(
       assessExtension({
-        riskBefore: null,
+        riskAccepted: null,
         answers: null,
         startedAt: start,
         newArrival: hours(5),
         threshold: 5,
+        daylight: { kind: "inside" },
       }),
     ).toEqual({ riskAfter: null, approvalRequired: false });
   });

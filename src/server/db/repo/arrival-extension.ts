@@ -1,7 +1,12 @@
-import { eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 
 import type { Executor } from "../client";
-import { arrivalExtension, type ArrivalExtension } from "../schema";
+import {
+  approval,
+  arrivalExtension,
+  type ArrivalExtension,
+  type Journey,
+} from "../schema";
 
 /** Queries against `arrival_extension`. Append-only: rows are never updated. */
 
@@ -39,4 +44,42 @@ export async function findArrivalExtensionById(
     .from(arrivalExtension)
     .where(eq(arrivalExtension.id, id));
   return row;
+}
+
+/**
+ * The highest Risk Score already accepted for this Journey: the score it departed
+ * with, or that of an approved Arrival Extension. `journey.riskScore` is not
+ * enough, because an extension stores its score before an Approver has answered.
+ */
+export async function acceptedRiskScore(
+  exec: Executor,
+  journey: Pick<Journey, "id" | "riskScore">,
+): Promise<number | null> {
+  const rows = await exec
+    .select({
+      before: arrivalExtension.riskScoreBefore,
+      after: arrivalExtension.riskScoreAfter,
+      approvalId: approval.id,
+    })
+    .from(arrivalExtension)
+    .leftJoin(
+      approval,
+      and(
+        eq(approval.arrivalExtensionId, arrivalExtension.id),
+        eq(approval.state, "approved"),
+      ),
+    )
+    .where(eq(arrivalExtension.journeyId, journey.id))
+    .orderBy(asc(arrivalExtension.seq));
+  const [first] = rows;
+  if (!first) return journey.riskScore;
+  return rows.reduce<number | null>(
+    (highest, row) =>
+      row.approvalId !== null &&
+      row.after !== null &&
+      (highest === null || row.after > highest)
+        ? row.after
+        : highest,
+    first.before,
+  );
 }

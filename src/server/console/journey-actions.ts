@@ -1,6 +1,13 @@
-import { requestApproval, withdrawPendingApproval } from "../approval-flow";
+import {
+  daylightOf,
+  requestApproval,
+  withdrawPendingApproval,
+} from "../approval-flow";
 import { RISK_SCORE_THRESHOLD_DEFAULT } from "../config";
-import { insertArrivalExtension } from "../db/repo/arrival-extension";
+import {
+  acceptedRiskScore,
+  insertArrivalExtension,
+} from "../db/repo/arrival-extension";
 import type { Executor } from "../db/client";
 import { findOpenIncident, resolveIncident } from "../db/repo/incident";
 import { createScheduled, findByJourney, setTotal } from "../db/repo/check-in";
@@ -14,6 +21,7 @@ import {
 } from "../db/repo/journey";
 import type { ApprovalState, DenialCause, Journey } from "../db/schema";
 import type { Deps } from "../deps";
+import { arrivalVerdict } from "../domain/departure-approval";
 import {
   assessExtension,
   parseExtensionTime,
@@ -222,11 +230,12 @@ export async function extendArrival(
             }
           : null;
       const { riskAfter, approvalRequired } = assessExtension({
-        riskBefore: journey.riskScore,
+        riskAccepted: await acceptedRiskScore(tx, journey),
         answers,
         startedAt,
         newArrival,
         threshold: RISK_SCORE_THRESHOLD_DEFAULT,
+        daylight: arrivalVerdict(newArrival, await daylightOf(tx, journey.id)),
       });
 
       const existing = await findByJourney(tx, journey.id);
@@ -301,6 +310,8 @@ export async function extendArrival(
         options: { startAfter: newArrival },
       });
 
+      // The new arrival replaces the one still waiting for an answer.
+      if (approvalRequired) await withdrawPendingApproval(tx, journey.id, now);
       const approval = approvalRequired
         ? await requestApproval(
             { exec: tx, jobs, now, config: deps.config, log: deps.log },

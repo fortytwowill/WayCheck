@@ -748,21 +748,20 @@ function approvalInstruction(reference: number): string {
   return `Reply YES ${String(reference)} to approve or NO ${String(reference)} to deny.`;
 }
 
-export function approvalRequest(input: {
-  readonly requesterName: string;
-  readonly travellerName: string;
-  readonly destination: string;
-  readonly newArrival: Date;
-  readonly riskScore: number | null;
-  readonly threshold: number;
-  readonly reason: string;
-  readonly zone: string;
-  readonly reference: number;
-}): string {
+export function approvalRequest(
+  input: ApprovalReasonsInput & {
+    readonly requesterName: string;
+    readonly travellerName: string;
+    readonly destination: string;
+    readonly newArrival: Date;
+    readonly reason: string;
+    readonly reference: number;
+  },
+): string {
   return (
     `Waycheck APPROVAL: ${input.requesterName} extended ${input.travellerName}'s Journey to ` +
     `${input.destination} until ${formatWallTime(input.newArrival, input.zone)}. ` +
-    `Risk Score is now ${input.riskScore ?? "unknown"}, above the threshold of ${input.threshold}. ` +
+    `Approval is needed because ${reasonPhrases(input)}. ` +
     `Reason: ${cutReason(input.reason)}. ${approvalInstruction(input.reference)}`
   );
 }
@@ -825,7 +824,7 @@ export function monitorAlertExtensionDenied(input: {
   }
 }
 
-/** Why a Journey needs Approval before START, with the facts each reason's wording names. */
+/** Why a Journey or an Arrival Extension needs Approval, with the facts each reason's wording names. */
 export interface ApprovalReasonsInput {
   readonly reasons: readonly ApprovalReason[];
   readonly riskScore: number | null;
@@ -1032,7 +1031,7 @@ export function contactWelcomeEmail(input: {
           `${companyName} has added you as an Approver on Waycheck.`,
           "",
           "What you do:",
-          "1. When added time pushes a Journey's Risk Score above the threshold, Waycheck texts you to ask for your Approval.",
+          "1. When added time pushes a Journey's Risk Score above the threshold or its arrival past sunset, or the sun times are not known, Waycheck texts you to ask for your Approval.",
           "2. Reply YES to approve or NO to refuse. You can read the Traveller's risk evaluation on the Live Board first.",
           "3. If you do not answer in time, Waycheck asks the next Approver, and refuses the request if nobody answers. The Monitor is told either way.",
         ];
