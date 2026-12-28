@@ -13,6 +13,8 @@ below runs from the repository root with this prefix:
 
 ```bash
 P="kiri compose --env-file .env.production -f docker-compose.prod.yml"
+B=~/waycheck-backups # outside the checkout: images are built from everything in it
+mkdir -p "$B" && chmod 700 "$B"
 ```
 
 ## `.env.production`
@@ -118,8 +120,12 @@ build from a checkout on an APFS disk.
 
 ## Backup before every migration
 
+A dump holds every Company's data. Keep it in `$B`, never in the checkout. If an
+earlier dump was in the checkout when an image was built, delete that
+`waycheck-migrate` image and its build cache.
+
 ```bash
-$P exec -T db pg_dump -U waycheck -Fc waycheck > waycheck-$(date +%Y%m%d-%H%M%S).dump
+$P exec -T db pg_dump -U waycheck -Fc waycheck > "$B/waycheck-$(date +%Y%m%d-%H%M%S).dump"
 ```
 
 Restore, only on purpose and only into a stopped app, and always into an empty
@@ -134,7 +140,7 @@ $P --profile migrate run --rm migrate bun run db:migrate --roles-only
 # Deletes the current database. Make sure the dump file is complete first.
 $P exec -T db dropdb -U waycheck --force waycheck
 $P exec -T db createdb -U waycheck waycheck
-$P exec -T db pg_restore -U waycheck -d waycheck --single-transaction < waycheck-<date>.dump
+$P exec -T db pg_restore -U waycheck -d waycheck --single-transaction < "$B/waycheck-<date>.dump"
 ```
 
 `pg_restore` ends without output. Any error means nothing was restored: the
@@ -251,7 +257,7 @@ $OLD stop web worker watchdog
 
 ```bash
 umask 077
-dump="waycheck-pg16-$(date +%Y%m%d-%H%M%S).dump"
+dump="$B/waycheck-pg16-$(date +%Y%m%d-%H%M%S).dump"
 $OLD exec -T db pg_dump -U waycheck -Fc waycheck > "$dump"
 $OLD exec -T db pg_restore --list < "$dump" > /dev/null
 ```
@@ -304,7 +310,7 @@ existing image and mount pins stay.
 ```bash
 # set WAYCHECK_TAG to the new tag in .env.production
 $P --profile migrate build
-$P exec -T db pg_dump -U waycheck -Fc waycheck > waycheck-$(date +%Y%m%d-%H%M%S).dump
+$P exec -T db pg_dump -U waycheck -Fc waycheck > "$B/waycheck-$(date +%Y%m%d-%H%M%S).dump"
 $P --profile migrate run --rm migrate
 $P up -d web worker watchdog
 ```
