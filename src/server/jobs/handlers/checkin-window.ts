@@ -1,4 +1,4 @@
-import { claimVoiceCall } from "../../db/repo/check-in";
+import { claimVoiceCall, voicePromptKey } from "../../db/repo/check-in";
 import { insertOutbound } from "../../db/repo/message-log";
 import type { Deps } from "../../deps";
 import { enqueueAll, sendJob } from "../../outbox";
@@ -58,7 +58,7 @@ export async function runCheckInWindow(
         journeyId: journey.id,
         purpose: "checkin_voice_prompt",
         body: `Voice Confirmation for check-in ${String(current.seq)}.`,
-        dedupeKey: `checkin_voice_prompt:${current.id}`,
+        dedupeKey: voicePromptKey(current.id),
         channel: "voice",
       },
       now,
