@@ -4,6 +4,7 @@ import { assertApprovalTransition } from "../../domain/transitions";
 import type { Executor } from "../client";
 import {
   approval,
+  fallback,
   messageLog,
   type Approval,
   type ApprovalState,
@@ -192,13 +193,27 @@ export async function lockPendingApprovalsAsking(
 /**
  * Every pending Approval of the Company that this person was ever asked about,
  * oldest first, so a late YES from an Approver asked earlier still counts. Only while
- * they are on the Approver list: someone removed from it decides nothing.
+ * they are on the Approver list: someone removed from it decides nothing. The list
+ * row is locked first, so an answer and a removal at once run one after the other.
  */
 export async function listPendingApprovalsAskedOf(
   exec: Executor,
   companyId: string,
   personId: string,
 ): Promise<readonly Approval[]> {
+  const [onList] = await exec
+    .select({ id: fallback.id })
+    .from(fallback)
+    .where(
+      and(
+        eq(fallback.companyId, companyId),
+        eq(fallback.ladder, "approver"),
+        eq(fallback.personId, personId),
+      ),
+    )
+    .for("share");
+  if (!onList) return [];
+
   return exec
     .select()
     .from(approval)
@@ -211,12 +226,6 @@ export async function listPendingApprovalsAskedOf(
           where ml.purpose = 'approval_request'
             and ml.person_id = ${personId}
             and ml.dedupe_key like 'approval_request:' || ${approval.id}::text || ':%'
-        )`,
-        sql`exists (
-          select 1 from fallback f
-          where f.company_id = ${companyId}
-            and f.ladder = 'approver'
-            and f.person_id = ${personId}
         )`,
       ),
     )
