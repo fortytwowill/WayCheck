@@ -209,6 +209,18 @@ export const APPROVAL_CHOICE_MAX = 5;
 export const ROUTE_DESCRIPTION_MAX_CHARS = 100;
 /** Rows the Reports screen shows; the workbook always has every row. */
 export const REPORT_TABLE_MAX_ROWS = 200;
+/**
+ * The largest Report built as a workbook. It is built in the memory of the web
+ * process every Company shares: 50,000 texts take about 190 MB and 5 seconds. A
+ * larger period is refused, because a workbook with rows missing would be wrong.
+ */
+export const REPORT_WORKBOOK_MAX_ROWS = 50_000;
+export const REPORT_WORKBOOK_MAX_TEXT_BYTES = 16 * 1024 * 1024;
+/** Workbooks one Company may build in the window below, one at a time. */
+export const REPORT_WORKBOOK_RATE_LIMIT_MAX = 10;
+export const REPORT_WORKBOOK_RATE_WINDOW_MIN = 10;
+/** Texts and calls one Journey's Timeline shows, newest kept. */
+export const TIMELINE_MESSAGES_MAX = 1_000;
 /** Highest weight of every answer plus the long-Journey point: 2+2+2+3+3+1+2+1. */
 export const RISK_SCORE_MAX = 16;
 /** Under six hours of sleep adds a point. */
@@ -260,6 +272,9 @@ export const RECEIPT_SID_RETRY_MS = 250;
 
 /** Names the sending Company on the status callback URL Twilio is given. */
 export const STATUS_CALLBACK_COMPANY_PARAM = "companyId";
+
+/** A concatenated SMS tops out at 1600 characters; a signed request can hold more. */
+export const SMS_BODY_MAX_CHARS = 1600;
 
 /** Largest Twilio webhook form body accepted before signature verification. */
 export const TWILIO_WEBHOOK_MAX_BYTES = 64 * 1024;
@@ -318,13 +333,23 @@ export const SWEEP_PENDING_MIN_AGE_MIN = 1;
 
 /**
  * Unsent texts at which an inbound text stops being answered, for one phone and
- * for one Company. One send worker clears about 30 a minute, and a job five
- * minutes late opens Degraded Mode for every Company. A whole declaration is
+ * for one Company. A backlog goes out as fast as the provider takes it, but a job
+ * five minutes late opens Degraded Mode for every Company. A whole declaration is
  * about 15 replies, so 30 is never met while texts go out. Alerts are never
  * held back.
  */
 export const REPLY_BACKLOG_MAX_PER_PERSON = 30;
 export const REPLY_BACKLOG_MAX_PER_COMPANY = 60;
+
+/** Texts sent at once, so that one slow provider call does not hold up every Company. */
+export const SEND_WORKERS = 4;
+
+/**
+ * Which waiting text is sent first, whatever its Company; higher goes first.
+ * Texts with neither priority are at 0.
+ */
+export const SEND_PRIORITY_ALERT = 1;
+export const SEND_PRIORITY_REPLY = -1;
 
 /** How often the Live Board refreshes itself. `SPEC.md`: every 15 seconds. */
 export const BOARD_REFRESH_SEC = 15;

@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import { SEND_PRIORITY_ALERT } from "@/server/config";
 import { createScheduled, transitionCheckIn } from "@/server/db/repo/check-in";
 import { transitionJourney } from "@/server/db/repo/journey";
 import {
@@ -169,7 +170,7 @@ describe("checkin.prompt", () => {
       {
         queue: "message.send",
         payload: { messageId: prompts[0]?.id },
-        options: undefined,
+        options: { priority: SEND_PRIORITY_ALERT },
       },
       {
         queue: "checkin.window",

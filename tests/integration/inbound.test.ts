@@ -214,6 +214,19 @@ describe("a Traveller who has not consented", () => {
 });
 
 describe("the inbound row itself", () => {
+  // protects: a signed request cannot store more words than a text message holds
+  // fails_when: a longer body is kept whole
+  // no_claim: does not limit how many texts one phone may send
+  it("keeps no more of a text than an SMS can hold", async () => {
+    await inbound(fixture.traveller.phone, "x".repeat(60_000));
+
+    const [row] = await harness.db
+      .select()
+      .from(messageLog)
+      .where(eq(messageLog.direction, "inbound"));
+    expect(row?.body).toHaveLength(1600);
+  });
+
   it("records the text against the person, at the clock instant", async () => {
     await inbound(fixture.traveller.phone, "JOURNEY", "SMKEEP");
 

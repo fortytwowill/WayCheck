@@ -129,7 +129,7 @@ Steps, in one transaction:
 4. Insert any outbound `message_log` rows as `pending`, with dedupe keys.
 5. Commit, then enqueue a `message.send` job per pending row.
 
-A reply to an inbound text is not queued while 30 texts to that phone, or 60 of the Company's, are still unsent, so one backlog cannot push the shared queue into Degraded Mode. Incident and missed-arrival replies ignore the Company figure. Alerts and texts sent by jobs are never held back.
+A reply to an inbound text is not queued while 30 texts to that phone, or 60 of the Company's, are still unsent, so one backlog cannot push the shared queue into Degraded Mode. Alerts and Check-in prompts are sent before every other waiting text of any Company, and replies after them, except Incident and missed-arrival replies. Four sends run at once, and the worker fetches again at once while texts are waiting. Incident and missed-arrival replies ignore the Company figure. Alerts and texts sent by jobs are never held back.
 
 A Monitor's bare `ACK` acknowledges the longest waiting alert that is currently with them (`src/server/inbound/monitor-ack-flow.ts`). The reply names the Traveller and lists the alerts still waiting; each takes its own `ACK`. Any other Monitor text is logged and answered with "did not recognize"; an `ACK` with nothing waiting is answered "no alert is waiting for you".
 

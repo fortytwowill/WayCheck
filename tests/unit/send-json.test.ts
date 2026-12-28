@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  downloadFile,
   failureMessage,
   isSignedOut,
   noteSession,
@@ -84,5 +85,73 @@ describe("failureMessage", () => {
 
   it("falls back to the caller's sentence when the server gave none", () => {
     expect(failureMessage(500, undefined, "Not saved.")).toBe("Not saved.");
+  });
+});
+
+/**
+ * card:
+ *   protects: a refused download tells the reader why, and saves nothing; an
+ *     accepted one is saved under the name the server gave
+ *   fails_when: the server's `{ error }` answer is saved as if it were the file,
+ *     or a refusal or a lost connection says nothing
+ *   no_claim: stubs the page, so it does not prove a browser writes the file
+ */
+describe("downloadFile", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    noteSession(200);
+  });
+
+  const page = () => {
+    const link = { href: "", download: "", click: vi.fn() };
+    vi.stubGlobal("document", { createElement: () => link });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:file");
+    vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+    return link;
+  };
+
+  it("saves the answer under the server's file name", async () => {
+    const link = page();
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        new Response("PK", {
+          headers: {
+            "Content-Disposition": 'attachment; filename="report-all.xlsx"',
+          },
+        }),
+      ),
+    );
+
+    expect(await downloadFile("/x", "It failed.")).toBeNull();
+    expect(link).toMatchObject({
+      href: "blob:file",
+      download: "report-all.xlsx",
+    });
+    expect(link.click).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns the server's reason and saves nothing when refused", async () => {
+    const link = page();
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(
+        Response.json({ error: "Choose a shorter period." }, { status: 413 }),
+      ),
+    );
+
+    expect(await downloadFile("/x", "It failed.")).toBe(
+      "Choose a shorter period.",
+    );
+    expect(link.click).not.toHaveBeenCalled();
+  });
+
+  it("explains a lost connection", async () => {
+    const link = page();
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("offline")));
+
+    expect(await downloadFile("/x", "It failed.")).toContain(
+      "could not be reached",
+    );
+    expect(link.click).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
+import { SMS_BODY_MAX_CHARS } from "@/server/config";
 import { setCompanyContext, withCompanyScope } from "@/server/db/client";
 import { companyIdByPersonId } from "@/server/db/repo/company-scope";
 import { devDeps } from "@/dev/deps";
@@ -23,20 +24,13 @@ import { bodyTooLarge } from "@/server/web-response";
 
 export const dynamic = "force-dynamic";
 
-/**
- * A concatenated SMS tops out at 1600 characters. A longer body could never
- * arrive from a phone, so the console refuses it rather than testing a case the
- * product cannot meet.
- */
-const MAX_BODY_CHARS = 1600;
-
 const formSchema = z.object({
   personId: z.uuid({ error: "pick a person" }),
   body: z
     .string()
     .trim()
     .min(1, { error: "type a message" })
-    .max(MAX_BODY_CHARS),
+    .max(SMS_BODY_MAX_CHARS),
 });
 
 /** Marks the text as the console's, so a log line says where it came from. */

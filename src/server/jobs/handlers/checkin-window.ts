@@ -1,6 +1,7 @@
 import { claimVoiceCall } from "../../db/repo/check-in";
 import { insertOutbound } from "../../db/repo/message-log";
 import type { Deps } from "../../deps";
+import { enqueueAll, sendJob } from "../../outbox";
 import { QUEUE_PAYLOADS } from "../queues";
 import { loadCheckInForJob } from "../job-guards";
 import { addMinutes } from "../../clock";
@@ -69,7 +70,7 @@ export async function runCheckInWindow(
     return;
   }
 
-  await deps.enqueue("message.send", { messageId: queued.id });
+  await enqueueAll(deps.enqueue, [sendJob(queued)]);
   await deps.enqueue(
     "checkin.voice.window",
     { checkInId: current.id },

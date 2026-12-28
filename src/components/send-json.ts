@@ -82,6 +82,42 @@ export async function sendJson<T = { error?: string }>(
   };
 }
 
+/** How long a saved file's object URL stays valid, so that the browser can read it. */
+const OBJECT_URL_KEEP_MS = 60_000;
+
+/**
+ * Downloads a file from a Console API route and has the browser save it under
+ * the server's name. Null when it was saved, otherwise the sentence to show: a
+ * plain download link would save the `{ error }` answer as the file.
+ */
+export async function downloadFile(
+  url: string,
+  fallback: string,
+): Promise<string | null> {
+  let file: Blob;
+  let disposition: string | null;
+  try {
+    const response = await fetch(url, { cache: "no-store" });
+    noteSession(response.status);
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      return failureMessage(response.status, body?.error, fallback);
+    }
+    disposition = response.headers.get("Content-Disposition");
+    file = await response.blob();
+  } catch {
+    return failureMessage(null, undefined, fallback);
+  }
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = /filename="([^"]+)"/.exec(disposition ?? "")?.[1] ?? "";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), OBJECT_URL_KEEP_MS);
+  return null;
+}
+
 /**
  * Saves one Settings change and tells the Admin how it went: the server's own
  * reason when it refused, `saved` when it did not. True when it saved.
