@@ -10,6 +10,7 @@ import { setCompanyContext, type Executor } from "../db/client";
 import { companyIdByJourneyId } from "../db/repo/company-scope";
 import {
   findJourneyParties,
+  lockJourney,
   StaleJourneyError,
   transitionJourney,
   type JourneyParties,
@@ -141,8 +142,9 @@ function flowContext(
 
 /**
  * Runs `write` on the re-read declaration in one transaction, then enqueues what
- * it collected. Two submits at once: the loser's conditional update matches no
- * row, and it is told the link is used.
+ * it collected. The Journey is locked first, so two requests at once run one after
+ * the other: a second submit is told the link is used, and a submit never writes
+ * back places that a Route lookup has just replaced.
  */
 async function writeDeclaration<T>(
   deps: Deps,
@@ -152,6 +154,7 @@ async function writeDeclaration<T>(
   const jobs: PendingJob[] = [];
   try {
     const result = await deps.db.transaction(async (tx) => {
+      await lockJourney(tx, journeyId);
       const latest = await openParties(tx, journeyId);
       if (latest.kind !== "open") return latest;
       return write(flowContext(deps, tx, latest.parties, jobs), latest.parties);

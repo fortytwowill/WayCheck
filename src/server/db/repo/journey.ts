@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import { assertJourneyTransition } from "../../domain/transitions";
-import type { Executor } from "../client";
+import type { Executor, Tx } from "../client";
 import type { RouteOffer } from "../../domain/route";
 import {
   company,
@@ -67,6 +67,15 @@ export async function findById(
  * The Traveller's live Journey, if any. The partial unique index guarantees
  * there is at most one, so a second `JOURNEY` text has something to refuse.
  */
+/** Locks a Journey until the transaction ends, so what is read next stays true. */
+export async function lockJourney(tx: Tx, journeyId: string): Promise<void> {
+  await tx
+    .select({ id: journey.id })
+    .from(journey)
+    .where(eq(journey.id, journeyId))
+    .for("update");
+}
+
 export async function findActiveByTraveller(
   exec: Executor,
   travellerId: string,
