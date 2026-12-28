@@ -295,6 +295,9 @@ export const DECLARATION_PLAN_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
  */
 export const WATCHDOG_LATE_GRACE_SEC = 30;
 
+/** Journeys the Watchdog texts about at once when Degraded Mode starts or ends. */
+export const WATCHDOG_SEND_LANES = 8;
+
 /** How often the Watchdog looks for a check request while it waits for the next due time. */
 export const WATCHDOG_WAKE_POLL_SEC = 2;
 
