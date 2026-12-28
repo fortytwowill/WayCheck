@@ -114,7 +114,7 @@ Two things can make React report "a tree hydrated but some attributes didn't mat
 
 ## Bug report
 
-`BugReportFooter` (`src/components/bug-report-footer.tsx`) is in the root layout, so every page gets it except `/sign-in`, where it hides itself. It posts to `POST /api/bug-reports` (`app/api/bug-reports/route.ts`), which validates with zod, limits each address (an IPv6 /64 counts as one) to 5 reports in 10 minutes and everybody together to 100 a day, stores the report and emails the platform operator, not the Company's Admins. The address comes from the trusted proxy headers described in `docs/DEPLOYMENT.md`.
+`BugReportFooter` (`src/components/bug-report-footer.tsx`) is in the root layout, so every page gets it except `/sign-in`, where it hides itself. It posts to `POST /api/bug-reports` (`app/api/bug-reports/route.ts`), which refuses a request from another origin, validates with zod, limits each address (an IPv6 /64 counts as one) to 5 reports in 10 minutes and everybody together to 100 a day, stores the report and emails the platform operator, not the Company's Admins. The address comes from the trusted proxy headers described in `docs/DEPLOYMENT.md`.
 
 ## Rules
 

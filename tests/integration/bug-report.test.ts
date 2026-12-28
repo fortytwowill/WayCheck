@@ -59,6 +59,7 @@ function reportRequest(
     method: "POST",
     headers: {
       "content-type": "application/json",
+      origin: "http://localhost",
       "x-waycheck-proxy-secret": "integration-test-proxy-secret-32-characters",
       "x-real-ip": ip,
       "user-agent": "vitest",
@@ -119,6 +120,28 @@ describe("the Bug Report endpoint", () => {
     expect(JSON.stringify([rows, send.mock.calls])).not.toContain("s3cret");
     send.mockRestore();
   });
+
+  // protects: only Waycheck's own pages can file a report, so another site cannot file one as its visitor
+  // fails_when: a post from another origin, or one sent as plain text, is stored
+  // no_claim: does not run a browser; the headers are what one would send
+  it.each([
+    [403, { origin: "https://other.example.com" }],
+    [415, { "content-type": "text/plain" }],
+  ])(
+    "refuses a report another site could send with %i",
+    async (status, headers) => {
+      const response = await report(
+        reportRequest(
+          { description: "forged", route: "/" },
+          "198.51.100.8",
+          headers,
+        ),
+      );
+
+      expect(response.status).toBe(status);
+      expect(await db.select().from(bugReport)).toHaveLength(0);
+    },
+  );
 
   it("rejects client requests without the trusted proxy secret", async () => {
     const response = await report(
