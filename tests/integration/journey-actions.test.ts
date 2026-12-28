@@ -1,6 +1,7 @@
-import { and, asc, eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withdrawPendingApproval } from "@/server/approval-flow";
 import {
   closeJourneyByMonitor,
   extendArrival,
@@ -416,6 +417,56 @@ describe("extendArrival", () => {
       approval: null,
     });
     expect(await states()).toEqual(["withdrawn", "denied", "approved"]);
+  });
+
+  // protects: an Approver's answer that lands while the Monitor adds time again neither fails the Monitor's action nor is overwritten
+  // fails_when: withdrawing the Approval throws once the answer has committed, or the answer is replaced by withdrawn
+  // no_claim: drives the withdrawal itself, which every caller shares
+  it("leaves an answer that commits first as it is", async () => {
+    const underway = await underwayJourney(5);
+    const extension = await insertArrivalExtension(
+      harness.db,
+      {
+        journeyId: underway.id,
+        seq: 1,
+        requestedByUserId: "auth-monitor",
+        previousArrival: at(180),
+        newArrival: at(300),
+        reason: "x",
+        riskScoreBefore: 5,
+        riskScoreAfter: 6,
+      },
+      START,
+    );
+    const pending = await insertPendingApproval(
+      harness.db,
+      {
+        companyId: fixture.company.id,
+        journeyId: underway.id,
+        arrivalExtensionId: extension.id,
+      },
+      START,
+    );
+    let withdrawing: Promise<void> | undefined;
+    await harness.db.transaction(async (approver) => {
+      await transitionApproval(approver, pending, "approved", {}, START);
+      withdrawing = harness.db.transaction((monitor) =>
+        withdrawPendingApproval(monitor, underway.id, START),
+      );
+      withdrawing.catch(() => undefined);
+      // Commit only once the withdrawal has read `pending` and waits for this row.
+      await vi.waitFor(async () => {
+        const [row] = await harness.db.execute<{ waiting: number }>(
+          sql`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        expect(row?.waiting).toBe(1);
+      });
+    });
+
+    await expect(withdrawing).resolves.toBeUndefined();
+    expect((await findApprovalById(harness.db, pending.id))?.state).toBe(
+      "approved",
+    );
   });
 
   // protects: bad times are refused with a reason a Monitor can act on, and nothing is written
