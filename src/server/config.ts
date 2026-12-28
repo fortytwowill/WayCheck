@@ -192,6 +192,9 @@ export const MAX_ROUTE_OPTIONS = 3;
 /** How long an enrolment link works. A resend issues a fresh link. */
 export const ENROLMENT_LINK_TTL_DAYS = 7;
 
+/** Complete sets of details one enrolment link takes in a day. */
+export const ENROLMENT_TRIES_MAX = 5;
+
 /**
  * A Journey scoring above this needs Approval (S3, not enforced yet). 5 because
  * answers are weighted: snow on snowy roads (4) stays yellow, ice on icy roads

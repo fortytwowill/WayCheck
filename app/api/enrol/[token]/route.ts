@@ -8,7 +8,8 @@ import { withCompanyScope } from "@/server/db/client";
 
 /**
  * The public enrolment form's submit. No session: the link's token is the
- * credential, and at 256 random bits it needs no rate limit. Every answer
+ * credential, and at 256 random bits guessing one needs no
+ * rate limit; `submitEnrolment` limits how often one link is used. Every answer
  * reads the same for a token that never existed and one that was cancelled.
  */
 
@@ -36,19 +37,18 @@ async function handlePost(
     case "invalid":
       return noStoreJson({ error: outcome.message }, 400);
     case "not_found":
-      return noStoreJson(
-        { error: ENROL_NOT_VALID },
-        404,
-      );
+      return noStoreJson({ error: ENROL_NOT_VALID }, 404);
     case "expired":
-      return noStoreJson(
-        { error: ENROL_EXPIRED },
-        410,
-      );
+      return noStoreJson({ error: ENROL_EXPIRED }, 410);
     case "already_submitted":
       return noStoreJson(
         { error: "These details have already been sent." },
         409,
+      );
+    case "too_many":
+      return noStoreJson(
+        { error: "Too many tries with this link today. Contact your Admin." },
+        429,
       );
     case "conflict":
       return noStoreJson({ error: outcome.message }, 409);
