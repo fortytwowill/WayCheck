@@ -291,6 +291,15 @@ export const CONSOLE_JSON_MAX_BYTES = 256 * 1024;
 /** Largest body the public Enrolment form, the sign-in routes and the dev simulator read. */
 export const SMALL_FORM_MAX_BYTES = 16 * 1024;
 
+/**
+ * Invitations an Admin may send in an hour, resends included: to one number or
+ * email, and by the whole Company. Each is a text or an email to someone who has
+ * not agreed to anything yet.
+ */
+export const INVITATIONS_PER_PERSON_MAX = 5;
+export const INVITATIONS_PER_COMPANY_MAX = 100;
+export const INVITATIONS_WINDOW_MS = 60 * 60 * 1000;
+
 /** Route lookups one Traveller may ask for in the window below; each one is a paid Google call. */
 export const DECLARATION_PLAN_RATE_LIMIT_MAX = 10;
 export const DECLARATION_PLAN_RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
