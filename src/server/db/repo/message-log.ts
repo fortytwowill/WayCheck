@@ -1,4 +1,13 @@
-import { and, eq, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lte,
+  notInArray,
+  sql,
+} from "drizzle-orm";
 
 import type { Executor } from "../client";
 import { companyIdByProviderSid } from "./company-scope";
@@ -485,6 +494,25 @@ export async function countPendingTexts(
       ),
     );
   return row ?? { company: 0, person: 0 };
+}
+
+/** Texts this person sent since `since`. */
+export async function countInboundSince(
+  exec: Executor,
+  personId: string,
+  since: Date,
+): Promise<number> {
+  const [row] = await exec
+    .select({ count: sql<number>`count(*)::int` })
+    .from(messageLog)
+    .where(
+      and(
+        eq(messageLog.direction, "inbound"),
+        eq(messageLog.personId, personId),
+        gt(messageLog.createdAt, since),
+      ),
+    );
+  return row?.count ?? 0;
 }
 
 /**

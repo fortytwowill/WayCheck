@@ -216,6 +216,7 @@ CREATE INDEX message_log_sending_idx ON message_log (updated_at) WHERE status = 
 -- Journey-scoped reads: the Live Board's per-Journey aggregates and any listing
 -- for one Journey.
 CREATE INDEX message_log_journey_idx ON message_log (journey_id);
+CREATE INDEX message_log_inbound_person_idx ON message_log (person_id, created_at) WHERE direction = 'inbound';
 ```
 
 `message_log.to_phone` holds the E.164 recipient of an outbound text to someone
