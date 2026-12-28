@@ -124,6 +124,8 @@ export async function rotateEnrolmentToken(
   exec: Executor,
   current: Enrolment,
   next: {
+    readonly invitedPhone: string | null;
+    readonly invitedEmail: string | null;
     readonly tokenHash: string;
     readonly tokenExpiresAt: Date;
     readonly invitedByUserId: string;

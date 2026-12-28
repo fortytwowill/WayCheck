@@ -228,7 +228,17 @@ export async function sendInvitation(
     };
     const resent = current !== undefined;
     const row = current
-      ? await rotateEnrolmentToken(tx, current, fresh, now)
+      ? await rotateEnrolmentToken(
+          tx,
+          current,
+          {
+            // A corrected number or email replaces the one that was wrong.
+            invitedPhone: input.phone ?? current.invitedPhone,
+            invitedEmail: input.email ?? current.invitedEmail,
+            ...fresh,
+          },
+          now,
+        )
       : await insertEnrolment(
           tx,
           {
