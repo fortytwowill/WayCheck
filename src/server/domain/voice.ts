@@ -19,8 +19,12 @@ export function voiceScriptUrl(config: Config, messageId: string): string {
   return new URL(`/api/voice/script?messageId=${messageId}`, base).toString();
 }
 
+/** Everything outside the XML 1.0 `Char` range, a lone surrogate included. */
+const XML_FORBIDDEN =
+  /[^\t\n\r\u{20}-\u{D7FF}\u{E000}-\u{FFFD}\u{10000}-\u{10FFFF}]/gu;
+
 /**
- * Escapes the five characters XML reserves, so an alert's text cannot break the
+ * Drops the characters XML 1.0 forbids and escapes the five it reserves, so an alert's text cannot break the
  * document it travels in. Alert copy comes from `messages.ts`, but it carries a
  * Traveller's name and their start point and destination, which are their own
  * words: `Smith & Sons` would otherwise produce a document the provider
@@ -28,6 +32,7 @@ export function voiceScriptUrl(config: Config, messageId: string): string {
  */
 export function escapeXml(value: string): string {
   return value
+    .replace(XML_FORBIDDEN, "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
