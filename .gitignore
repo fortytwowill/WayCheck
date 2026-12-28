@@ -5,6 +5,7 @@ node_modules/
 !.env.example
 *.log
 coverage/
+*.dump
 # Test-run reports written by the local tooling, not by vitest itself.
 .vitest/
 *.tsbuildinfo
