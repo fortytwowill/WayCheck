@@ -97,6 +97,15 @@ describe("voiceScriptUrl", () => {
 });
 
 describe("escapeXml", () => {
+  // protects: an alert call speaks whatever a Traveller typed as their name
+  // fails_when: a character XML forbids stays in, so the provider refuses the document and the call is silent
+  // no_claim: does not prove Twilio speaks the document
+  it("drops the characters XML does not allow, and keeps the rest", () => {
+    expect(escapeXml("Ta\u0000y\u0007l\u001Bor \uFFFE\uD800Zoë 🚚\n")).toBe(
+      "Taylor Zoë 🚚\n",
+    );
+  });
+
   it("escapes all five reserved characters", () => {
     expect(escapeXml(`&<>"'`)).toBe("&amp;&lt;&gt;&quot;&apos;");
   });
