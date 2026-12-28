@@ -38,7 +38,7 @@ const DESCRIPTION: Record<Ladder, string> = {
   monitor:
     "The person at the top is the Monitor every new Journey gets. Everyone below is a Fallback, tried in order when the Monitor does not answer an alert: texted first, then called. Move someone to the top to make them the Monitor.",
   approver:
-    "The person at the top is asked by text to approve when added time pushes a Journey’s Risk Score above the threshold or its arrival past sunset. Everyone below is tried in order if they do not answer.",
+    "The person at the top is asked by text to approve when added time pushes a Journey’s Risk Score above the threshold or its arrival past sunset, or when the sun times are not known. Everyone below is tried in order if they do not answer.",
 };
 
 const ROLE: Record<Ladder, string> = {

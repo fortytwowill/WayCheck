@@ -1031,7 +1031,7 @@ export function contactWelcomeEmail(input: {
           `${companyName} has added you as an Approver on Waycheck.`,
           "",
           "What you do:",
-          "1. When added time pushes a Journey's Risk Score above the threshold, Waycheck texts you to ask for your Approval.",
+          "1. When added time pushes a Journey's Risk Score above the threshold or its arrival past sunset, or the sun times are not known, Waycheck texts you to ask for your Approval.",
           "2. Reply YES to approve or NO to refuse. You can read the Traveller's risk evaluation on the Live Board first.",
           "3. If you do not answer in time, Waycheck asks the next Approver, and refuses the request if nobody answers. The Monitor is told either way.",
         ];

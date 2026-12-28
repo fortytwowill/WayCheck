@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  contactWelcomeEmail,
   contactWelcomeText,
   incidentResumed,
   incidentTypeQuestion,
@@ -378,6 +379,22 @@ describe("enrolment copy", () => {
     });
     expect(text).toContain("reply YES or NO");
     expect(text).toContain("https://w.example/sign-in");
+  });
+
+  // protects: a new Approver learns every reason added time can need their Approval
+  // fails_when: the email still names the Risk Score alone
+  // no_claim: does not cover the enrolment page, which has its own copy
+  it("tells a new Approver that added time past sunset needs Approval too", () => {
+    const { text } = contactWelcomeEmail({
+      personName: "Avery",
+      companyName: "Test Co",
+      role: "approver",
+      signInUrl: "https://w.example/sign-in",
+      email: "avery@example.com",
+    });
+    expect(text).toContain("above the threshold");
+    expect(text).toContain("past sunset");
+    expect(text).toContain("sun times are not known");
   });
 
   it("tells an approved Traveller which number to text and how to abort", () => {
