@@ -203,6 +203,12 @@ export const RISK_SCORE_THRESHOLD_DEFAULT = 5;
 export const MONITOR_NOTE_MAX_CHARS = 500;
 /** An Approver's text carries the reason cut to this length, so it stays one SMS segment or so. */
 export const APPROVAL_REASON_SMS_MAX_CHARS = 100;
+/**
+ * How long after an Approval ended without their answer an Approver's YES or NO
+ * needs its number, because it may be meant for that one.
+ */
+export const APPROVAL_LATE_ANSWER_HOURS = 24;
+
 /** Most waiting Approvals listed in one text to an Approver, oldest first. */
 export const APPROVAL_CHOICE_MAX = 5;
 /** Longest provider route description shown in the SMS route-choice prompt. */

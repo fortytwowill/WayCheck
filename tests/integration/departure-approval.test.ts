@@ -436,6 +436,34 @@ describe("a drive outside the Daylight Window", () => {
     expect(await sent("departure_approved")).toHaveLength(0);
   });
 
+  // protects: a late YES without a number is not taken for a request the Approver may not have read yet
+  // fails_when: the answer meant for the withdrawn request approves the new Journey
+  // no_claim: does not cover an answer more than a day after the first request ended
+  it("asks for the number when a bare YES could mean a withdrawn request", async () => {
+    await outsideDaylight();
+    sid += 1;
+    await handleInbound(harness.deps, {
+      to: fixture.company.smsNumber,
+      from: fixture.traveller.phone,
+      body: "ABORT",
+      providerSid: `SMCANCEL${sid}`,
+    });
+    const { id: journeyId } = await readyJourney();
+    await checkSources(journeyId, sunFetch(SETS_BEFORE_ARRIVAL));
+
+    await approverText(FIRST, "YES");
+    const [waiting] = await approvalsOf(journeyId);
+    expect(waiting?.state).toBe("pending");
+    const number = `YES ${String(waiting?.reference)}`;
+    const reminders = await sent("approval_reprompt");
+    expect(reminders).toHaveLength(1);
+    expect(reminders[0]?.body).toContain(number);
+    expect(reminders[0]?.body).not.toContain("did not recognize");
+
+    await approverText(FIRST, number);
+    expect((await approvalsOf(journeyId))[0]?.state).toBe("approved");
+  });
+
   it("is withdrawn when the ready window closes before START", async () => {
     const { journeyId } = await outsideDaylight();
     harness.clock.set(

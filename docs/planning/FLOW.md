@@ -112,7 +112,7 @@ A Company whose messaging check has never run can start Journeys (`src/server/in
 ### Approval
 
 1. Needed when the Risk Score is above 5, phone coverage is no or unsure, part of the drive is outside the Daylight Window, or sun times could not be confirmed.
-2. The top Approver gets a text with the reasons and a number, and answers YES or NO with that number. The number can be left out while one Approval is waiting. An unclear answer gets a reminder, and an answer without a number while several are waiting gets the list.
+2. The top Approver gets a text with the reasons and a number, and answers YES or NO with that number. The number can be left out while one Approval is waiting, unless another that Approver was asked about ended in the last 24 hours without their answer; then a reminder asks for it. An unclear answer gets a reminder, and an answer without a number while several are waiting gets the list.
 3. After 15 minutes of silence, or at once if the Approver is removed from the list, the next Approver who has not been asked is asked. When nobody is left, it is denied.
 4. With no Approver on the list, it is denied at once.
 5. Approved: the Traveller is told to text START. The Approval covers a START within 60 minutes of the approved departure, for the reasons given. Any other START that needs Approval asks again. Denied: the Journey is cancelled and the Traveller is told, with the Monitor's name and number, and the Approver's when there is one. The Monitor is not texted. The text saying an Approver has been asked gives that Approver's name and number.
