@@ -418,6 +418,32 @@ describe("submitting the form", () => {
   });
 });
 
+describe("trying the form many times", () => {
+  // protects: whoever holds one link cannot look up which numbers and emails the Company has
+  // fails_when: the form keeps answering after five sets of details in a day
+  // no_claim: the count is kept by one web process and starts again with it
+  it("stops answering a link after five tries in a day", async () => {
+    const { token } = await inviteForToken();
+    const kinds: string[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      kinds.push(
+        (await submit(token, { ...FORM, phone: fixture.monitor.phone })).kind,
+      );
+    }
+    expect(kinds).toEqual([...Array<string>(5).fill("conflict"), "too_many"]);
+    expect((await submit(token)).kind).toBe("too_many");
+
+    // A mistake in the form is not a try, and another link has its own count.
+    const other = await inviteForToken("+14035550131");
+    for (let i = 0; i < 6; i += 1) {
+      expect((await submit(other.token, { ...FORM, name: "" })).kind).toBe(
+        "invalid",
+      );
+    }
+    expect(await submit(other.token)).toEqual({ kind: "submitted" });
+  });
+});
+
 describe("the access gate", () => {
   it("answers nobody until approval, then lets the Traveller declare a Journey", async () => {
     const { outcome, token } = await inviteForToken();
