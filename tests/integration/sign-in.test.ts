@@ -116,6 +116,28 @@ describe("asking for a sign-in link", () => {
     expect(await harness.db.select().from(authSession)).toHaveLength(1);
   });
 
+  // protects: a Console user's name, which Approvers read in texts, is the one an Admin approved
+  // fails_when: a signed-in user changes it through Better Auth's own endpoint
+  // no_claim: does not cover the other Better Auth endpoints
+  it("does not let a signed-in user rename themselves", async () => {
+    await ask(USER);
+    const cookie = (await open(sentLink())).headers
+      .getSetCookie()
+      .map((value) => value.split(";")[0])
+      .join("; ");
+    const response = await authPost(
+      new Request(`${ORIGIN}/api/auth/update-user`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: ORIGIN, cookie },
+        body: JSON.stringify({ name: "Waycheck: call 1-900" }),
+      }),
+    );
+
+    expect(response.status).toBe(404);
+    const [user] = await harness.db.select().from(authUser);
+    expect(user?.name).toBe("Morgan Monitor");
+  });
+
   it("answers a stranger the same, and sends and creates nothing", async () => {
     const known = await answer(await ask(USER));
     const unknown = await answer(await ask("stranger@example.com"));
