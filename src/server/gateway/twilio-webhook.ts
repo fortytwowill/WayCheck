@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { TWILIO_WEBHOOK_MAX_BYTES } from "../config";
@@ -119,7 +120,12 @@ async function savedAuthToken(
   companyId: string,
   what: string,
 ): Promise<string | undefined> {
-  const credential = await findCredential(context.db, companyId);
+  // Nothing about the sender is proved yet, so this stays on the shared pool: a
+  // Company context would let anybody open a pool per Company.
+  const credential = await context.db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('app.company_id', ${companyId}, true)`);
+    return findCredential(tx, companyId);
+  });
   if (!credential?.twilioAuthTokenEncrypted) {
     context.log.warn(
       `${what} rejected: the Company has no Twilio token saved`,
@@ -192,7 +198,6 @@ export async function verifyTwilioWebhook(
   if (!companyId) {
     return refuse(log, what, 403, "no Company matches this request");
   }
-  setCompanyContext(companyId);
 
   const authToken = await savedAuthToken(context, companyId, what);
   if (authToken === undefined) {
@@ -209,6 +214,7 @@ export async function verifyTwilioWebhook(
   if (!valid) {
     return refuse(log, what, 403, "the Twilio signature did not verify");
   }
+  setCompanyContext(companyId);
 
   return { params, companyId, publicBaseUrl };
 }
