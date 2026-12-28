@@ -226,14 +226,14 @@ async function personByPhone(phone: string) {
   return row && openContact(harness.config, row);
 }
 
-/** Waits until another connection is queued behind a row lock this test holds. */
-async function untilBlocked(): Promise<void> {
+/** Waits until this many other connections are queued behind a lock this test holds. */
+async function untilBlocked(count = 1): Promise<void> {
   for (let tries = 0; tries < 200; tries += 1) {
     const [row] = await harness.db.execute<{ waiting: number }>(
       sql`select count(*)::int as waiting from pg_stat_activity
           where datname = current_database() and wait_event_type = 'Lock'`,
     );
-    if ((row?.waiting ?? 0) > 0) return;
+    if ((row?.waiting ?? 0) >= count) return;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   throw new Error("nothing waited for the lock");
@@ -554,6 +554,106 @@ describe("approving and rejecting", () => {
         .from(messageLog)
         .where(eq(messageLog.purpose, "traveller_welcome")),
     ).toHaveLength(1);
+  });
+
+  // protects: two people approved at once both get a place on the list, or the second is refused and gets no login
+  // fails_when: one takes the other's place, or a login is left for somebody on no list
+  // no_claim: the table lock stands in for the timing of two real requests
+  describe("of two people at once", () => {
+    async function submitted(
+      role: PersonRole,
+      invited: string,
+      email: string,
+      phone = invited,
+    ) {
+      const { outcome, token } = await inviteForToken(invited, role, email);
+      expect(
+        await submit(token, {
+          name: `Person ${email.slice(0, 1)}`,
+          phone,
+          email,
+          consent: true,
+          duties: true,
+        }),
+      ).toEqual({ kind: "submitted" });
+      return outcome.enrolmentId;
+    }
+
+    /** Approves both while no list row can be written, so both have read before either writes. */
+    async function approveTogether(first: string, second: string) {
+      let both!: Promise<Awaited<ReturnType<typeof decide>>[]>;
+      await harness.db.transaction(async (tx) => {
+        await tx.execute(sql`lock table fallback in share mode`);
+        const one = decide(first, "approve");
+        await untilBlocked();
+        both = Promise.all([one, decide(second, "approve")]);
+        await untilBlocked(2);
+      });
+      return both;
+    }
+
+    const loginsAndList = async () => ({
+      logins: (
+        await harness.db
+          .select({ email: authUser.email })
+          .from(authMember)
+          .innerJoin(authUser, eq(authUser.id, authMember.userId))
+          .where(sql`${authMember.role} <> 'admin'`)
+      )
+        .map((row) => row.email)
+        .sort(),
+      list: (
+        await harness.db
+          .select({ email: person.email, position: fallback.position })
+          .from(fallback)
+          .innerJoin(person, eq(person.id, fallback.personId))
+          .where(sql`${person.id} <> ${fixture.monitor.id}`)
+      )
+        .map((row) => `${String(row.position)} ${row.email ?? ""}`)
+        .sort(),
+    });
+
+    it("gives each Monitor a place of their own", async () => {
+      const first = await submitted("monitor", "+14035550145", "a@example.com");
+      const second = await submitted(
+        "monitor",
+        "+14035550146",
+        "b@example.com",
+      );
+
+      const results = await approveTogether(first, second);
+
+      expect(results.map((r) => r.kind)).toEqual(["approved", "approved"]);
+      expect(await loginsAndList()).toEqual({
+        logins: ["a@example.com", "b@example.com"],
+        list: ["2 a@example.com", "3 b@example.com"],
+      });
+    });
+
+    it("refuses the second when both use the number of one past contact", async () => {
+      await harness.db.insert(person).values({
+        companyId: fixture.company.id,
+        name: "Past Contact",
+        phone: "+14035550145",
+        role: "monitor",
+        consent: "granted",
+      });
+      const first = await submitted("monitor", "+14035550145", "a@example.com");
+      const second = await submitted(
+        "approver",
+        "+14035550146",
+        "b@example.com",
+        "+14035550145",
+      );
+
+      const results = await approveTogether(first, second);
+
+      expect(results.map((r) => r.kind)).toEqual(["approved", "conflict"]);
+      expect(await loginsAndList()).toEqual({
+        logins: ["a@example.com"],
+        list: ["2 a@example.com"],
+      });
+    });
   });
 
   it("rejects without creating anyone or sending anything", async () => {
