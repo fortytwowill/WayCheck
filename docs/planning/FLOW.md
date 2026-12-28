@@ -156,7 +156,7 @@ A finished call is not an acknowledgement. `ACK` by text, from the person the al
 
 ### Adding time
 
-The Monitor sets a later arrival and a reason. It applies at once: new Check-ins are added and the Traveller is texted. If the Risk Score rises above 5, an Approver is asked. A refusal does not undo the extension; it alerts the Monitor to call.
+The Monitor sets a later arrival and a reason. It applies at once: new Check-ins are added and the Traveller is texted. If the Risk Score rises above 5, an Approver is asked. Adding more time after a refusal, or before an answer, asks again. A refusal does not undo the extension; it alerts the Monitor to call.
 
 ### Degraded Mode
 

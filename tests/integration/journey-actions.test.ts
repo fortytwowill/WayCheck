@@ -1,13 +1,16 @@
-import { and, asc, eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { withdrawPendingApproval } from "@/server/approval-flow";
 import {
   closeJourneyByMonitor,
   extendArrival,
 } from "@/server/console/journey-actions";
 import {
   findApprovalById,
+  findPendingApprovalForJourney,
   insertPendingApproval,
+  transitionApproval,
 } from "@/server/db/repo/approval";
 import { insertArrivalExtension } from "@/server/db/repo/arrival-extension";
 import { upsertDeclaredCondition } from "@/server/db/repo/declared-condition";
@@ -350,6 +353,120 @@ describe("extendArrival", () => {
       askedPersonId: alex!.id,
       askedPosition: 1,
     });
+  });
+
+  // protects: a score above the threshold that nobody approved is never taken as accepted, so adding more time asks again; one that was approved is not asked about twice
+  // fails_when: the next extension after a denied or unanswered one opens no Approval, two Approvals wait at once, or an approved score is asked about again
+  // no_claim: does not cover the Approver's own reply path (approval.test.ts)
+  it("asks again after an unapproved extension, and not after an approved one", async () => {
+    const [alex] = await harness.db
+      .insert(person)
+      .values({
+        companyId: fixture.company.id,
+        name: "Alex Approver",
+        phone: "+14035550104",
+        role: "approver",
+        consent: "granted",
+      })
+      .returning();
+    await harness.db.insert(fallback).values({
+      companyId: fixture.company.id,
+      ladder: "approver",
+      personId: alex!.id,
+      position: 1,
+    });
+    const underway = await underwayJourney(5);
+    const states = async () =>
+      (
+        await harness.db.select().from(approval).orderBy(asc(approval.reference))
+      ).map((row) => row.state);
+    const decideLatest = async (state: "approved" | "denied") => {
+      const pending = await findPendingApprovalForJourney(
+        harness.db,
+        underway.id,
+      );
+      await transitionApproval(
+        harness.db,
+        pending!,
+        state,
+        {
+          decidedByPersonId: alex!.id,
+          ...(state === "denied" ? { denialCause: "approver_no" } : {}),
+        },
+        START,
+      );
+    };
+
+    await extend(underway.id, "14:30");
+    expect(await extend(underway.id, "15:00")).toMatchObject({
+      riskScoreBefore: 6,
+      riskScoreAfter: 6,
+      approval: { state: "pending" },
+    });
+    expect(await states()).toEqual(["withdrawn", "pending"]);
+
+    await decideLatest("denied");
+    expect(await extend(underway.id, "15:30")).toMatchObject({
+      approval: { state: "pending" },
+    });
+
+    await decideLatest("approved");
+    expect(await extend(underway.id, "16:00")).toMatchObject({
+      kind: "extended",
+      riskScoreAfter: 6,
+      approval: null,
+    });
+    expect(await states()).toEqual(["withdrawn", "denied", "approved"]);
+  });
+
+  // protects: an Approver's answer that lands while the Monitor adds time again neither fails the Monitor's action nor is overwritten
+  // fails_when: withdrawing the Approval throws once the answer has committed, or the answer is replaced by withdrawn
+  // no_claim: drives the withdrawal itself, which every caller shares
+  it("leaves an answer that commits first as it is", async () => {
+    const underway = await underwayJourney(5);
+    const extension = await insertArrivalExtension(
+      harness.db,
+      {
+        journeyId: underway.id,
+        seq: 1,
+        requestedByUserId: "auth-monitor",
+        previousArrival: at(180),
+        newArrival: at(300),
+        reason: "x",
+        riskScoreBefore: 5,
+        riskScoreAfter: 6,
+      },
+      START,
+    );
+    const pending = await insertPendingApproval(
+      harness.db,
+      {
+        companyId: fixture.company.id,
+        journeyId: underway.id,
+        arrivalExtensionId: extension.id,
+      },
+      START,
+    );
+    let withdrawing: Promise<void> | undefined;
+    await harness.db.transaction(async (approver) => {
+      await transitionApproval(approver, pending, "approved", {}, START);
+      withdrawing = harness.db.transaction((monitor) =>
+        withdrawPendingApproval(monitor, underway.id, START),
+      );
+      withdrawing.catch(() => undefined);
+      // Commit only once the withdrawal has read `pending` and waits for this row.
+      await vi.waitFor(async () => {
+        const [row] = await harness.db.execute<{ waiting: number }>(
+          sql`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        expect(row?.waiting).toBe(1);
+      });
+    });
+
+    await expect(withdrawing).resolves.toBeUndefined();
+    expect((await findApprovalById(harness.db, pending.id))?.state).toBe(
+      "approved",
+    );
   });
 
   // protects: bad times are refused with a reason a Monitor can act on, and nothing is written
