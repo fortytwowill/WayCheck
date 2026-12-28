@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 
 import { addMinutes, type Clock } from "../clock";
-import type { Config } from "../config";
+import { WATCHDOG_SEND_LANES, type Config } from "../config";
 import { runWithCompanyContext, type Database } from "../db/client";
 import { listCompanyIds } from "../db/repo/company-scope";
 import {
@@ -89,139 +89,190 @@ async function databaseAnswers(deps: WatchdogDeps): Promise<boolean> {
 async function announceDegraded(
   deps: WatchdogDeps,
   episode: Outage,
-  journeys: readonly UnderwayJourney[],
+  companies: readonly CompanyJourneys[],
   now: Date,
 ): Promise<number> {
-  let sent = 0;
+  return textEveryJourney(companies, async (row) => {
+    const traveller = await sendDirect(
+      deps,
+      {
+        companyId: row.companyId,
+        personId: row.travellerId,
+        journeyId: row.journeyId,
+        purpose: "degraded_mode_traveller",
+        body: degradedModeTraveller({ monitorPhone: row.monitorPhone }),
+        fromPhone: row.companySmsNumber,
+        toPhone: row.travellerPhone,
+        dedupeKey: `degraded_mode_traveller:${episode.id}:${row.journeyId}`,
+      },
+      now,
+    );
 
-  for (const row of journeys) {
-    await runWithCompanyContext(row.companyId, async () => {
-      sent += await sendDirect(
-        deps,
-        {
-          companyId: row.companyId,
-          personId: row.travellerId,
-          journeyId: row.journeyId,
-          purpose: "degraded_mode_traveller",
-          body: degradedModeTraveller({ monitorPhone: row.monitorPhone }),
-          fromPhone: row.companySmsNumber,
-          toPhone: row.travellerPhone,
-          dedupeKey: `degraded_mode_traveller:${episode.id}:${row.journeyId}`,
-        },
-        now,
-      );
-
-      sent += await sendDirect(
-        deps,
-        {
-          companyId: row.companyId,
-          personId: row.monitorId,
-          journeyId: row.journeyId,
-          purpose: "degraded_mode_monitor",
-          body: degradedModeMonitor({
-            travellerName: row.travellerName,
-            travellerPhone: row.travellerPhone,
-          }),
-          fromPhone: row.companySmsNumber,
-          toPhone: row.monitorPhone,
-          dedupeKey: `degraded_mode_monitor:${episode.id}:${row.journeyId}`,
-        },
-        now,
-      );
-    });
-  }
-
-  return sent;
+    const monitor = await sendDirect(
+      deps,
+      {
+        companyId: row.companyId,
+        personId: row.monitorId,
+        journeyId: row.journeyId,
+        purpose: "degraded_mode_monitor",
+        body: degradedModeMonitor({
+          travellerName: row.travellerName,
+          travellerPhone: row.travellerPhone,
+        }),
+        fromPhone: row.companySmsNumber,
+        toPhone: row.monitorPhone,
+        dedupeKey: `degraded_mode_monitor:${episode.id}:${row.journeyId}`,
+      },
+      now,
+    );
+    return traveller + monitor;
+  });
 }
 
 /** The second text `SPEC.md` Reliability 4 requires, once service returns. */
 async function announceRestored(
   deps: WatchdogDeps,
   episode: Outage,
-  journeys: readonly UnderwayJourney[],
+  companies: readonly CompanyJourneys[],
   now: Date,
 ): Promise<number> {
-  let sent = 0;
   const body = monitoringRestored();
 
-  for (const row of journeys) {
-    await runWithCompanyContext(row.companyId, async () => {
-      sent += await sendDirect(
-        deps,
-        {
-          companyId: row.companyId,
-          personId: row.travellerId,
-          journeyId: row.journeyId,
-          purpose: "monitoring_restored_traveller",
-          body,
-          fromPhone: row.companySmsNumber,
-          toPhone: row.travellerPhone,
-          dedupeKey: `monitoring_restored_traveller:${episode.id}:${row.journeyId}`,
-        },
-        now,
-      );
+  return textEveryJourney(companies, async (row) => {
+    const traveller = await sendDirect(
+      deps,
+      {
+        companyId: row.companyId,
+        personId: row.travellerId,
+        journeyId: row.journeyId,
+        purpose: "monitoring_restored_traveller",
+        body,
+        fromPhone: row.companySmsNumber,
+        toPhone: row.travellerPhone,
+        dedupeKey: `monitoring_restored_traveller:${episode.id}:${row.journeyId}`,
+      },
+      now,
+    );
 
-      sent += await sendDirect(
-        deps,
-        {
-          companyId: row.companyId,
-          personId: row.monitorId,
-          journeyId: row.journeyId,
-          purpose: "monitoring_restored_monitor",
-          body,
-          fromPhone: row.companySmsNumber,
-          toPhone: row.monitorPhone,
-          dedupeKey: `monitoring_restored_monitor:${episode.id}:${row.journeyId}`,
-        },
-        now,
-      );
-    });
-  }
-
-  return sent;
+    const monitor = await sendDirect(
+      deps,
+      {
+        companyId: row.companyId,
+        personId: row.monitorId,
+        journeyId: row.journeyId,
+        purpose: "monitoring_restored_monitor",
+        body,
+        fromPhone: row.companySmsNumber,
+        toPhone: row.monitorPhone,
+        dedupeKey: `monitoring_restored_monitor:${episode.id}:${row.journeyId}`,
+      },
+      now,
+    );
+    return traveller + monitor;
+  });
 }
 
-async function underwayJourneys(deps: WatchdogDeps): Promise<{
-  readonly journeys: readonly UnderwayJourney[];
-  readonly companiesNotChecked: number;
-}> {
-  const journeys: UnderwayJourney[] = [];
-  let companiesNotChecked = 0;
+interface CompanyJourneys {
+  readonly companyId: string;
+  /** Null when the lookup failed, so nobody was texted. */
+  readonly journeys: readonly UnderwayJourney[] | null;
+}
+
+async function underwayJourneys(
+  deps: WatchdogDeps,
+): Promise<readonly CompanyJourneys[]> {
+  const companies: CompanyJourneys[] = [];
   for (const companyId of await listCompanyIds(deps.db)) {
     try {
-      const rows = await runWithCompanyContext(companyId, () =>
+      const journeys = await runWithCompanyContext(companyId, () =>
         findUnderwayJourneys(deps.db, companyId),
       );
-      journeys.push(...rows);
+      companies.push({ companyId, journeys });
     } catch (error) {
       // One Company's failure must not silence the announcement for every other Company,
       // but the announcement must not claim its Travellers were reached either.
-      companiesNotChecked += 1;
+      companies.push({ companyId, journeys: null });
       deps.log.error("watchdog: underway lookup failed for a Company", {
         companyId,
         error,
       });
     }
   }
-  return { journeys, companiesNotChecked };
+  return companies;
+}
+
+/** Every Company's first Journey, then every Company's second, and so on. */
+function inTurn(companies: readonly CompanyJourneys[]): UnderwayJourney[] {
+  const lists = companies.map((one) => one.journeys ?? []);
+  const longest = Math.max(0, ...lists.map((list) => list.length));
+  return Array.from({ length: longest }, (_, turn) =>
+    lists.flatMap((list) => list[turn] ?? []),
+  ).flat();
 }
 
 /**
- * Emails every Admin. An empty list is logged: a Degraded Mode nobody was told
- * about is the silence this process exists to prevent.
+ * Runs `text` for each Journey, several at once and the Companies in turn, so that
+ * neither a Company with many Journeys nor one whose texts hang holds up the
+ * others' warnings. Returns how many texts went out.
+ */
+async function textEveryJourney(
+  companies: readonly CompanyJourneys[],
+  text: (row: UnderwayJourney) => Promise<number>,
+): Promise<number> {
+  const waiting = inTurn(companies);
+  let sent = 0;
+  const lane = async (): Promise<void> => {
+    for (let row = waiting.shift(); row; row = waiting.shift()) {
+      const next = row;
+      const texts = await runWithCompanyContext(next.companyId, () =>
+        text(next),
+      );
+      sent += texts;
+    }
+  };
+  await Promise.all(Array.from({ length: WATCHDOG_SEND_LANES }, lane));
+  return sent;
+}
+
+const notChecked = (companies: readonly CompanyJourneys[]) =>
+  companies.filter((one) => one.journeys === null).length;
+
+/**
+ * Emails each Company's Admins about their own Journeys. A Company with no Admin
+ * is logged: a Degraded Mode nobody was told about is the silence this process
+ * exists to prevent.
  */
 async function emailAdmins(
   deps: WatchdogDeps,
   outageId: string,
-  email: EmailBody,
+  companies: readonly CompanyJourneys[],
+  email: (journeysUnderway: number | null) => EmailBody,
   what: string,
 ): Promise<void> {
-  const recipients = await listAdminEmails(deps.db, null);
-  if (recipients.length === 0) {
-    deps.log.error(`watchdog: ${what} has no Admin to email`, { outageId });
-    return;
+  for (const { companyId, journeys } of companies) {
+    const fields = { outageId, companyId };
+    try {
+      const recipients = await runWithCompanyContext(companyId, () =>
+        listAdminEmails(deps.db, companyId),
+      );
+      if (recipients.length === 0) {
+        deps.log.error(`watchdog: ${what} has no Admin to email`, fields);
+        continue;
+      }
+      await sendToAll(
+        deps,
+        recipients,
+        email(journeys?.length ?? null),
+        what,
+        fields,
+      );
+    } catch (error: unknown) {
+      deps.log.error(`watchdog: ${what} Admin lookup failed for a Company`, {
+        ...fields,
+        error,
+      });
+    }
   }
-  await sendToAll(deps, recipients, email, what, { outageId });
 }
 
 /**
@@ -272,18 +323,19 @@ export async function runWatchdogCycle(
   if (!verdict.healthy) {
     const episode =
       open ?? (await openOutage(deps.db, formatReasons(verdict.reasons), now));
-    const { journeys, companiesNotChecked } = await underwayJourneys(deps);
-    const sent = await announceDegraded(deps, episode, journeys, now);
+    const companies = await underwayJourneys(deps);
+    const sent = await announceDegraded(deps, episode, companies, now);
     if (await claimAdminNotice(deps.db, episode.id, now)) {
       await emailAdmins(
         deps,
         episode.id,
-        degradedModeEmail({
-          since: episode.startedAt,
-          reasons: episode.reasons,
-          journeysUnderway: journeys.length,
-          companiesNotChecked,
-        }),
+        companies,
+        (journeysUnderway) =>
+          degradedModeEmail({
+            since: episode.startedAt,
+            reasons: episode.reasons,
+            journeysUnderway,
+          }),
         "Degraded Mode",
       );
     }
@@ -293,8 +345,8 @@ export async function runWatchdogCycle(
       reasons: formatReasons(verdict.reasons),
       beatAgeMs: verdict.beatAgeMs,
       overdueJobs,
-      journeysUnderway: journeys.length,
-      companiesNotChecked,
+      journeysUnderway: inTurn(companies).length,
+      companiesNotChecked: notChecked(companies),
       textsSent: sent,
       newEpisode: open === undefined,
     });
@@ -305,23 +357,25 @@ export async function runWatchdogCycle(
   if (open) {
     const closed = await closeOutage(deps.db, open.id, now);
     if (closed) {
-      const { journeys, companiesNotChecked } = await underwayJourneys(deps);
-      const sent = await announceRestored(deps, closed, journeys, now);
+      const companies = await underwayJourneys(deps);
+      const sent = await announceRestored(deps, closed, companies, now);
       await emailAdmins(
         deps,
         closed.id,
-        monitoringRestoredEmail({
-          startedAt: closed.startedAt,
-          endedAt: now,
-          companiesNotChecked,
-        }),
+        companies,
+        (journeysUnderway) =>
+          monitoringRestoredEmail({
+            startedAt: closed.startedAt,
+            endedAt: now,
+            wasChecked: journeysUnderway !== null,
+          }),
         "monitoring restored",
       );
       deps.log.info("watchdog: monitoring is restored", {
         outageId: closed.id,
         startedAt: closed.startedAt.toISOString(),
         endedAt: now.toISOString(),
-        companiesNotChecked,
+        companiesNotChecked: notChecked(companies),
         textsSent: sent,
       });
     }

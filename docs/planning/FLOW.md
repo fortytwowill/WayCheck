@@ -22,6 +22,7 @@ From the `app/` directory. "Console roles" means Admin, Monitor and Approver.
 | --------------------- | ------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | `/`                   | None                | Redirects to `/console/live-board`                                                       | Everyone                                            |
 | `/sign-in`            | Sign in to Waycheck | Ask for a sign-in link by email                                                          | Everyone                                            |
+| `/sign-in/confirm` | Sign in to Waycheck | Names the account of a sign-in link opened in a browser that did not ask for it | Anyone with the link |
 | `/enrol/[token]`      | Enrolment form      | Details and consent; emergency contact for a Traveller; duties for a Monitor or Approver | Anyone with the link                                |
 | `/journey/[token]`    | Declaration form    | Places and departure, then the Route and every other answer                              | Anyone with the link, while the declaration is open |
 | `/console/live-board` | Live Board          | Journeys underway, health, actions                                                       | Console roles; Approver reads only                  |
@@ -160,7 +161,7 @@ The Monitor sets a later arrival and a reason. It applies at once: new Check-ins
 
 ### Degraded Mode
 
-The Watchdog checks every 60 seconds by default. When the worker's heartbeat is older than 90 seconds or a job is more than 5 minutes overdue, it opens an outage, texts every Traveller underway and their Monitor, and emails every Admin. START is refused until recovery. A second text and email follow recovery. If the database itself is down, Waycheck can send nothing; the Watchdog stops pinging the dead-man URL so an outside service can raise the alarm.
+The Watchdog checks every 60 seconds by default. When the worker's heartbeat is older than 90 seconds or a job is more than 5 minutes overdue, it opens an outage, texts every Traveller underway and their Monitor, and emails each Company's Admins about their own Journeys. START is refused until recovery. A second text and email follow recovery. If the database itself is down, Waycheck can send nothing; the Watchdog stops pinging the dead-man URL so an outside service can raise the alarm.
 
 ### Words Waycheck does not act on
 
@@ -176,6 +177,7 @@ Every failure shows the server's sentence when there is one. No connection shows
 | ----------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------- | ---------------------------------- | ---------------------------------------- |
 | Email me a sign-in link             | Email format; 3 links per email address and client, 10 per email address in all, in 5 minutes | Button spinner          | "Check your inbox", whether or not the address has Console access | "Sign-in problem" in red           | Same page; the link opens the Live Board |
 | Use a different email               | None                                                                                          | None                    | Form returns                                                      | None                               | Same page                                |
+| Open a sign-in link in another browser or on another device | Link | Logo screen | "This link signs you in as ..." with a Sign in button | None | Live Board |
 | Open a used or expired sign-in link | Link                                                                                          | Logo screen             | Live Board                                                        | "That sign-in link did not work"   | `/sign-in`                               |
 | Send for review (Enrolment)         | Name, number, email, consent; emergency contact with a different number, or duties accepted   | Button spinner          | "Your details are with your Admin for review"                     | Sentence for the first wrong field | Same page                                |
 | Sign out                            | None                                                                                          | Spinner or greyed entry | Session deleted                                                   | "Could not sign out. Try again."   | `/sign-in`                               |

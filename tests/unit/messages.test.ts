@@ -434,6 +434,7 @@ describe("the platform notices emailed to Admins", () => {
     const email = monitoringRestoredEmail({
       startedAt: new Date("2026-07-15T16:00:00.000Z"),
       endedAt: new Date("2026-07-15T16:05:00.000Z"),
+      wasChecked: true,
     });
 
     expect(email.subject).toBe("Waycheck monitoring is restored");
@@ -516,7 +517,6 @@ describe("the Route list and the texts around it", () => {
     expect([...label]).toHaveLength(100);
     expect(label.endsWith("...")).toBe(true);
   });
-
 });
 
 describe("the Incident texts", () => {
