@@ -1,18 +1,33 @@
 import { asc, eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   insertOutbound,
   recordDeliveryReceipt,
 } from "@/server/db/repo/message-log";
-import { journey, messageLog, monitorAlert } from "@/server/db/schema";
+import {
+  journey,
+  messageLog,
+  monitorAlert,
+  type Journey,
+} from "@/server/db/schema";
 import type { Deps } from "@/server/deps";
+import type { MessagePurpose } from "@/server/domain/report";
 import { handleInbound } from "@/server/inbound/handle-inbound";
 import { getDb } from "@/server/db/client";
-import { startBoss, type BossHandle } from "@/server/jobs/boss";
+import {
+  startBoss,
+  type BossHandle,
+  type HandlerRegistry,
+} from "@/server/jobs/boss";
 import { runMessageSweep } from "@/server/jobs/handlers/message-sweep";
+import { QUEUE_NAMES, type PendingJob } from "@/server/jobs/queues";
 import { createRegistry } from "@/server/jobs/registry";
-import { handleAlertDeliveryReceipt } from "@/server/monitor-alerts";
+import {
+  handleAlertDeliveryReceipt,
+  queueMonitorAlert,
+} from "@/server/monitor-alerts";
+import { enqueueAll, queueReply, queueText } from "@/server/outbox";
 
 import {
   createHarness,
@@ -33,9 +48,9 @@ import {
  *   fails_when: a job is lost on shutdown, a restarted worker re-sends a message
  *     that already went out, or a queue declared in queues.ts has no handler
  *   no_claim: does not prove pg-boss's own retry timing or its cron, and does
- *     not prove a text reaches a phone (FakeGateway stands in for Twilio). The
- *     polling loop `boss.work` installs is not exercised: jobs are fetched
- *     directly, so this says nothing about poll intervals
+ *     not prove a text reaches a phone (FakeGateway stands in for Twilio). Only
+ *     the backlog test runs the polling loop `boss.work` installs; the others
+ *     fetch their jobs directly
  */
 
 /** In the past, so every `start_after` a handler writes is already due here. */
@@ -51,6 +66,26 @@ let boss: BossHandle;
  */
 async function purgeJobs(): Promise<void> {
   await harness.db.execute(sql`truncate table pgboss.job`);
+}
+
+async function insertUnderwayJourney(): Promise<Journey> {
+  const [row] = await harness.db
+    .insert(journey)
+    .values({
+      companyId: fixture.company.id,
+      travellerId: fixture.traveller.id,
+      monitorId: fixture.monitor.id,
+      state: "underway",
+      startPoint: "Calgary",
+      destination: "Red Deer",
+      plannedDeparture: new Date(START.getTime() - 30 * 60_000),
+      expectedArrival: new Date(START.getTime() + 120 * 60_000),
+      handsFree: true,
+      startedAt: new Date(START.getTime() - 30 * 60_000),
+    })
+    .returning();
+  if (!row) throw new Error("fixture: the Journey insert returned no row");
+  return row;
 }
 
 /** The deps a worker has: the harness, with jobs going to real pg-boss. */
@@ -71,6 +106,97 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await boss.stop();
+});
+
+describe("a send queue many Companies share", () => {
+  const text = (purpose: MessagePurpose, key: string) => ({
+    companyId: fixture.company.id,
+    personId: fixture.traveller.id,
+    purpose,
+    body: key,
+    dedupeKey: key,
+  });
+
+  // protects: a Monitor alert is sent before the replies and ordinary texts that were queued ahead of it, whichever Company they belong to
+  // fails_when: the alert, or its job when the sweep queues it again, waits its turn behind them
+  // no_claim: does not cover the reply caps (inbound.test.ts)
+  it("sends an alert first and replies last", async () => {
+    const active = await insertUnderwayJourney();
+    const jobs: PendingJob[] = [];
+    const now = harness.clock.now();
+    await queueReply(
+      harness.db,
+      jobs,
+      text("not_recognized", "reply"),
+      now,
+      harness.log,
+    );
+    await queueText(harness.db, jobs, text("arrival_extended", "notice"), now);
+    await queueMonitorAlert(
+      harness.db,
+      jobs,
+      {
+        companyId: fixture.company.id,
+        journeyId: active.id,
+        personId: fixture.monitor.id,
+        purpose: "monitor_alert_extension_denied",
+        originKey: "alert",
+        subjectId: active.id,
+        arrivalRound: null,
+        body: "alert",
+      },
+      now,
+    );
+    await enqueueAll(boss.enqueue, jobs);
+
+    const order: string[] = [];
+    const record = async (payload: unknown) => {
+      const [row] = await harness.db
+        .select()
+        .from(messageLog)
+        .where(eq(messageLog.id, (payload as { messageId: string }).messageId));
+      order.push(row!.dedupeKey!);
+    };
+    while ((await boss.runDue("message.send", record, 1)) > 0);
+    expect(order).toEqual(["alert", "notice", "reply"]);
+
+    // Every job is lost and the sweep queues the rows again.
+    await purgeJobs();
+    order.length = 0;
+    harness.clock.advanceMinutes(5);
+    await runMessageSweep(workerDeps());
+    while ((await boss.runDue("message.send", record, 1)) > 0);
+    expect(order[0]).toBe("alert");
+  });
+
+  // protects: a backlog is worked off as fast as the provider takes it, and one call that hangs does not hold up the texts behind it
+  // fails_when: the worker waits for its next poll after every text, or sends strictly one at a time
+  // no_claim: FakeGateway answers at once, so this measures the queue and not Twilio
+  it("works off a backlog without waiting for the next poll", async () => {
+    let release: () => void = () => undefined;
+    const hanging = new Promise<void>((resolve) => (release = resolve));
+    const done: unknown[] = [];
+    const idle = Object.fromEntries(
+      QUEUE_NAMES.map((name) => [name, async () => undefined]),
+    ) as unknown as HandlerRegistry;
+    for (let i = 0; i < 40; i += 1)
+      await boss.enqueue("message.send", { messageId: String(i) });
+
+    await boss.work({
+      ...idle,
+      "message.send": async (payload) => {
+        if ((payload as { messageId: string }).messageId === "0") await hanging;
+        else done.push(payload);
+      },
+    });
+
+    // At one text per two-second poll this would take 80 seconds.
+    try {
+      await vi.waitFor(() => expect(done).toHaveLength(39), { timeout: 8000 });
+    } finally {
+      release();
+    }
+  }, 15_000);
 });
 
 describe("the sweep and a queue that is behind", () => {
@@ -281,29 +407,15 @@ describe("the durable acknowledgement deadline", () => {
     readonly messageId: string;
     readonly providerSid: string;
   }> {
-    const [active] = await harness.db
-      .insert(journey)
-      .values({
-        companyId: fixture.company.id,
-        travellerId: fixture.traveller.id,
-        monitorId: fixture.monitor.id,
-        state: "underway",
-        startPoint: "Calgary",
-        destination: "Red Deer",
-        plannedDeparture: new Date(START.getTime() - 30 * 60_000),
-        expectedArrival: new Date(START.getTime() + 120 * 60_000),
-        handsFree: true,
-        startedAt: new Date(START.getTime() - 30 * 60_000),
-      })
-      .returning();
+    const active = await insertUnderwayJourney();
     const [alert] = await harness.db
       .insert(monitorAlert)
       .values({
         companyId: fixture.company.id,
-        journeyId: active!.id,
+        journeyId: active.id,
         purpose: "monitor_alert_extension_denied",
         originKey: "monitor_alert_extension_denied:durability",
-        subjectId: active!.id,
+        subjectId: active.id,
         arrivalRound: null,
       })
       .returning();
@@ -312,7 +424,7 @@ describe("the durable acknowledgement deadline", () => {
       {
         companyId: fixture.company.id,
         personId: fixture.monitor.id,
-        journeyId: active!.id,
+        journeyId: active.id,
         purpose: "monitor_alert_extension_denied",
         body: "Waycheck ALERT: a linked durability alert.",
         dedupeKey: "monitor_alert_extension_denied:durability",

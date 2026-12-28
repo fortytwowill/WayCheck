@@ -7,6 +7,7 @@ import {
 } from "../../db/repo/message-log";
 import type { Deps } from "../../deps";
 import { addMinutes } from "../../clock";
+import { enqueueAll, sendJob } from "../../outbox";
 
 /**
  * The outbox safety net, run on a schedule. Two jobs in one pass:
@@ -47,7 +48,7 @@ export async function runMessageSweep(deps: Deps): Promise<void> {
         companyId,
       );
       for (const row of due) {
-        await deps.enqueue("message.send", { messageId: row.id });
+        await enqueueAll(deps.enqueue, [sendJob(row)]);
       }
     });
   }

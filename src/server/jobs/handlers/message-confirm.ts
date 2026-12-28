@@ -19,6 +19,7 @@ import {
 import { undeliveredAlertEmail } from "../../domain/messages";
 import { toMessagePurpose } from "../../domain/report";
 import { confirmMonitorAlertAttempt } from "../../monitor-alerts";
+import { enqueueAll, sendJob } from "../../outbox";
 import { QUEUE_PAYLOADS } from "../queues";
 import { addMinutes } from "../../clock";
 import { listAdminEmails } from "../../db/repo/console-member";
@@ -122,7 +123,7 @@ async function queueNextAttempt(
     return;
   }
 
-  await deps.enqueue("message.send", { messageId: next.id });
+  await enqueueAll(deps.enqueue, [sendJob(next)]);
   await deps.enqueue(
     "message.confirm",
     { messageId: next.id },

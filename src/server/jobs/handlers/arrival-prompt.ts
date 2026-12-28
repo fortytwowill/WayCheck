@@ -3,6 +3,7 @@ import { insertOutbound } from "../../db/repo/message-log";
 import type { Deps } from "../../deps";
 import { arrivalPrompt } from "../../domain/messages";
 import { arrivalRoundKey, dueArrival } from "../../domain/schedule";
+import { enqueueAll, sendJob } from "../../outbox";
 import { QUEUE_PAYLOADS } from "../queues";
 import { loadUnderwayJourney } from "../job-guards";
 import { addMinutes } from "../../clock";
@@ -82,7 +83,7 @@ export async function runArrivalPrompt(
   }
 
   if (result.queued) {
-    await deps.enqueue("message.send", { messageId: result.queued.id });
+    await enqueueAll(deps.enqueue, [sendJob(result.queued)]);
   } else {
     log.warn("arrival.prompt: the prompt was already queued");
   }

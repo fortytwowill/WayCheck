@@ -231,9 +231,10 @@ describe("a whole Journey, through pg-boss and the real handlers", () => {
       "checkin_voice_prompt",
       "monitor_alert_missed_checkin",
       "arrival_prompt",
-      "arrival_thanks",
       // The Traveller closing the Journey by text also tells their Monitor.
       "monitor_arrival_notice",
+      // Queued first, but a reply waits behind every other text.
+      "arrival_thanks",
     ]);
 
     // Invariant 1: nothing was left queued, and nothing failed.
