@@ -232,7 +232,7 @@ Every failure shows the server's sentence when there is one. No connection shows
 | Action                          | Checked                                                                            | While loading    | Success                         | Error                                  | Next screen   |
 | ------------------------------- | ---------------------------------------------------------------------------------- | ---------------- | ------------------------------- | -------------------------------------- | ------------- |
 | Change From or To, or All dates | Start not after end                                                                | Old Report dims  | New totals and rows, newest 200 | "The Report could not load" with Retry | Same page     |
-| Download workbook               | Session, Company                                                                   | Browser download | Excel file with every row, or a refusal: too large a period, one already being made, or more than 10 in 10 minutes | Browser error                          | Same page     |
+| Download workbook               | Session, Company                                                                   | Browser download | Excel file with every row, or a refusal: too large a period, one already being made, or more than 10 in 10 minutes | The reason, as a notice                          | Same page     |
 | Send report (bug)               | Text of 1 to 2,000 characters; PNG or JPEG up to 2 MB; 5 per address in 10 minutes | Button spinner   | Thank-you notice                | Red notice                             | Dialog closes |
 
 ## Empty, offline and error screens

@@ -15,11 +15,16 @@ import {
   TextInput,
   Tooltip,
 } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { IconFileSpreadsheet, IconTimeline } from "@tabler/icons-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { LoadFailed } from "@/components/load-failed";
-import { failureMessage, sendJson } from "@/components/send-json";
+import {
+  downloadFile,
+  failureMessage,
+  sendJson,
+} from "@/components/send-json";
 import { clockDateTime } from "@/components/clock-time";
 import type { ReportTotals } from "@/server/domain/report";
 import { ConsoleHeader } from "@/components/console-header";
@@ -95,6 +100,7 @@ export function ReportsView({ canManage }: { readonly canManage: boolean }) {
   const [to, setTo] = useState("");
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
+  const [downloading, setDownloading] = useState(false);
   const [timeline, setTimeline] = useState<{
     journeyId: string;
     travellerName: string;
@@ -142,6 +148,18 @@ export function ReportsView({ canManage }: { readonly canManage: boolean }) {
   const bounds = state.kind === "loaded" ? state.data.bounds : null;
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
 
+  async function downloadWorkbook() {
+    setDownloading(true);
+    const failure = await downloadFile(
+      `/api/console/reports/workbook?${query}`,
+      "The workbook could not be downloaded.",
+    );
+    setDownloading(false);
+    if (failure) {
+      notifications.show({ color: "red", message: failure, autoClose: false });
+    }
+  }
+
   return (
     <Container size="lg" py="xl">
       <Stack gap="md">
@@ -180,9 +198,8 @@ export function ReportsView({ canManage }: { readonly canManage: boolean }) {
               All dates
             </Button>
             <Button
-              component="a"
-              href={`/api/console/reports/workbook?${query}`}
-              download
+              loading={downloading}
+              onClick={() => void downloadWorkbook()}
               leftSection={<IconFileSpreadsheet size={16} />}
             >
               Download workbook
