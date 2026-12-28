@@ -192,6 +192,9 @@ export const MAX_ROUTE_OPTIONS = 3;
 /** How long an enrolment link works. A resend issues a fresh link. */
 export const ENROLMENT_LINK_TTL_DAYS = 7;
 
+/** Complete sets of details one enrolment link takes in a day. */
+export const ENROLMENT_TRIES_MAX = 5;
+
 /**
  * A Journey scoring above this needs Approval (S3, not enforced yet). 5 because
  * answers are weighted: snow on snowy roads (4) stays yellow, ice on icy roads
@@ -203,6 +206,12 @@ export const RISK_SCORE_THRESHOLD_DEFAULT = 5;
 export const MONITOR_NOTE_MAX_CHARS = 500;
 /** An Approver's text carries the reason cut to this length, so it stays one SMS segment or so. */
 export const APPROVAL_REASON_SMS_MAX_CHARS = 100;
+/**
+ * How long after an Approval ended without their answer an Approver's YES or NO
+ * needs its number, because it may be meant for that one.
+ */
+export const APPROVAL_LATE_ANSWER_HOURS = 24;
+
 /** Most waiting Approvals listed in one text to an Approver, oldest first. */
 export const APPROVAL_CHOICE_MAX = 5;
 /** Longest provider route description shown in the SMS route-choice prompt. */
@@ -284,6 +293,15 @@ export const CONSOLE_JSON_MAX_BYTES = 256 * 1024;
 
 /** Largest body the public Enrolment form, the sign-in routes and the dev simulator read. */
 export const SMALL_FORM_MAX_BYTES = 16 * 1024;
+
+/**
+ * Invitations an Admin may send in an hour, resends included: to one number or
+ * email, and by the whole Company. Each is a text or an email to someone who has
+ * not agreed to anything yet.
+ */
+export const INVITATIONS_PER_PERSON_MAX = 5;
+export const INVITATIONS_PER_COMPANY_MAX = 100;
+export const INVITATIONS_WINDOW_MS = 60 * 60 * 1000;
 
 /** Route lookups one Traveller may ask for in the window below; each one is a paid Google call. */
 export const DECLARATION_PLAN_RATE_LIMIT_MAX = 10;

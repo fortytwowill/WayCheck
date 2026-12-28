@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+import {
+  INVITATIONS_PER_COMPANY_MAX,
+  INVITATIONS_PER_PERSON_MAX,
+  INVITATIONS_WINDOW_MS,
+} from "@/server/config";
+import { createRateLimiter } from "@/server/rate-limit";
 import { canActOnJourneys, isAdmin } from "@/server/console/access";
 import { ADMIN_ONLY, consoleGate, readJson } from "@/server/console/api";
 import { noStoreJson } from "@/server/web-response";
@@ -21,6 +27,30 @@ import { withCompanyScope } from "@/server/db/client";
  */
 
 export const dynamic = "force-dynamic";
+
+const perPerson = createRateLimiter({
+  max: INVITATIONS_PER_PERSON_MAX,
+  windowMs: INVITATIONS_WINDOW_MS,
+});
+const perCompany = createRateLimiter({
+  max: INVITATIONS_PER_COMPANY_MAX,
+  windowMs: INVITATIONS_WINDOW_MS,
+});
+
+/** Counts one invitation, and says why it may not go out when it is one too many. */
+function invitationLimit(
+  companyId: string,
+  addresses: readonly (string | null)[],
+  now: Date,
+): string | null {
+  for (const address of addresses) {
+    if (address !== null && !perPerson.take(`${companyId} ${address}`, now))
+      return `${address} was sent several invitations in the last hour. Try again later.`;
+  }
+  return perCompany.take(companyId, now)
+    ? null
+    : "Your Company sent many invitations in the last hour. Try again later.";
+}
 
 async function handleGet(request: Request): Promise<Response> {
   const deps = await webDeps();
@@ -107,6 +137,13 @@ async function handlePost(request: Request): Promise<Response> {
 
   const invite = parseInvite(raw);
   if (!invite.ok) return noStoreJson({ error: invite.error }, 400);
+
+  const limited = invitationLimit(
+    access.companyId,
+    [invite.value.phone, invite.value.email],
+    deps.clock.now(),
+  );
+  if (limited) return noStoreJson({ error: limited }, 429);
 
   const outcome = await sendInvitation(deps, {
     companyId: access.companyId,

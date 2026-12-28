@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 
-import { ENROLMENT_LINK_TTL_DAYS } from "../config";
+import { ENROLMENT_LINK_TTL_DAYS, ENROLMENT_TRIES_MAX } from "../config";
 import type { Executor } from "../db/client";
 import {
   findMembershipByEmail,
@@ -22,7 +22,7 @@ import {
   StaleEnrolmentError,
   transitionEnrolment,
 } from "../db/repo/enrolment";
-import { findActiveByTraveller } from "../db/repo/journey";
+import { findActiveByTraveller, transitionJourney } from "../db/repo/journey";
 import {
   appendToList,
   findCompanyById,
@@ -31,6 +31,7 @@ import {
   findTravellerByEmail,
   isReenrollableTraveller,
   isReusableContact,
+  lockApprovals,
 } from "../db/repo/person";
 import { sealContact } from "../crypto/field-seal";
 import { setCompanyContext } from "../db/client";
@@ -50,6 +51,7 @@ import {
   enrolmentInvitationEmail,
   enrolmentInvitationText,
   enrolmentSubmittedEmail,
+  journeyClosed,
   travellerWelcomeEmail,
   travellerWelcomeText,
 } from "../domain/messages";
@@ -66,6 +68,7 @@ import {
   type SendMailInput,
 } from "../mail/mailer";
 import { enqueueAll, queueText } from "../outbox";
+import { createRateLimiter } from "../rate-limit";
 import { MS_PER_DAY } from "../clock";
 
 /**
@@ -226,7 +229,17 @@ export async function sendInvitation(
     };
     const resent = current !== undefined;
     const row = current
-      ? await rotateEnrolmentToken(tx, current, fresh, now)
+      ? await rotateEnrolmentToken(
+          tx,
+          current,
+          {
+            // A corrected number or email replaces the one that was wrong.
+            invitedPhone: input.phone ?? current.invitedPhone,
+            invitedEmail: input.email ?? current.invitedEmail,
+            ...fresh,
+          },
+          now,
+        )
       : await insertEnrolment(
           tx,
           {
@@ -316,7 +329,14 @@ export type SubmitOutcome =
   | { kind: "not_found" }
   | { kind: "expired" }
   | { kind: "already_submitted" }
+  | { kind: "too_many" }
   | { kind: "conflict"; message: string };
+
+// Each try says whether a number or an email is taken, so a link gets only a few.
+const submitTries = createRateLimiter({
+  max: ENROLMENT_TRIES_MAX,
+  windowMs: MS_PER_DAY,
+});
 
 export async function submitEnrolment(
   deps: EnrolmentDeps,
@@ -340,6 +360,7 @@ export async function submitEnrolment(
     const parsed = parseEnrolmentSubmission(input.raw, row.role);
     if (!parsed.ok) return { kind: "invalid", message: parsed.error } as const;
     const details = parsed.value;
+    if (!submitTries.take(row.id, now)) return { kind: "too_many" } as const;
 
     const { existing, blocked } = await numberHolder(
       tx,
@@ -464,6 +485,7 @@ export async function decideEnrolment(
       throw new Error("a submitted enrolment has no name, phone or email");
     }
     const role = row.role;
+    await lockApprovals(tx, input.companyId);
     const { existing, blocked } = await numberHolder(
       tx,
       input.companyId,
@@ -490,10 +512,7 @@ export async function decideEnrolment(
       }
       // The person would be approved and then find another Company's Console.
       // Refusing here lets the Admin see it and ask for another address.
-      if (
-        !membership &&
-        (await hasConsoleAccessElsewhere(tx, email))
-      ) {
+      if (!membership && (await hasConsoleAccessElsewhere(tx, email))) {
         return {
           kind: "conflict",
           message: `${email} already has Console access through another Company, so it cannot be used here. Reject this enrolment and invite the person again; they need to give a different email address.`,
@@ -534,11 +553,7 @@ export async function decideEnrolment(
     // A Monitor or Approver joins the bottom of their list and gets a Console login in the same commit.
     if (role !== "traveller") {
       await appendToList(tx, input.companyId, role, saved.id);
-      await grantConsoleAccess(
-        tx,
-        { email, name: saved.name, role },
-        now,
-      );
+      await grantConsoleAccess(tx, { email, name: saved.name, role }, now);
     }
 
     await transitionEnrolment(
@@ -654,7 +669,8 @@ export async function updateTraveller(
   input: { companyId: string; personId: string; raw: unknown },
 ): Promise<UpdateOutcome> {
   const now = deps.clock.now();
-  return deps.db.transaction(async (tx): Promise<UpdateOutcome> => {
+  const jobs: PendingJob[] = [];
+  const result = await deps.db.transaction<UpdateOutcome>(async (tx) => {
     const who = await findPersonById(tx, input.companyId, input.personId);
     if (!who || who.role !== "traveller" || who.consent !== "granted")
       return { kind: "not_found" };
@@ -681,8 +697,46 @@ export async function updateTraveller(
         updatedAt: now,
       })
       .where(eq(person.id, who.id));
+    if (details.phone !== who.phone)
+      await endOpenDeclaration(tx, jobs, who, now);
     return { kind: "updated" };
   });
+  await enqueueAll(deps.enqueue, jobs);
+  return result;
+}
+
+/**
+ * The declaration link went to the old number, and whoever holds that phone could
+ * still use it. The Traveller is told on the new number to start again.
+ */
+async function endOpenDeclaration(
+  tx: Executor,
+  jobs: PendingJob[],
+  who: Person,
+  now: Date,
+): Promise<void> {
+  const active = await findActiveByTraveller(tx, who.id);
+  if (active?.state !== "declaring") return;
+  await transitionJourney(
+    tx,
+    active,
+    "expired",
+    { closeReason: "idle_timeout" },
+    now,
+  );
+  await queueText(
+    tx,
+    jobs,
+    {
+      companyId: active.companyId,
+      personId: who.id,
+      journeyId: active.id,
+      purpose: "journey_expired",
+      body: journeyClosed("idle_timeout"),
+      dedupeKey: `journey_expired:${active.id}`,
+    },
+    now,
+  );
 }
 
 export type RemoveOutcome =

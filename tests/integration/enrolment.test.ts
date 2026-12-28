@@ -1,7 +1,11 @@
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetConfigCache } from "@/server/config";
+import {
+  INVITATIONS_PER_COMPANY_MAX,
+  INVITATIONS_PER_PERSON_MAX,
+  resetConfigCache,
+} from "@/server/config";
 import { openContact } from "@/server/crypto/field-seal";
 import { getDb, runWithCompanyContext } from "@/server/db/client";
 import { resolveBoardAccess } from "@/server/console/access";
@@ -226,14 +230,14 @@ async function personByPhone(phone: string) {
   return row && openContact(harness.config, row);
 }
 
-/** Waits until another connection is queued behind a row lock this test holds. */
-async function untilBlocked(): Promise<void> {
+/** Waits until this many other connections are queued behind a lock this test holds. */
+async function untilBlocked(count = 1): Promise<void> {
   for (let tries = 0; tries < 200; tries += 1) {
     const [row] = await harness.db.execute<{ waiting: number }>(
       sql`select count(*)::int as waiting from pg_stat_activity
           where datname = current_database() and wait_event_type = 'Lock'`,
     );
-    if ((row?.waiting ?? 0) > 0) return;
+    if ((row?.waiting ?? 0) >= count) return;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   throw new Error("nothing waited for the lock");
@@ -315,6 +319,32 @@ describe("inviting", () => {
     expect(await submit(second.token)).toEqual({ kind: "submitted" });
   });
 
+  // protects: an Admin who corrects the number or email of an open invitation sends the link to the corrected one
+  // fails_when: the old number or email gets the new link, or the form is filled in with it
+  // no_claim: does not cover a request that names only one of the two, which keeps the other as it was
+  it("sends a corrected invitation to the corrected number and email", async () => {
+    const wrongPhone = "+14035550131";
+    const first = await invite("traveller", wrongPhone, "riley@example.com");
+    const byEmail = await invite("traveller", NEW_PHONE, "riley@example.com");
+    const byPhone = await invite("traveller", NEW_PHONE, "rookie@example.com");
+    if (first.kind === "conflict" || byPhone.kind === "conflict")
+      throw new Error("expected invitations");
+    expect([byEmail.kind, byPhone.kind]).toEqual(["resent", "resent"]);
+
+    expect((await invitationRows()).map((row) => row.toPhone).sort()).toEqual(
+      [NEW_PHONE, NEW_PHONE, wrongPhone].sort(),
+    );
+    expect(harness.mailer.sent.map((mail) => mail.to)).toEqual([
+      "riley@example.com",
+      "riley@example.com",
+      "rookie@example.com",
+    ]);
+    expect(await enrolmentRow(first.enrolmentId)).toMatchObject({
+      invitedPhone: NEW_PHONE,
+      invitedEmail: "rookie@example.com",
+    });
+  });
+
   it("refuses a number or email somebody already holds, and a person who already replied", async () => {
     expect(await invite("traveller", fixture.monitor.phone, null)).toEqual({
       kind: "conflict",
@@ -385,6 +415,32 @@ describe("submitting the form", () => {
       kind: "invalid",
       message: "Your emergency contact needs a different number from yours.",
     });
+  });
+});
+
+describe("trying the form many times", () => {
+  // protects: whoever holds one link cannot look up which numbers and emails the Company has
+  // fails_when: the form keeps answering after five sets of details in a day
+  // no_claim: the count is kept by one web process and starts again with it
+  it("stops answering a link after five tries in a day", async () => {
+    const { token } = await inviteForToken();
+    const kinds: string[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      kinds.push(
+        (await submit(token, { ...FORM, phone: fixture.monitor.phone })).kind,
+      );
+    }
+    expect(kinds).toEqual([...Array<string>(5).fill("conflict"), "too_many"]);
+    expect((await submit(token)).kind).toBe("too_many");
+
+    // A mistake in the form is not a try, and another link has its own count.
+    const other = await inviteForToken("+14035550131");
+    for (let i = 0; i < 6; i += 1) {
+      expect((await submit(other.token, { ...FORM, name: "" })).kind).toBe(
+        "invalid",
+      );
+    }
+    expect(await submit(other.token)).toEqual({ kind: "submitted" });
   });
 });
 
@@ -556,6 +612,106 @@ describe("approving and rejecting", () => {
     ).toHaveLength(1);
   });
 
+  // protects: two people approved at once both get a place on the list, or the second is refused and gets no login
+  // fails_when: one takes the other's place, or a login is left for somebody on no list
+  // no_claim: the table lock stands in for the timing of two real requests
+  describe("of two people at once", () => {
+    async function submitted(
+      role: PersonRole,
+      invited: string,
+      email: string,
+      phone = invited,
+    ) {
+      const { outcome, token } = await inviteForToken(invited, role, email);
+      expect(
+        await submit(token, {
+          name: `Person ${email.slice(0, 1)}`,
+          phone,
+          email,
+          consent: true,
+          duties: true,
+        }),
+      ).toEqual({ kind: "submitted" });
+      return outcome.enrolmentId;
+    }
+
+    /** Approves both while no list row can be written, so both have read before either writes. */
+    async function approveTogether(first: string, second: string) {
+      let both!: Promise<Awaited<ReturnType<typeof decide>>[]>;
+      await harness.db.transaction(async (tx) => {
+        await tx.execute(sql`lock table fallback in share mode`);
+        const one = decide(first, "approve");
+        await untilBlocked();
+        both = Promise.all([one, decide(second, "approve")]);
+        await untilBlocked(2);
+      });
+      return both;
+    }
+
+    const loginsAndList = async () => ({
+      logins: (
+        await harness.db
+          .select({ email: authUser.email })
+          .from(authMember)
+          .innerJoin(authUser, eq(authUser.id, authMember.userId))
+          .where(sql`${authMember.role} <> 'admin'`)
+      )
+        .map((row) => row.email)
+        .sort(),
+      list: (
+        await harness.db
+          .select({ email: person.email, position: fallback.position })
+          .from(fallback)
+          .innerJoin(person, eq(person.id, fallback.personId))
+          .where(sql`${person.id} <> ${fixture.monitor.id}`)
+      )
+        .map((row) => `${String(row.position)} ${row.email ?? ""}`)
+        .sort(),
+    });
+
+    it("gives each Monitor a place of their own", async () => {
+      const first = await submitted("monitor", "+14035550145", "a@example.com");
+      const second = await submitted(
+        "monitor",
+        "+14035550146",
+        "b@example.com",
+      );
+
+      const results = await approveTogether(first, second);
+
+      expect(results.map((r) => r.kind)).toEqual(["approved", "approved"]);
+      expect(await loginsAndList()).toEqual({
+        logins: ["a@example.com", "b@example.com"],
+        list: ["2 a@example.com", "3 b@example.com"],
+      });
+    });
+
+    it("refuses the second when both use the number of one past contact", async () => {
+      await harness.db.insert(person).values({
+        companyId: fixture.company.id,
+        name: "Past Contact",
+        phone: "+14035550145",
+        role: "monitor",
+        consent: "granted",
+      });
+      const first = await submitted("monitor", "+14035550145", "a@example.com");
+      const second = await submitted(
+        "approver",
+        "+14035550146",
+        "b@example.com",
+        "+14035550145",
+      );
+
+      const results = await approveTogether(first, second);
+
+      expect(results.map((r) => r.kind)).toEqual(["approved", "conflict"]);
+      expect(await loginsAndList()).toEqual({
+        logins: ["a@example.com"],
+        list: ["2 a@example.com"],
+      });
+    });
+  });
+
   it("rejects without creating anyone or sending anything", async () => {
     const { outcome, token } = await inviteForToken();
     await submit(token);
@@ -676,6 +832,36 @@ describe("editing a Traveller", () => {
     });
   });
 
+  // protects: a declaration link sent to a Traveller's old number stops working when an Admin changes the number
+  // fails_when: whoever holds the old phone can still open and submit the declaration
+  // no_claim: does not cover an edit that keeps the number, which leaves the link alone
+  it("ends an open declaration when the number changes, and tells the new number", async () => {
+    await inbound(fixture.traveller.phone, "JOURNEY", "SM-open");
+    const edit = (phone: string) =>
+      updateTraveller(harness.deps, {
+        companyId: fixture.company.id,
+        personId: fixture.traveller.id,
+        raw: { name: "Taylor Traveller", phone },
+      });
+    const state = async () =>
+      (await harness.db.select().from(journey)).map((row) => row.state);
+
+    expect(await edit(fixture.traveller.phone)).toEqual({ kind: "updated" });
+    expect(await state()).toEqual(["declaring"]);
+
+    expect(await edit("+14035550177")).toEqual({ kind: "updated" });
+    expect(await state()).toEqual(["expired"]);
+    const told = await harness.db
+      .select()
+      .from(messageLog)
+      .where(eq(messageLog.purpose, "journey_expired"));
+    expect(told.map((row) => row.personId)).toEqual([fixture.traveller.id]);
+    expect(harness.enqueued.at(-1)).toMatchObject({
+      queue: "message.send",
+      payload: { messageId: told[0]?.id },
+    });
+  });
+
   it("will not edit a Monitor through the Traveller route", async () => {
     const result = await updateTraveller(harness.deps, {
       companyId: fixture.company.id,
@@ -753,6 +939,30 @@ describe("the routes", () => {
     ]);
     expect(body.submitted).toHaveLength(0);
     expect(body.travellers).toHaveLength(1);
+  });
+
+  // protects: an Admin cannot make Waycheck text or email one person, or the whole world, without end
+  // fails_when: a sixth invitation in an hour goes to one number or email, or a hundred and first to anybody
+  // no_claim: the counts are kept by one web process and start again with it
+  it("limits invitations to one person and for the whole Company", async () => {
+    const send = async (body: object) =>
+      (await post("admin-token", { role: "traveller", ...body })).status;
+    const toOne: number[] = [];
+    for (let i = 0; i <= INVITATIONS_PER_PERSON_MAX; i += 1) {
+      toOne.push(await send({ phone: "403 555 0121" }));
+    }
+    expect(toOne).toEqual([
+      ...Array<number>(INVITATIONS_PER_PERSON_MAX).fill(201),
+      429,
+    ]);
+    expect(await invitationRows()).toHaveLength(INVITATIONS_PER_PERSON_MAX);
+
+    const toMany: number[] = [];
+    const left = INVITATIONS_PER_COMPANY_MAX - INVITATIONS_PER_PERSON_MAX;
+    for (let i = 0; i <= left; i += 1) {
+      toMany.push(await send({ email: `person${String(i)}@example.com` }));
+    }
+    expect(toMany).toEqual([...Array<number>(left).fill(201), 429]);
   });
 
   // protects: an Approver's Travellers list names and numbers Travellers only

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -547,6 +547,47 @@ describe("an Approver removed from the list", () => {
     });
     expect((await reread(pending.id)).state).toBe("pending");
     expect(await outbound("approval_answer_ack")).toHaveLength(0);
+  });
+
+  // protects: an answer that arrives while the Admin is removing the Approver does not count
+  // fails_when: the answer decides the Approval after the removal commits
+  // no_claim: the open transaction stands in for the timing of two real requests
+  it("cannot decide while the removal is being saved", async () => {
+    const pending = await openApproval();
+    const jobs: PendingJob[] = [];
+    let answering!: ReturnType<typeof textFrom>;
+    await harness.db.transaction(async (tx) => {
+      await removeApprover(
+        {
+          exec: tx,
+          jobs,
+          now: harness.clock.now(),
+          config: harness.config,
+          log: harness.log,
+        },
+        fixture.company.id,
+        alex.id,
+      );
+      answering = textFrom(FIRST, "YES");
+      for (let tries = 0; ; tries += 1) {
+        const [row] = await harness.db.execute<{ waiting: number }>(
+          sql`select count(*)::int as waiting from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        if ((row?.waiting ?? 0) > 0) break;
+        if (tries === 200) throw new Error("the answer never waited");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    });
+
+    expect(await answering).toEqual({
+      handled: false,
+      reason: "no_pending_approval",
+    });
+    expect(await reread(pending.id)).toMatchObject({
+      state: "pending",
+      askedPersonId: pat.id,
+    });
   });
 
   // protects: the Approval waiting on them goes to the next Approver at once, with a full wait of their own

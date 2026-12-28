@@ -1,9 +1,10 @@
-import { and, asc, desc, eq, like, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, like, sql } from "drizzle-orm";
 
 import { assertApprovalTransition } from "../../domain/transitions";
 import type { Executor } from "../client";
 import {
   approval,
+  fallback,
   messageLog,
   type Approval,
   type ApprovalState,
@@ -189,16 +190,63 @@ export async function lockPendingApprovalsAsking(
     .for("update");
 }
 
+const wasAsked = (personId: string) =>
+  sql`exists (
+    select 1 from message_log ml
+    where ml.purpose = 'approval_request'
+      and ml.person_id = ${personId}
+      and ml.dedupe_key like 'approval_request:' || ${approval.id}::text || ':%'
+  )`;
+
+/**
+ * Whether an Approval this person was asked about ended since `since` without their
+ * answer. Their next YES or NO may still be meant for it.
+ */
+export async function missedAnApproval(
+  exec: Executor,
+  companyId: string,
+  personId: string,
+  since: Date,
+): Promise<boolean> {
+  const [row] = await exec
+    .select({ id: approval.id })
+    .from(approval)
+    .where(
+      and(
+        eq(approval.companyId, companyId),
+        gte(approval.decidedAt, since),
+        sql`${approval.decidedByPersonId} is distinct from ${personId}`,
+        wasAsked(personId),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 /**
  * Every pending Approval of the Company that this person was ever asked about,
  * oldest first, so a late YES from an Approver asked earlier still counts. Only while
- * they are on the Approver list: someone removed from it decides nothing.
+ * they are on the Approver list: someone removed from it decides nothing. The list
+ * row is locked first, so an answer and a removal at once run one after the other.
  */
 export async function listPendingApprovalsAskedOf(
   exec: Executor,
   companyId: string,
   personId: string,
 ): Promise<readonly Approval[]> {
+  const [onList] = await exec
+    .select({ id: fallback.id })
+    .from(fallback)
+    .where(
+      and(
+        eq(fallback.companyId, companyId),
+        eq(fallback.ladder, "approver"),
+        eq(fallback.personId, personId),
+      ),
+    )
+    .for("share");
+  if (!onList) return [];
+
   return exec
     .select()
     .from(approval)
@@ -206,18 +254,7 @@ export async function listPendingApprovalsAskedOf(
       and(
         eq(approval.companyId, companyId),
         eq(approval.state, "pending"),
-        sql`exists (
-          select 1 from message_log ml
-          where ml.purpose = 'approval_request'
-            and ml.person_id = ${personId}
-            and ml.dedupe_key like 'approval_request:' || ${approval.id}::text || ':%'
-        )`,
-        sql`exists (
-          select 1 from fallback f
-          where f.company_id = ${companyId}
-            and f.ladder = 'approver'
-            and f.person_id = ${personId}
-        )`,
+        wasAsked(personId),
       ),
     )
     .orderBy(asc(approval.createdAt), asc(approval.reference));
