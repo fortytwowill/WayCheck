@@ -91,6 +91,11 @@ export class MonitorNotSetError extends Error {
   }
 }
 
+/**
+ * The person at the top of the Monitor list. The row stays locked until the
+ * caller's transaction ends: a removal running now finishes first, and a later
+ * one waits and then sees the Journey this Monitor is stored on.
+ */
 export async function findCompanyMonitor(
   exec: Executor,
   companyId: string,
@@ -103,7 +108,8 @@ export async function findCompanyMonitor(
       and(eq(fallback.companyId, companyId), eq(fallback.ladder, "monitor")),
     )
     .orderBy(asc(fallback.position))
-    .limit(1);
+    .limit(1)
+    .for("share", { of: fallback });
   if (monitor) return monitor;
   throw new MonitorNotSetError(companyId);
 }

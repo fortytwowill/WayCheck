@@ -1,4 +1,6 @@
-import { and, asc, eq } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+
+import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MAX_SEND_ATTEMPTS, resetConfigCache } from "@/server/config";
@@ -43,6 +45,7 @@ import {
   acknowledgeMonitorAlert,
   advanceMonitorAlert,
   handleAlertDeliveryReceipt,
+  removeMonitor,
 } from "@/server/monitor-alerts";
 
 import { POST as alertAckRoute } from "../../app/api/console/journeys/[journeyId]/alerts/[alertId]/acknowledge/route";
@@ -760,6 +763,79 @@ describe("the transport ladder", () => {
       }),
     ).toEqual({ handled: false, reason: "no_pending_monitor_alert" });
     expect((await alertById(alert.id)).acknowledgedAt).toBeNull();
+  });
+
+  // protects: a Journey declared while its Monitor is being removed never keeps the removed person
+  // fails_when: the declaration does not wait for the removal, and stores the person it read before
+  // no_claim: covers the removal committing first; the other order is the hand-over test
+  it("gives a Journey declared during a removal to the Monitor who is left", async () => {
+    const frankie = await addFallback(2, "Frankie");
+    let declaring: ReturnType<typeof handleInbound> | undefined;
+    await harness.db.transaction(async (tx) => {
+      await removeMonitor(
+        { tx, enqueue: harness.deps.enqueue, log: harness.log, now: NOW },
+        fixture.company.id,
+        fixture.monitor.id,
+      );
+      declaring = handleInbound(harness.deps, {
+        to: fixture.company.smsNumber,
+        from: fixture.traveller.phone,
+        body: "JOURNEY",
+        providerSid: "SM-declared-during-removal",
+      });
+      declaring.catch(() => undefined);
+      // Commit only once the declaration is waiting for the list.
+      await vi.waitFor(async () => {
+        const [row] = await harness.db.execute<{ waiting: number }>(
+          sql`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        expect(row?.waiting).toBe(1);
+      });
+    });
+
+    expect((await declaring)?.handled).toBe(true);
+    const [declared] = await harness.db.select().from(journey);
+    expect(declared?.monitorId).toBe(frankie.id);
+  });
+
+  // protects: at deploy, live Journeys whose Monitor was removed earlier go to the Monitor at the top of the list
+  // fails_when: one keeps the removed person, or a Journey that is finished or whose Monitor is still listed is changed
+  // no_claim: does not move an alert already waiting on the removed person; its own timer does
+  it("the migration hands over Journeys whose Monitor was removed before it", async () => {
+    const frankie = await addFallback(2, "Frankie");
+    const second = await addTraveller("Second", "+14035550301");
+    const orphaned = await underwayJourney();
+    const finished = await underwayJourney({ state: "arrived" });
+    const listed = await underwayJourney({ monitorId: frankie.id }, second.id);
+    await addFallback(3, "Gina");
+    await removeFromList(
+      harness.db,
+      fixture.company.id,
+      "monitor",
+      fixture.monitor.id,
+    );
+    // Frankie stays listed, below Gina, who is now the Monitor.
+    const [gina] = await harness.db
+      .select()
+      .from(person)
+      .where(eq(person.name, "Gina"));
+    await reorderList(harness.db, fixture.company.id, "monitor", [
+      gina!.id,
+      frankie.id,
+    ]);
+
+    await harness.db.execute(
+      sql.raw(
+        readFileSync("drizzle/0055_reassign_removed_monitors.sql", "utf8"),
+      ),
+    );
+
+    const rows = await harness.db.select().from(journey);
+    const monitorOf = (id: string) =>
+      rows.find((row) => row.id === id)?.monitorId;
+    expect(monitorOf(orphaned.id)).toBe(gina!.id);
+    expect(monitorOf(finished.id)).toBe(fixture.monitor.id);
+    expect(monitorOf(listed.id)).toBe(frankie.id);
   });
 
   // protects: an empty Fallback list exhausts with `undelivered`, queues exactly one notification, and emails Admin plus operator once
