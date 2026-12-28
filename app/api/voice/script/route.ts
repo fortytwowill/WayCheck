@@ -1,13 +1,18 @@
 import { z } from "zod";
 
-import { findAwaitingReply } from "@/server/db/repo/check-in";
+import { findCheckInOfCall } from "@/server/db/repo/check-in";
 import { findJourneyParties } from "@/server/db/repo/journey";
 import { findById } from "@/server/db/repo/message-log";
 import {
   voiceAlertScript,
+  voiceCheckInNoneDue,
   voiceCheckInScript,
 } from "@/server/domain/messages";
-import { alertCallTwiml, checkInCallTwiml } from "@/server/domain/voice";
+import {
+  alertCallTwiml,
+  checkInCallTwiml,
+  spokenReplyTwiml,
+} from "@/server/domain/voice";
 import {
   companyOfMessageId,
   twimlResponse,
@@ -57,11 +62,16 @@ async function handle(request: Request): Promise<Response> {
   const row = await findById(db, parsed.data.messageId);
 
   if (row?.purpose === "checkin_voice_prompt" && row.journeyId) {
-    // The Traveller's Voice Confirmation: speak, then gather one digit. The
-    // sequence comes from the Check-in still awaiting an answer, so a call that
-    // connects late asks about the right one.
-    const awaiting = await findAwaitingReply(db, row.journeyId);
-    const script = voiceCheckInScript({ sequence: awaiting?.seq ?? 0 });
+    // The Traveller's Voice Confirmation: speak, then gather one digit about the
+    // Check-in the call was placed for.
+    const awaiting = await findCheckInOfCall(db, row);
+    if (!awaiting) {
+      log.info("voice Check-in script asked for with no Check-in awaiting", {
+        messageId: row.id,
+      });
+      return twimlResponse(spokenReplyTwiml(voiceCheckInNoneDue()));
+    }
+    const script = voiceCheckInScript({ sequence: awaiting.seq });
     const actionUrl = new URL(
       `/api/voice/checkin?messageId=${row.id}`,
       verified.publicBaseUrl,
@@ -69,7 +79,7 @@ async function handle(request: Request): Promise<Response> {
 
     log.info("voice Check-in script served", {
       messageId: row.id,
-      seq: awaiting?.seq,
+      seq: awaiting.seq,
     });
     return twimlResponse(checkInCallTwiml({ script, actionUrl }));
   }

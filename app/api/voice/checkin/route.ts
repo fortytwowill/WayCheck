@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { confirmAwaitingCheckIn } from "@/server/db/repo/check-in";
+import { confirmCheckInOfCall } from "@/server/db/repo/check-in";
 import { findById } from "@/server/db/repo/message-log";
 import {
   voiceCheckInNoneDue,
@@ -21,12 +21,9 @@ import { withCompanyScope } from "@/server/db/client";
  * SMS reply, or by keypress on a Voice Confirmation, so this route is the second
  * of the two ways a Traveller answers.
  *
- * It confirms through `confirmAwaitingCheckIn`, the same function the inbound
- * `OK` path uses, rather than its own transition: one way to confirm a Check-in
- * means the two cannot drift apart.
- *
- * The Journey comes from the `message_log` row the call was placed for, never
- * from the query string, so the digits are the only thing the caller supplies.
+ * The Check-in comes from the `message_log` row the call was placed for, never
+ * from the query string, so the digits are the only thing the caller supplies and
+ * a repeated request cannot answer a later Check-in.
  */
 
 export const dynamic = "force-dynamic";
@@ -84,11 +81,7 @@ async function handlePost(request: Request): Promise<Response> {
     return twimlResponse(spokenReplyTwiml(voiceCheckInUnclear()));
   }
 
-  const confirmed = await confirmAwaitingCheckIn(
-    db,
-    row.journeyId,
-    clock.now(),
-  );
+  const confirmed = await confirmCheckInOfCall(db, row, clock.now());
 
   if (!confirmed) {
     // Usually an `OK` text that landed while the phone was ringing.
