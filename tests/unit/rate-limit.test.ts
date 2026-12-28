@@ -35,6 +35,19 @@ describe("createRateLimiter", () => {
     expect(limiter.take("b", at(3))).toBe(false);
     expect(limiter.take("a", at(3))).toBe(true);
   });
+
+  // protects: invented keys do not clear the count of a key that used up its window
+  // fails_when: filling the memory lets the blocked key through again
+  // no_claim: a flood that uses up every remembered key still drops the oldest
+  it("drops a key with requests left before one that used up its window", () => {
+    const limiter = createRateLimiter({ max: 2, windowMs: 60_000, maxKeys: 3 });
+    limiter.take("blocked", at(0));
+    limiter.take("blocked", at(0));
+    for (let i = 0; i < 20; i += 1) {
+      expect(limiter.take(`invented-${String(i)}`, at(1))).toBe(true);
+    }
+    expect(limiter.take("blocked", at(2))).toBe(false);
+  });
 });
 
 describe("clientAddress", () => {
