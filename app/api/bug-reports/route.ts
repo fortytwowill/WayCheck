@@ -21,12 +21,12 @@ import {
   findSession,
   sessionTokenFromCookieHeader,
 } from "@/server/console/access";
+import { originAllowed, readJson } from "@/server/console/api";
 import { authSecret } from "@/server/crypto/session-token";
-import { BodyTooLargeError, readBoundedJson } from "@/server/http-body";
 import { createRateLimiter } from "@/server/rate-limit";
 import { createMailer } from "@/server/mail/create-mailer";
 import { webContext } from "@/server/web-context";
-import { bodyTooLarge, noStoreJson } from "@/server/web-response";
+import { noStoreJson } from "@/server/web-response";
 import { withCompanyScope } from "@/server/db/client";
 
 /**
@@ -75,6 +75,12 @@ async function sessionUserId(
 
 async function handlePost(request: Request): Promise<Response> {
   const { config, db, clock, log } = webContext();
+  if (!originAllowed(request, config.publicBaseUrl)) {
+    return noStoreJson(
+      { error: "This request did not come from Waycheck" },
+      403,
+    );
+  }
   const address = clientAddress(request, config.bugReportProxySecret);
   if (address.kind === "untrusted") {
     return Response.json({ error: "untrusted proxy" }, { status: 403 });
@@ -87,18 +93,12 @@ async function handlePost(request: Request): Promise<Response> {
   }
   const ip = address.kind === "trusted" ? callerKey(address.ip) : "unknown";
 
-  let body: z.infer<typeof BugReportBody>;
-  try {
-    body = BugReportBody.parse(
-      await readBoundedJson(request, BUG_REPORT_BODY_MAX_BYTES),
-    );
-  } catch (error: unknown) {
-    if (error instanceof BodyTooLargeError) return bodyTooLarge();
-    return Response.json(
-      { error: error instanceof Error ? error.message : "invalid bug report" },
-      { status: 400 },
-    );
-  }
+  const body = await readJson(
+    request,
+    BugReportBody,
+    BUG_REPORT_BODY_MAX_BYTES,
+  );
+  if (body instanceof Response) return body;
 
   let screenshotBase64: string | null = null;
   if (body.screenshotBase64) {
