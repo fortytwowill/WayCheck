@@ -433,6 +433,10 @@ describe("trying the form many times", () => {
     expect(kinds).toEqual([...Array<string>(5).fill("conflict"), "too_many"]);
     expect((await submit(token)).kind).toBe("too_many");
 
+    // The refusal says to contact the Admin, so the link they send next has to work.
+    const resent = await inviteForToken();
+    expect(await submit(resent.token)).toEqual({ kind: "submitted" });
+
     // A mistake in the form is not a try, and another link has its own count.
     const other = await inviteForToken("+14035550131");
     for (let i = 0; i < 6; i += 1) {
