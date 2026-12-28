@@ -64,7 +64,8 @@ export async function hasConsoleAccessElsewhere(
  * Gives a Monitor or Approver a Console login in the current Company: the user
  * row if the address is new, and a membership. An existing membership, an
  * Admin's included, is left as it is. The app role cannot write these rows
- * itself, so a database function does it (migration `0042`).
+ * itself, so a database function does it (migrations `0042` and `0054`). A new
+ * membership ends the user's sessions, so one from before a removal stays out.
  */
 export async function grantConsoleAccess(
   exec: Executor,
@@ -83,7 +84,8 @@ export async function grantConsoleAccess(
 /**
  * Takes a Monitor's or Approver's Console login away. The `role` filter means
  * an Admin's membership can never be deleted here. Sessions are left alone:
- * `resolveBoardAccess` re-reads membership on every request.
+ * `resolveBoardAccess` re-reads membership on every request, and a later grant
+ * ends them.
  */
 export async function revokeConsoleAccess(
   exec: Executor,

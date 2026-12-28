@@ -379,6 +379,13 @@
       "when": 1798335815524,
       "tag": "0053_scrub_link_tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798436044323,
+      "tag": "0054_end_sessions_on_console_grant",
+      "breakpoints": true
     }
   ]
 }
