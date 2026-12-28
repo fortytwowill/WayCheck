@@ -22,7 +22,7 @@ import { MONITOR_NOTE_MAX_CHARS } from "@/server/config";
 /**
  * A Monitor adds time to an underway Journey after agreeing a new arrival with
  * the Traveller. It applies at once; when it raises the Risk Score past the
- * threshold an Approver is also asked. Rendered only while open, with
+ * threshold, or ends past sunset, an Approver is also asked. Rendered only while open, with
  * `key={journeyId}`, so each Journey starts from an empty form.
  */
 
@@ -39,7 +39,6 @@ interface Props {
 
 interface ExtendedJson {
   readonly newArrival: string;
-  readonly riskScoreAfter: number | null;
   readonly approval: {
     readonly state: string;
     readonly denialCause: string | null;
@@ -73,7 +72,7 @@ export function ExtendArrivalDialog({
         const body = sent.body;
         let message = `Arrival moved to ${clockTime(body.newArrival, timeZone)}.`;
         if (body.approval?.state === "pending") {
-          message += ` The Risk Score rose to ${String(body.riskScoreAfter)}, so an Approver has been asked.`;
+          message += " It needs Approval, so an Approver has been asked.";
         } else if (body.approval?.denialCause === "no_approver") {
           message +=
             " It needs Approval, but no Approver is set up, so it is recorded as not approved.";

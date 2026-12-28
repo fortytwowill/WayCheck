@@ -1,3 +1,4 @@
+import type { DaylightVerdict } from "./departure-approval";
 import { err, ok, type Result } from "./result";
 import { parseTime } from "./parse-time";
 import { riskScore, type RiskAnswers } from "./risk-score";
@@ -40,6 +41,7 @@ export function assessExtension(input: {
   readonly startedAt: Date;
   readonly newArrival: Date;
   readonly threshold: number;
+  readonly daylight: DaylightVerdict;
 }): { readonly riskAfter: number | null; readonly approvalRequired: boolean } {
   const riskAfter = input.answers
     ? riskScore({
@@ -47,10 +49,11 @@ export function assessExtension(input: {
         durationMs: input.newArrival.getTime() - input.startedAt.getTime(),
       })
     : null;
-  // A score that cannot be computed never requires Approval.
-  const approvalRequired =
+  // A score that cannot be computed never requires Approval. Sun times that are not known do.
+  const riskRose =
     riskAfter !== null &&
     riskAfter > input.threshold &&
     (input.riskAccepted === null || riskAfter > input.riskAccepted);
+  const approvalRequired = riskRose || input.daylight.kind !== "inside";
   return { riskAfter, approvalRequired };
 }

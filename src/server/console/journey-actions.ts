@@ -1,4 +1,8 @@
-import { requestApproval, withdrawPendingApproval } from "../approval-flow";
+import {
+  daylightOf,
+  requestApproval,
+  withdrawPendingApproval,
+} from "../approval-flow";
 import { RISK_SCORE_THRESHOLD_DEFAULT } from "../config";
 import {
   acceptedRiskScore,
@@ -17,6 +21,7 @@ import {
 } from "../db/repo/journey";
 import type { ApprovalState, DenialCause, Journey } from "../db/schema";
 import type { Deps } from "../deps";
+import { arrivalVerdict } from "../domain/departure-approval";
 import {
   assessExtension,
   parseExtensionTime,
@@ -230,6 +235,7 @@ export async function extendArrival(
         startedAt,
         newArrival,
         threshold: RISK_SCORE_THRESHOLD_DEFAULT,
+        daylight: arrivalVerdict(newArrival, await daylightOf(tx, journey.id)),
       });
 
       const existing = await findByJourney(tx, journey.id);

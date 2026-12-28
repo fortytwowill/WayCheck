@@ -81,7 +81,7 @@ The system's question to the Traveller at the expected arrival time, "Have you a
 _Avoid_: Arrival check, arrival ping
 
 **Arrival Extension**:
-A new expected arrival time set by the Monitor from the Console after calling the Traveller, with a written justification. It applies at once. Needs Approval when it raises the Risk Score above the threshold; an Approver is asked by text and a denial alerts the Monitor.
+A new expected arrival time set by the Monitor from the Console after calling the Traveller, with a written justification. It applies at once. Needs Approval when it raises the Risk Score above the threshold, ends past sunset, or the sun times are not known; an Approver is asked by text and a denial alerts the Monitor.
 _Avoid_: Delay, postponement
 
 **Fallback**:

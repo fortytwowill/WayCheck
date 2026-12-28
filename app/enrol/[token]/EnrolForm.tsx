@@ -46,7 +46,7 @@ const DUTIES: Readonly<
   approver: {
     title: "What an Approver does",
     items: [
-      "Waycheck texts you when added time pushes a Journey’s Risk Score above the threshold.",
+      "Waycheck texts you when added time pushes a Journey’s Risk Score above the threshold or its arrival past sunset, or when the sun times are not known.",
       "Reply YES to approve or NO to refuse, as soon as you can. You can read the Traveller’s risk evaluation on the Live Board first.",
       "If you do not answer in time, Waycheck asks the next Approver, and refuses the request if nobody answers. The Monitor is told either way.",
     ],
