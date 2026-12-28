@@ -1,11 +1,14 @@
+import { addMinutes } from "./clock";
 import {
   REPLY_BACKLOG_MAX_PER_COMPANY,
   REPLY_BACKLOG_MAX_PER_PERSON,
+  REPLY_HOURLY_MAX_PER_PERSON,
   SEND_PRIORITY_ALERT,
   SEND_PRIORITY_REPLY,
 } from "./config";
 import type { Executor } from "./db/client";
 import {
+  countInboundSince,
   countPendingTexts,
   insertOutbound,
   type OutboundInput,
@@ -69,8 +72,9 @@ export async function queueText(
 
 /**
  * `queueText` for the answer to an inbound text, which anyone holding the phone
- * can ask for as often as they like. It is dropped while too much is unsent, and
- * waits behind every other text unless it is a safety reply.
+ * can ask for as often as they like. It is dropped while too much is unsent or
+ * when the phone sent too many texts in the last hour, and waits behind every other
+ * text unless it is a safety reply.
  */
 export async function queueReply(
   exec: Executor,
@@ -80,11 +84,27 @@ export async function queueReply(
   log: Logger,
 ): Promise<void> {
   const isSafetyReply = Object.hasOwn(SAFETY_REPLIES, input.purpose);
-  const pending = await countPendingTexts(exec, input.companyId, input.personId);
+  const lastHour = await countInboundSince(
+    exec,
+    input.personId,
+    addMinutes(now, -60),
+  );
+  if (lastHour > REPLY_HOURLY_MAX_PER_PERSON) {
+    log.warn("reply not sent: this phone sent too many texts in an hour", {
+      companyId: input.companyId,
+      personId: input.personId,
+      purpose: input.purpose,
+    });
+    return;
+  }
+  const pending = await countPendingTexts(
+    exec,
+    input.companyId,
+    input.personId,
+  );
   if (
     pending.person >= REPLY_BACKLOG_MAX_PER_PERSON ||
-    (pending.company >= REPLY_BACKLOG_MAX_PER_COMPANY &&
-      !isSafetyReply)
+    (pending.company >= REPLY_BACKLOG_MAX_PER_COMPANY && !isSafetyReply)
   ) {
     log.warn("reply not sent: too many texts are still waiting", {
       companyId: input.companyId,
