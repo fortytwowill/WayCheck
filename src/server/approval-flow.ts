@@ -6,6 +6,7 @@ import {
   listAskedPersonIds,
   lockPendingApprovalsAsking,
   markAsked,
+  StaleApprovalError,
   transitionApproval,
 } from "./db/repo/approval";
 import { findArrivalExtensionById } from "./db/repo/arrival-extension";
@@ -616,5 +617,11 @@ export async function withdrawPendingApproval(
   now: Date,
 ): Promise<void> {
   const pending = await findPendingApprovalForJourney(exec, journeyId);
-  if (pending) await transitionApproval(exec, pending, "withdrawn", {}, now);
+  if (!pending) return;
+  try {
+    await transitionApproval(exec, pending, "withdrawn", {}, now);
+  } catch (error: unknown) {
+    // The Approver's answer committed a moment ago: it stands, nothing is left to withdraw.
+    if (!(error instanceof StaleApprovalError)) throw error;
+  }
 }
