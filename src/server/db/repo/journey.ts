@@ -63,10 +63,6 @@ export async function findById(
   return row;
 }
 
-/**
- * The Traveller's live Journey, if any. The partial unique index guarantees
- * there is at most one, so a second `JOURNEY` text has something to refuse.
- */
 /** Locks a Journey until the transaction ends, so what is read next stays true. */
 export async function lockJourney(tx: Tx, journeyId: string): Promise<void> {
   await tx
@@ -76,6 +72,10 @@ export async function lockJourney(tx: Tx, journeyId: string): Promise<void> {
     .for("update");
 }
 
+/**
+ * The Traveller's live Journey, if any. The partial unique index guarantees
+ * there is at most one, so a second `JOURNEY` text has something to refuse.
+ */
 export async function findActiveByTraveller(
   exec: Executor,
   travellerId: string,
