@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EMAIL_MAX } from "../config";
 import type { PersonRole } from "../db/schema";
 import { oneLine } from "./one-line";
 import { parsePhone } from "./phone";
@@ -52,8 +53,6 @@ export const ROLE_NAME: Readonly<Record<PersonRole, string>> = {
 export function withArticle(role: PersonRole): string {
   return role === "approver" ? "an Approver" : `a ${ROLE_NAME[role]}`;
 }
-
-const EMAIL_MAX = 200;
 
 /** `//`, or words joined by a dot, which a mail app turns into a link. "J.R." and "St. John" are neither. */
 const WEB_ADDRESS = /\/\/|[\p{L}\d-]{2,}\.\p{L}{2,}/u;

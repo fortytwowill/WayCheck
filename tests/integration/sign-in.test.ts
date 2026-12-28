@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createAuth, type WaycheckAuth } from "@/server/auth";
 import { resetConfigCache } from "@/server/config";
-import { authSession, authUser } from "@/server/db/schema";
+import { authSession, authUser, authVerification } from "@/server/db/schema";
 import { MailFailedError, type Mailer } from "@/server/mail/mailer";
 
 import { POST as authPost } from "../../app/api/auth/[...all]/route";
@@ -75,6 +75,7 @@ function ask(
   email: string,
   host = 1,
   headers: Record<string, string> = {},
+  extra: Record<string, unknown> = {},
 ): Promise<Response> {
   return authPost(
     new Request(`${ORIGIN}/api/auth/sign-in/magic-link`, {
@@ -86,7 +87,11 @@ function ask(
         "x-waycheck-proxy-secret": SECRET,
         ...headers,
       },
-      body: JSON.stringify({ email, callbackURL: "/console/live-board" }),
+      body: JSON.stringify({
+        email,
+        callbackURL: "/console/live-board",
+        ...extra,
+      }),
     }),
   );
 }
@@ -179,6 +184,19 @@ describe("asking for a sign-in link", () => {
 });
 
 describe("sign-in limits", () => {
+  // protects: a stranger's request leaves only a short-lived row the size of an email address in the database
+  // fails_when: a long email or a name of the caller's choosing is stored
+  // no_claim: does not limit how many addresses many clients together may name
+  it.each([
+    ["a long email", `${"a".repeat(9000)}@example.com`, {}],
+    ["a name", "stranger@example.com", { name: "n".repeat(9000) }],
+  ])("refuses to store %s", async (_what, email, extra) => {
+    const response = await ask(email, 1, {}, extra);
+
+    expect(response.status).toBe(400);
+    expect(await harness.db.select().from(authVerification)).toHaveLength(0);
+  });
+
   it.each([USER, "stranger@example.com"])(
     "stops one client's fourth link for %s in five minutes, and no other's",
     async (email) => {
