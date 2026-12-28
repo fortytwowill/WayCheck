@@ -1,6 +1,9 @@
 import { requestApproval, withdrawPendingApproval } from "../approval-flow";
 import { RISK_SCORE_THRESHOLD_DEFAULT } from "../config";
-import { insertArrivalExtension } from "../db/repo/arrival-extension";
+import {
+  acceptedRiskScore,
+  insertArrivalExtension,
+} from "../db/repo/arrival-extension";
 import type { Executor } from "../db/client";
 import { findOpenIncident, resolveIncident } from "../db/repo/incident";
 import { createScheduled, findByJourney, setTotal } from "../db/repo/check-in";
@@ -222,7 +225,7 @@ export async function extendArrival(
             }
           : null;
       const { riskAfter, approvalRequired } = assessExtension({
-        riskBefore: journey.riskScore,
+        riskAccepted: await acceptedRiskScore(tx, journey),
         answers,
         startedAt,
         newArrival,
@@ -301,6 +304,8 @@ export async function extendArrival(
         options: { startAfter: newArrival },
       });
 
+      // The new arrival replaces the one still waiting for an answer.
+      if (approvalRequired) await withdrawPendingApproval(tx, journey.id, now);
       const approval = approvalRequired
         ? await requestApproval(
             { exec: tx, jobs, now, config: deps.config, log: deps.log },

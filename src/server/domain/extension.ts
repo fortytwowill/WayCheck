@@ -34,7 +34,8 @@ export function parseExtensionTime(input: {
 }
 
 export function assessExtension(input: {
-  readonly riskBefore: number | null;
+  /** The highest score already accepted; one that was never approved does not count. */
+  readonly riskAccepted: number | null;
   readonly answers: Omit<RiskAnswers, "durationMs"> | null;
   readonly startedAt: Date;
   readonly newArrival: Date;
@@ -50,6 +51,6 @@ export function assessExtension(input: {
   const approvalRequired =
     riskAfter !== null &&
     riskAfter > input.threshold &&
-    (input.riskBefore === null || riskAfter > input.riskBefore);
+    (input.riskAccepted === null || riskAfter > input.riskAccepted);
   return { riskAfter, approvalRequired };
 }

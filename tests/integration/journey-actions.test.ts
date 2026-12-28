@@ -7,7 +7,9 @@ import {
 } from "@/server/console/journey-actions";
 import {
   findApprovalById,
+  findPendingApprovalForJourney,
   insertPendingApproval,
+  transitionApproval,
 } from "@/server/db/repo/approval";
 import { insertArrivalExtension } from "@/server/db/repo/arrival-extension";
 import { upsertDeclaredCondition } from "@/server/db/repo/declared-condition";
@@ -350,6 +352,70 @@ describe("extendArrival", () => {
       askedPersonId: alex!.id,
       askedPosition: 1,
     });
+  });
+
+  // protects: a score above the threshold that nobody approved is never taken as accepted, so adding more time asks again; one that was approved is not asked about twice
+  // fails_when: the next extension after a denied or unanswered one opens no Approval, two Approvals wait at once, or an approved score is asked about again
+  // no_claim: does not cover the Approver's own reply path (approval.test.ts)
+  it("asks again after an unapproved extension, and not after an approved one", async () => {
+    const [alex] = await harness.db
+      .insert(person)
+      .values({
+        companyId: fixture.company.id,
+        name: "Alex Approver",
+        phone: "+14035550104",
+        role: "approver",
+        consent: "granted",
+      })
+      .returning();
+    await harness.db.insert(fallback).values({
+      companyId: fixture.company.id,
+      ladder: "approver",
+      personId: alex!.id,
+      position: 1,
+    });
+    const underway = await underwayJourney(5);
+    const states = async () =>
+      (
+        await harness.db.select().from(approval).orderBy(asc(approval.reference))
+      ).map((row) => row.state);
+    const decideLatest = async (state: "approved" | "denied") => {
+      const pending = await findPendingApprovalForJourney(
+        harness.db,
+        underway.id,
+      );
+      await transitionApproval(
+        harness.db,
+        pending!,
+        state,
+        {
+          decidedByPersonId: alex!.id,
+          ...(state === "denied" ? { denialCause: "approver_no" } : {}),
+        },
+        START,
+      );
+    };
+
+    await extend(underway.id, "14:30");
+    expect(await extend(underway.id, "15:00")).toMatchObject({
+      riskScoreBefore: 6,
+      riskScoreAfter: 6,
+      approval: { state: "pending" },
+    });
+    expect(await states()).toEqual(["withdrawn", "pending"]);
+
+    await decideLatest("denied");
+    expect(await extend(underway.id, "15:30")).toMatchObject({
+      approval: { state: "pending" },
+    });
+
+    await decideLatest("approved");
+    expect(await extend(underway.id, "16:00")).toMatchObject({
+      kind: "extended",
+      riskScoreAfter: 6,
+      approval: null,
+    });
+    expect(await states()).toEqual(["withdrawn", "denied", "approved"]);
   });
 
   // protects: bad times are refused with a reason a Monitor can act on, and nothing is written
