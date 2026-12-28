@@ -31,6 +31,7 @@ import {
   findTravellerByEmail,
   isReenrollableTraveller,
   isReusableContact,
+  lockApprovals,
 } from "../db/repo/person";
 import { sealContact } from "../crypto/field-seal";
 import { setCompanyContext } from "../db/client";
@@ -465,6 +466,7 @@ export async function decideEnrolment(
       throw new Error("a submitted enrolment has no name, phone or email");
     }
     const role = row.role;
+    await lockApprovals(tx, input.companyId);
     const { existing, blocked } = await numberHolder(
       tx,
       input.companyId,

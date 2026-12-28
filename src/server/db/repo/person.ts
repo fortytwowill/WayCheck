@@ -1,6 +1,6 @@
 import { and, asc, eq, getTableColumns, sql } from "drizzle-orm";
 
-import type { Executor } from "../client";
+import type { Executor, Tx } from "../client";
 import type { Config } from "../../config";
 import { openContact } from "../../crypto/field-seal";
 import {
@@ -166,6 +166,7 @@ export async function appendToList(
   ladder: FallbackLadder,
   personId: string,
 ): Promise<void> {
+  await lockList(exec, companyId, ladder);
   const [row] = await exec
     .select({ max: sql<number>`coalesce(max(${fallback.position}), 0)::int` })
     .from(fallback)
@@ -173,11 +174,17 @@ export async function appendToList(
   const next = (row?.max ?? 0) + 1;
   await exec
     .insert(fallback)
-    .values({ companyId, ladder, personId, position: next })
-    .onConflictDoUpdate({
-      target: [fallback.companyId, fallback.ladder, fallback.position],
-      set: { personId, updatedAt: sql`now()` },
-    });
+    .values({ companyId, ladder, personId, position: next });
+}
+
+/**
+ * One approval at a time in a Company, until the transaction ends. Two at once
+ * could take the same list position, or reuse the same past contact's row.
+ */
+export async function lockApprovals(tx: Tx, companyId: string): Promise<void> {
+  await tx.execute(
+    sql`select pg_advisory_xact_lock(hashtextextended(${`enrolment-approval:${companyId}`}, 0))`,
+  );
 }
 
 /**
