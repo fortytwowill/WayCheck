@@ -1,7 +1,11 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { REPORT_TABLE_MAX_ROWS } from "@/server/config";
+import {
+  REPORT_TABLE_MAX_ROWS,
+  REPORT_WORKBOOK_MAX_TEXT_BYTES,
+  TIMELINE_MESSAGES_MAX,
+} from "@/server/config";
 import { readReportJourneys } from "@/server/db/repo/report";
 import { reportTotals } from "@/server/domain/report";
 
@@ -356,6 +360,74 @@ describe("GET /api/console/reports/workbook", () => {
   });
 });
 
+/** Inbound texts linked to one Journey, a minute apart. */
+async function texts(
+  row: Journey,
+  count: number,
+  body: (index: number) => string,
+): Promise<void> {
+  await harness.db.insert(messageLog).values(
+    Array.from({ length: count }, (_, index) => {
+      const sentAt = new Date(row.createdAt.getTime() + index * 60_000);
+      return {
+        companyId: row.companyId,
+        personId: row.travellerId,
+        journeyId: row.id,
+        direction: "inbound" as const,
+        purpose: "inbound_text" as const,
+        body: body(index),
+        status: "received" as const,
+        providerSid: `SM-bulk-${row.id}-${String(index)}`,
+        createdAt: sentAt,
+        updatedAt: sentAt,
+      };
+    }),
+  );
+}
+
+describe("the limits on GET /api/console/reports/workbook", () => {
+  // protects: no Company's history can grow a workbook until the web process every Company shares runs out of memory
+  // fails_when: a period with too much text is built, or it is cut short without saying so
+  // no_claim: does not measure memory
+  it("refuses a period that is too large and still answers a smaller one", async () => {
+    const big = await finished(at("2026-07-10T16:00:00.000Z"));
+    await finished(at("2026-07-14T16:00:00.000Z"));
+    const chunk = 1024 * 1024;
+    await texts(big, REPORT_WORKBOOK_MAX_TEXT_BYTES / chunk + 1, () =>
+      "x".repeat(chunk),
+    );
+
+    const refused = await get(workbookRoute as typeof reportsRoute);
+    expect(refused.status).toBe(413);
+    expect(((await refused.json()) as { error: string }).error).toContain(
+      "shorter period",
+    );
+    const smaller = await get(
+      workbookRoute as typeof reportsRoute,
+      "?from=2026-07-14&to=2026-07-14",
+    );
+    expect(smaller.status).toBe(200);
+  });
+
+  // protects: one Company builds one workbook at a time, and only so many in a window
+  // fails_when: requests sent together are all built at once, or a Company can keep the process busy without end
+  // no_claim: does not cover several web processes
+  it("builds one at a time and stops at the limit", async () => {
+    await finished(at("2026-07-14T16:00:00.000Z"));
+    const workbook = () => get(workbookRoute as typeof reportsRoute);
+
+    const together = (await Promise.all([workbook(), workbook(), workbook()]))
+      .map((response) => response.status)
+      .sort();
+    expect(together).toEqual([200, 429, 429]);
+
+    const after: number[] = [];
+    for (let i = 0; i < 10; i += 1) after.push((await workbook()).status);
+    expect(after[0]).toBe(200);
+    expect(after.at(-1)).toBe(429);
+  });
+});
+
 describe("GET /api/console/journeys/:id", () => {
   const call = (id: string, token: string | null = "token-monitor") =>
     detailRoute(
@@ -418,6 +490,29 @@ describe("GET /api/console/journeys/:id", () => {
     expect(titles.at(-1)).toBe("Closed by Morgan Monitor");
     const times = body.timeline.map((e) => e.at);
     expect([...times].sort()).toEqual(times);
+  });
+
+  // protects: a Journey with a flood of texts still opens, with the newest ones and a line saying that older ones are left out
+  // fails_when: every text is loaded, the newest are the ones dropped, or nothing says so
+  // no_claim: does not cover the workbook (above)
+  it("shows the newest texts of a flooded Journey and says so", async () => {
+    const row = await finished(at("2026-07-01T16:00:00.000Z"));
+    const last = TIMELINE_MESSAGES_MAX + 4;
+    await texts(row, last + 1, (index) => `text ${String(index)}`);
+
+    const body = (await (await call(row.id)).json()) as {
+      timeline: { kind: string; title: string; detail: string | null }[];
+    };
+
+    const shown = body.timeline
+      .map((entry) => entry.detail ?? "")
+      .filter((detail) => /^text \d+$/.test(detail));
+    expect(shown).toHaveLength(TIMELINE_MESSAGES_MAX);
+    expect(shown).toContain(`text ${String(last)}`);
+    expect(shown).not.toContain("text 0");
+    expect(body.timeline.map((entry) => entry.title)).toContain(
+      "Earlier texts and calls are not shown",
+    );
   });
 
   // protects: another Company's Journey, a bad id and no session are refused alike

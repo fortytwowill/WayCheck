@@ -1,3 +1,4 @@
+import { SMS_BODY_MAX_CHARS } from "../config";
 import { setCompanyContext } from "../db/client";
 import { companyIdBySmsNumber } from "../db/repo/company-scope";
 import { insertInbound } from "../db/repo/message-log";
@@ -48,8 +49,9 @@ const IGNORED = (reason: InboundIgnoredReason): InboundResult => ({
 
 export async function handleInbound(
   deps: Deps,
-  msg: InboundText,
+  received: InboundText,
 ): Promise<InboundResult> {
+  const msg = { ...received, body: received.body.slice(0, SMS_BODY_MAX_CHARS) };
   const now = deps.clock.now();
 
   const companyId = await companyIdBySmsNumber(deps.db, msg.to);

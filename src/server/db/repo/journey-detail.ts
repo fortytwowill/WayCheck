@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 
+import { TIMELINE_MESSAGES_MAX } from "../../config";
 import type { JourneyDetail } from "../../domain/journey-timeline";
 import type { Executor } from "../client";
 import {
@@ -30,7 +31,14 @@ export async function readJourneyDetail(
   const [checkIns, extensions, messages] = await Promise.all([
     readCheckInsFor(exec, scope),
     readExtensionsFor(exec, scope),
-    readMessagesFor(exec, scope),
+    readMessagesFor(exec, scope, TIMELINE_MESSAGES_MAX + 1),
   ]);
-  return { journey, zone: company.timeZone, checkIns, extensions, messages };
+  return {
+    journey,
+    zone: company.timeZone,
+    checkIns,
+    extensions,
+    messages: messages.slice(-TIMELINE_MESSAGES_MAX),
+    olderMessagesHidden: messages.length > TIMELINE_MESSAGES_MAX,
+  };
 }
