@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetConfigCache } from "@/server/config";
+import { BUG_REPORT_DAILY_LIMIT_MAX, resetConfigCache } from "@/server/config";
 import { bugReport } from "@/server/db/schema";
 import { getDb } from "@/server/db/client";
 import { LogMailer } from "@/server/mail/log-mailer";
@@ -224,6 +224,55 @@ describe("the Bug Report endpoint", () => {
     const other = await report(otherRequest);
     expect(other.status).toBe(201);
   });
+
+  // protects: changing address inside one IPv6 network does not buy more reports, because one subscriber holds the whole /64
+  // fails_when: the sixth report from a sixth address of the same /64 is stored, or a neighbouring /64 is refused
+  // no_claim: does not cover a caller who holds many networks (next test)
+  it("counts one IPv6 /64 as one caller", async () => {
+    const from = async (ip: string) =>
+      (await report(reportRequest({ description: "v6", route: "/" }, ip)))
+        .status;
+    for (let i = 1; i <= 5; i += 1) {
+      expect(await from(`2001:db8:0:1::${String(i)}`)).toBe(201);
+    }
+    expect(await from("2001:db8:0:1:ffff::6")).toBe(429);
+    expect(await from("2001:db8:0:2::1")).toBe(201);
+  });
+
+  // protects: many addresses together cannot fill the shared database or the operator's inbox
+  // fails_when: a report past the daily ceiling is stored or emailed, or the refusal leaves no log line
+  // no_claim: does not cover the size of one report (the screenshot tests)
+  it("stops at the daily ceiling for all addresses together", async () => {
+    const send = vi.spyOn(LogMailer.prototype, "send");
+    await db.insert(bugReport).values(
+      Array.from({ length: BUG_REPORT_DAILY_LIMIT_MAX }, (_, i) => ({
+        description: "flood",
+        route: "/",
+        ipAddress: `198.51.100.${String(i)}`,
+        createdAt: new Date(Date.now() - 60 * 60_000),
+      })),
+    );
+
+    const refused = await report(
+      reportRequest({ description: "one more", route: "/" }, "203.0.113.9"),
+    );
+
+    expect(refused.status).toBe(429);
+    expect(await db.select().from(bugReport)).toHaveLength(
+      BUG_REPORT_DAILY_LIMIT_MAX,
+    );
+    expect(send).not.toHaveBeenCalled();
+    send.mockRestore();
+
+    await db
+      .update(bugReport)
+      .set({ createdAt: new Date(Date.now() - 25 * 60 * 60_000) });
+    const later = await report(
+      reportRequest({ description: "next day", route: "/" }, "203.0.113.9"),
+    );
+    expect(later.status).toBe(201);
+  });
+
   it("serializes concurrent requests and ignores client forwarding headers", async () => {
     const responses = await Promise.all(
       Array.from({ length: 12 }, (_, i) =>

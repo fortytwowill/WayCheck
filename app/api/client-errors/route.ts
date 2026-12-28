@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { trustedClientIp } from "@/server/client-ip";
+import { callerKey, trustedClientIp } from "@/server/client-ip";
 import {
   CLIENT_ERROR_BODY_MAX_BYTES,
   CLIENT_ERROR_MESSAGE_MAX,
@@ -64,8 +64,9 @@ async function handlePost(request: Request): Promise<Response> {
   if (body instanceof Response) return body;
 
   const now = clock.now();
-  const caller =
-    trustedClientIp(request, config.bugReportProxySecret) ?? "unknown";
+  const caller = callerKey(
+    trustedClientIp(request, config.bugReportProxySecret) ?? "unknown",
+  );
   if (!perCaller.take(caller, now) || !wholeProcess.take("all", now)) {
     if (dropNotice.take("all", now)) {
       log.warn(

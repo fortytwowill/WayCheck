@@ -49,6 +49,19 @@ export async function countRecentByIp(
   return row?.count ?? 0;
 }
 
+/** How many reports everybody together filed inside the window ending at `windowEnd`. */
+export async function countRecent(
+  exec: Executor,
+  windowEnd: Date,
+  windowMin: number,
+): Promise<number> {
+  const [row] = await exec
+    .select({ count: sql<number>`count(*)::int` })
+    .from(bugReport)
+    .where(gte(bugReport.createdAt, addMinutes(windowEnd, -windowMin)));
+  return row?.count ?? 0;
+}
+
 /** Deletes the reports filed before `cutoff`, and says how many there were. */
 export async function deleteBugReportsBefore(
   exec: Executor,

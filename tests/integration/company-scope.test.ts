@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { randomUUID } from "node:crypto";
+
+import { sql } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   getDb,
@@ -9,6 +12,7 @@ import {
 import { company, person } from "@/server/db/schema";
 
 import {
+  appConnectionPids,
   seedFixture,
   testDb,
   testDbUrl,
@@ -78,5 +82,43 @@ describe("a wrapped route handler", () => {
     const publicRoute = withCompanyScope(names);
 
     expect(await runWithCompanyContext(ours, publicRoute)).toEqual([]);
+  });
+});
+
+describe("the Company pools", () => {
+  // protects: serving many Companies one after another keeps few connections open, so one process cannot use up the database for all of them
+  // fails_when: a pool that was put aside keeps its connections, or a transaction running on it is cut off
+  // no_claim: does not bound how many requests run at the same moment
+  it("closes the connections of a pool it puts aside, once its work is done", async () => {
+    const before = await appConnectionPids(owner);
+    let finish: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    let started: () => void = () => undefined;
+    const running = new Promise<void>((resolve) => (started = resolve));
+    const slow = runWithCompanyContext(ours, () =>
+      app.transaction(async (tx) => {
+        await tx.execute(sql`select 1`);
+        started();
+        await held;
+        return (await tx.select({ name: person.name }).from(person)).length;
+      }),
+    );
+    await running;
+
+    for (let i = 0; i < 30; i += 1) {
+      await runWithCompanyContext(randomUUID(), () =>
+        app.execute(sql`select 1`),
+      );
+    }
+
+    await vi.waitFor(async () => {
+      const opened = [...(await appConnectionPids(owner))].filter(
+        (pid) => !before.has(pid),
+      );
+      // Eight pools in use, and the one still finishing.
+      expect(opened.length).toBeLessThanOrEqual(9);
+    });
+    finish();
+    expect(await slow).toBe(2);
   });
 });

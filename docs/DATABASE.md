@@ -30,7 +30,10 @@ Application connections (`web`, `worker`, `watchdog`) start with the startup
 role `waycheck_app`. Once a request, webhook or job has resolved its Company,
 the client selects a pooled connection that also starts with
 `-c app.company_id=<company uuid>`. Before that, connections are unscoped and
-can read only the global tables.
+can read only the global tables. A pool put aside for another Company's closes
+its idle connections at once. A Twilio webhook reads the token it checks the
+signature with on the unscoped pool, with `app.company_id` set for that one
+transaction, so an unproved request never opens a Company pool.
 
 Bootstrap lookups that happen before the Company is known — inbound SMS number,
 enrolment token, provider SID, voice message id, and job entity ids — call the

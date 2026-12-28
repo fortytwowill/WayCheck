@@ -19,6 +19,13 @@ const SMTP_GREETING_TIMEOUT_MS = 10_000;
 /** Milliseconds of socket inactivity before a hung exchange is abandoned. */
 const SMTP_SOCKET_TIMEOUT_MS = 30_000;
 
+/** Mail servers on this machine, such as Mailpit: nothing crosses a network. */
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
+  "localhost",
+  "127.0.0.1",
+  "::1",
+]);
+
 export interface SmtpMailerOptions {
   readonly host: string;
   readonly port: number;
@@ -40,6 +47,9 @@ export class SmtpMailer implements Mailer {
       host: options.host,
       port: options.port,
       secure: options.secure,
+      // Without this, nodemailer goes on in clear text when the server, or
+      // somebody on the path, leaves STARTTLS out of its greeting.
+      requireTLS: !options.secure && !LOOPBACK_HOSTS.has(options.host),
       // Bounded so a half-open SMTP connection cannot hold an Undelivered
       // Alert's job past the sweep's recovery window (invariant 1).
       connectionTimeout: SMTP_CONNECT_TIMEOUT_MS,

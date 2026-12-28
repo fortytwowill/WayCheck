@@ -66,8 +66,8 @@ const MAX_COMPANY_POOLS = 8;
  */
 const MAX_COMPANY_POOL_CONNECTIONS = 2;
 
-/** Delay before an evicted pool is closed, so a query already using it can finish. */
-const EVICTED_POOL_CLOSE_MS = 60_000;
+/** Seconds an evicted pool's running queries and transactions get to finish. */
+const EVICTED_POOL_DRAIN_SECONDS = 60;
 
 /** Seconds a pooled connection may sit idle before it is dropped. */
 const IDLE_TIMEOUT_SECONDS = 30;
@@ -217,7 +217,10 @@ function rawHandle(
   return handle;
 }
 
-/** Evicts the oldest Company pools beyond the cap; their close is deferred. */
+/**
+ * Evicts the oldest Company pools beyond the cap. Their idle connections close
+ * at once, so evicted pools cannot pile up; a busy one closes when it is done.
+ */
 function evictCompanyHandles(connectionString: string): void {
   const prefix = `${connectionString}\u0000app\u0000`;
   const companyKeys = [...handles().keys()].filter(
@@ -229,9 +232,7 @@ function evictCompanyHandles(connectionString: string): void {
   )) {
     const handle = handles().get(key);
     handles().delete(key);
-    if (handle) {
-      setTimeout(() => void handle.close(), EVICTED_POOL_CLOSE_MS).unref();
-    }
+    void handle?.sql.end({ timeout: EVICTED_POOL_DRAIN_SECONDS });
   }
 }
 

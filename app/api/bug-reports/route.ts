@@ -1,16 +1,21 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { clientAddress } from "@/server/client-ip";
+import { callerKey, clientAddress } from "@/server/client-ip";
 import {
   BUG_REPORT_BODY_MAX_BYTES,
+  BUG_REPORT_DAILY_LIMIT_MAX,
   BUG_REPORT_RATE_LIMIT_MAX,
   BUG_REPORT_RATE_WINDOW_MIN,
   BUG_REPORT_DESCRIPTION_MAX_CHARS,
   BUG_REPORT_SCREENSHOT_MAX_BYTES,
 } from "@/server/config";
 import type { Database } from "@/server/db/client";
-import { countRecentByIp, createBugReport } from "@/server/db/repo/bug-report";
+import {
+  countRecent,
+  countRecentByIp,
+  createBugReport,
+} from "@/server/db/repo/bug-report";
 import { withoutLinkTokens } from "@/server/domain/link-tokens";
 import {
   findSession,
@@ -18,6 +23,7 @@ import {
 } from "@/server/console/access";
 import { authSecret } from "@/server/crypto/session-token";
 import { BodyTooLargeError, readBoundedJson } from "@/server/http-body";
+import { createRateLimiter } from "@/server/rate-limit";
 import { createMailer } from "@/server/mail/create-mailer";
 import { webContext } from "@/server/web-context";
 import { bodyTooLarge, noStoreJson } from "@/server/web-response";
@@ -25,7 +31,7 @@ import { withCompanyScope } from "@/server/db/client";
 
 /**
  * Stores a screenshot, route and user agent, at most five per trusted proxy IP
- * per ten minutes. In production the proxy must overwrite `X-Real-IP` and
+ * (an IPv6 /64 counts as one) per ten minutes, and a daily ceiling for all. In production the proxy must overwrite `X-Real-IP` and
  * inject `X-Waycheck-Proxy-Secret`; requests without the configured proxy
  * secret are rejected, so client-supplied forwarding headers cannot choose the
  * bucket. Unproxied development requests share the `unknown` bucket. The
@@ -45,6 +51,14 @@ const BugReportBody = z.object({
     .string()
     .max(Math.ceil((BUG_REPORT_SCREENSHOT_MAX_BYTES * 4) / 3))
     .optional(),
+});
+
+const MINUTES_PER_DAY = 24 * 60;
+
+/** Refused reports leave a record, once per window. */
+const dropNotice = createRateLimiter({
+  max: 1,
+  windowMs: BUG_REPORT_RATE_WINDOW_MIN * 60_000,
 });
 
 /** The reporter, when a live session rides along with the report. */
@@ -71,7 +85,7 @@ async function handlePost(request: Request): Promise<Response> {
       { status: 503 },
     );
   }
-  const ip = address.kind === "trusted" ? address.ip : "unknown";
+  const ip = address.kind === "trusted" ? callerKey(address.ip) : "unknown";
 
   let body: z.infer<typeof BugReportBody>;
   try {
@@ -116,8 +130,9 @@ async function handlePost(request: Request): Promise<Response> {
   );
 
   const report = await db.transaction(async (tx) => {
+    // One lock for every caller, because the daily ceiling counts all of them.
     await tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${ip}, 0))`,
+      sql`SELECT pg_advisory_xact_lock(hashtextextended('bug_report', 0))`,
     );
     const recentCount = await countRecentByIp(
       tx,
@@ -125,7 +140,9 @@ async function handlePost(request: Request): Promise<Response> {
       now,
       BUG_REPORT_RATE_WINDOW_MIN,
     );
-    if (recentCount >= BUG_REPORT_RATE_LIMIT_MAX) return undefined;
+    if (recentCount >= BUG_REPORT_RATE_LIMIT_MAX) return "caller_limit";
+    const today = await countRecent(tx, now, MINUTES_PER_DAY);
+    if (today >= BUG_REPORT_DAILY_LIMIT_MAX) return "daily_limit";
     return createBugReport(
       tx,
       {
@@ -140,7 +157,19 @@ async function handlePost(request: Request): Promise<Response> {
     );
   });
 
-  if (!report) {
+  if (report === "daily_limit") {
+    if (dropNotice.take("all", now)) {
+      log.error(
+        "bug reports are over the daily limit; further ones are refused",
+        { limit: BUG_REPORT_DAILY_LIMIT_MAX },
+      );
+    }
+    return Response.json(
+      { error: "too many bug reports today. Try again later." },
+      { status: 429 },
+    );
+  }
+  if (report === "caller_limit") {
     return Response.json(
       {
         error: `at most ${String(BUG_REPORT_RATE_LIMIT_MAX)} reports per ${String(BUG_REPORT_RATE_WINDOW_MIN)} minutes`,
