@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Button,
   Card,
   Group,
   NumberInput,
@@ -10,6 +9,8 @@ import {
   Title,
 } from "@mantine/core";
 import { saveSetting } from "@/components/send-json";
+import { SaveButton } from "@/components/save-button";
+import { useSavedFlash } from "@/components/use-saved-flash";
 import { useCallback, useState } from "react";
 
 import type { WatchdogJson } from "./types";
@@ -23,23 +24,26 @@ interface Props {
 export function WatchdogCard({ watchdog, onSaved }: Props) {
   const [value, setValue] = useState<number | string>(watchdog.intervalSec);
   const [saving, setSaving] = useState(false);
+  const [saved, flash] = useSavedFlash();
 
   const save = useCallback(
     async (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       setSaving(true);
       try {
-        const saved = await saveSetting(
-          "/api/console/settings/watchdog",
-          { intervalSec: Number(value) },
-          "Watchdog interval saved.",
-        );
-        if (saved) await onSaved();
+        if (
+          await saveSetting("/api/console/settings/watchdog", {
+            intervalSec: Number(value),
+          })
+        ) {
+          flash();
+          await onSaved();
+        }
       } finally {
         setSaving(false);
       }
     },
-    [value, onSaved],
+    [value, onSaved, flash],
   );
 
   const locked = !watchdog.editable;
@@ -67,9 +71,15 @@ export function WatchdogCard({ watchdog, onSaved }: Props) {
               onChange={setValue}
               disabled={locked}
             />
-            <Button type="submit" loading={saving} disabled={locked} mb={2}>
+            <SaveButton
+              saved={saved}
+              type="submit"
+              loading={saving}
+              disabled={locked}
+              mb={2}
+            >
               Save
-            </Button>
+            </SaveButton>
           </Group>
         </form>
         {locked && (

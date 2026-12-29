@@ -12,6 +12,8 @@ import {
   Title,
 } from "@mantine/core";
 import { failureMessage, saveSetting, sendJson } from "@/components/send-json";
+import { SaveButton } from "@/components/save-button";
+import { useSavedFlash } from "@/components/use-saved-flash";
 import { CircleCheck, CircleX } from "lucide-react";
 import { useCallback, useState } from "react";
 
@@ -112,6 +114,7 @@ export function ServicesCard({ sources, onSaved }: Props) {
   const [roadManitobaKey, setRoadManitobaKey] = useState("");
   const [roadBcEnabled, setRoadBcEnabled] = useState(sources.roadBcEnabled);
   const [saving, setSaving] = useState(false);
+  const [saved, flash] = useSavedFlash();
 
   const save = useCallback(
     async (event: React.FormEvent<HTMLFormElement>) => {
@@ -127,12 +130,8 @@ export function ServicesCard({ sources, onSaved }: Props) {
 
       setSaving(true);
       try {
-        const saved = await saveSetting(
-          "/api/console/settings/sources",
-          body,
-          "Services saved.",
-        );
-        if (!saved) return;
+        if (!(await saveSetting("/api/console/settings/sources", body))) return;
+        flash();
         setGoogleMapsKey("");
         setRoadAlbertaKey("");
         setRoadSaskatchewanKey("");
@@ -150,6 +149,7 @@ export function ServicesCard({ sources, onSaved }: Props) {
       roadBcEnabled,
       sources,
       onSaved,
+      flash,
     ],
   );
 
@@ -262,9 +262,9 @@ export function ServicesCard({ sources, onSaved }: Props) {
             </Stack>
 
             <Group justify="flex-end">
-              <Button type="submit" loading={saving}>
+              <SaveButton saved={saved} type="submit" loading={saving}>
                 Save services
-              </Button>
+              </SaveButton>
             </Group>
           </Stack>
         </form>

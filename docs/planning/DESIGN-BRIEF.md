@@ -133,10 +133,6 @@ Shared by iCTRL, Waycheck, WrenchIO and SafeOps. A difference from a rule is lis
 21. **Style name.** "Swiss-leaning soft minimal: strict grid, one sans, one blue accent, borders not shadows."
 22. **Choices.** Up to five options are shown side by side (segmented control or radios). Six to fifteen use a dropdown. A longer list can be searched by typing. Applies to new forms.
 
-### Not yet met
-
-13
-
 ### Deliberate differences
 
 - A dialog closes at once, with no exit motion.

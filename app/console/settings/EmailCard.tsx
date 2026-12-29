@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Button,
   Card,
   Group,
   PasswordInput,
@@ -11,6 +10,8 @@ import {
   Title,
 } from "@mantine/core";
 import { saveSetting } from "@/components/send-json";
+import { SaveButton } from "@/components/save-button";
+import { useSavedFlash } from "@/components/use-saved-flash";
 import { useCallback, useState } from "react";
 
 import {
@@ -31,6 +32,7 @@ export function EmailCard({ email, onSaved }: Props) {
   const [apiKey, setApiKey] = useState("");
   const [from, setFrom] = useState(email.from ?? "");
   const [saving, setSaving] = useState(false);
+  const [saved, flash] = useSavedFlash();
 
   const fromProblem =
     from.trim() !== "" && !isUsableFromAddress(from) ? FROM_RULE : null;
@@ -46,12 +48,9 @@ export function EmailCard({ email, onSaved }: Props) {
       setSaving(true);
       try {
         if (
-          await saveSetting(
-            "/api/console/settings/email",
-            body,
-            "Email settings saved.",
-          )
+          await saveSetting("/api/console/settings/email", body)
         ) {
+          flash();
           setApiKey("");
           await onSaved();
         }
@@ -59,7 +58,7 @@ export function EmailCard({ email, onSaved }: Props) {
         setSaving(false);
       }
     },
-    [apiKey, from, email.from, fromProblem, onSaved],
+    [apiKey, from, email.from, fromProblem, onSaved, flash],
   );
 
   return (
@@ -102,13 +101,14 @@ export function EmailCard({ email, onSaved }: Props) {
                 label="Send test email"
                 disabled={!email.configured}
               />
-              <Button
+              <SaveButton
+                saved={saved}
                 type="submit"
                 loading={saving}
                 disabled={fromProblem !== null}
               >
                 Save email
-              </Button>
+              </SaveButton>
             </Group>
           </Stack>
         </form>

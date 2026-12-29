@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Button,
   Card,
   Group,
   Stack,
@@ -10,6 +9,8 @@ import {
   Title,
 } from "@mantine/core";
 import { saveSetting } from "@/components/send-json";
+import { SaveButton } from "@/components/save-button";
+import { useSavedFlash } from "@/components/use-saved-flash";
 import { useCallback, useState } from "react";
 
 import type { CredentialsJson } from "./types";
@@ -25,22 +26,21 @@ export function MessagingCard({ credentials, onSaved }: Props) {
   const [authToken, setAuthToken] = useState("");
   const [fromNumber, setFromNumber] = useState("");
   const [saving, setSaving] = useState(false);
+  const [saved, flash] = useSavedFlash();
 
   const save = useCallback(
     async (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       setSaving(true);
       try {
-        const saved = await saveSetting(
-          "/api/console/settings",
-          {
+        if (
+          await saveSetting("/api/console/settings", {
             twilioAccountSid: accountSid.trim(),
             twilioAuthToken: authToken.trim(),
             twilioFromNumber: fromNumber.trim(),
-          },
-          "Credentials saved and sealed.",
-        );
-        if (saved) {
+          })
+        ) {
+          flash();
           setAuthToken("");
           await onSaved();
         }
@@ -48,7 +48,7 @@ export function MessagingCard({ credentials, onSaved }: Props) {
         setSaving(false);
       }
     },
-    [accountSid, authToken, fromNumber, onSaved],
+    [accountSid, authToken, fromNumber, onSaved, flash],
   );
 
   return (
@@ -93,9 +93,9 @@ export function MessagingCard({ credentials, onSaved }: Props) {
               onChange={(event) => setFromNumber(event.currentTarget.value)}
             />
             <Group justify="flex-end">
-              <Button type="submit" loading={saving}>
+              <SaveButton saved={saved} type="submit" loading={saving}>
                 Save credentials
-              </Button>
+              </SaveButton>
             </Group>
           </Stack>
         </form>
