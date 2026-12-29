@@ -96,13 +96,11 @@ export function SettingsView() {
           <MessagingCard credentials={data.credentials} onSaved={load} />
 
           <EmailCard
-            key={`${String(data.email.configured)}:${data.email.from ?? ""}`}
             email={data.email}
             onSaved={load}
           />
 
           <ServicesCard
-            key={String(data.sources.roadBcEnabled)}
             sources={data.sources}
             onSaved={load}
           />
@@ -120,13 +118,11 @@ export function SettingsView() {
           />
 
           <WatchdogCard
-            key={data.watchdog.intervalSec}
             watchdog={data.watchdog}
             onSaved={load}
           />
 
           <MonitorAckCard
-            key={data.monitorAcknowledgement.timeoutMin}
             monitorAcknowledgement={data.monitorAcknowledgement}
             onSaved={load}
           />
