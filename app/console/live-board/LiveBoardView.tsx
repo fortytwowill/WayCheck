@@ -424,7 +424,9 @@ export function LiveBoardView({
                                   role="img"
                                   aria-label={NEEDS_ATTENTION}
                                   style={{ flex: "none" }}
-                                />
+                                >
+                                  <title>{NEEDS_ATTENTION}</title>
+                                </BellRing>
                               )}
                               <Text size="sm">{row.travellerName}</Text>
                             </Group>
