@@ -97,6 +97,8 @@ body {
   .mantine-Burger-root,
   .mantine-Pagination-control,
   .mantine-Input-input,
+  .mantine-PasswordInput-innerInput,
+  .mantine-NumberInput-control,
   .bug-report-link,
   .phone-link {
     min-height: 44px;
