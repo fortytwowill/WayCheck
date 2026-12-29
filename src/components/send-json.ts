@@ -119,23 +119,17 @@ export async function downloadFile(
 }
 
 /**
- * Saves one Settings change and tells the Admin how it went: the server's own
- * reason when it refused, `saved` when it did not. True when it saved.
+ * Saves one Settings change. A refusal shows the server's own reason in a red
+ * notice that stays until closed; a save confirms on the form's button instead.
+ * True when it saved.
  */
-export async function saveSetting(
-  url: string,
-  json: unknown,
-  saved: string,
-): Promise<boolean> {
+export async function saveSetting(url: string, json: unknown): Promise<boolean> {
   const { ok, status, body } = await sendJson(url, "PUT", json);
-  notifications.show(
-    ok
-      ? { color: "green", message: saved }
-      : {
-          color: "red",
-          message: failureMessage(status, body?.error, "The save failed."),
-          autoClose: false,
-        },
-  );
+  if (!ok)
+    notifications.show({
+      color: "red",
+      message: failureMessage(status, body?.error, "The save failed."),
+      autoClose: false,
+    });
   return ok;
 }

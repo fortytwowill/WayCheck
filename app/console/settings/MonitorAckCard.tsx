@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Button,
   Card,
   Group,
   NumberInput,
@@ -10,6 +9,8 @@ import {
   Title,
 } from "@mantine/core";
 import { saveSetting } from "@/components/send-json";
+import { SaveButton } from "@/components/save-button";
+import { useSavedFlash } from "@/components/use-saved-flash";
 import { useCallback, useState } from "react";
 
 import type { MonitorAcknowledgementJson } from "./types";
@@ -29,23 +30,26 @@ export function MonitorAckCard({ monitorAcknowledgement, onSaved }: Props) {
     monitorAcknowledgement.timeoutMin,
   );
   const [saving, setSaving] = useState(false);
+  const [saved, flash] = useSavedFlash();
 
   const save = useCallback(
     async (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       setSaving(true);
       try {
-        const saved = await saveSetting(
-          "/api/console/settings/monitor-acknowledgement",
-          { timeoutMin: Number(value) },
-          "Monitor acknowledgement wait saved.",
-        );
-        if (saved) await onSaved();
+        if (
+          await saveSetting("/api/console/settings/monitor-acknowledgement", {
+            timeoutMin: Number(value),
+          })
+        ) {
+          flash();
+          await onSaved();
+        }
       } finally {
         setSaving(false);
       }
     },
-    [value, onSaved],
+    [value, onSaved, flash],
   );
 
   return (
@@ -70,9 +74,9 @@ export function MonitorAckCard({ monitorAcknowledgement, onSaved }: Props) {
               value={value}
               onChange={setValue}
             />
-            <Button type="submit" loading={saving} mb={2}>
+            <SaveButton saved={saved} type="submit" loading={saving} mb={2}>
               Save
-            </Button>
+            </SaveButton>
           </Group>
         </form>
       </Stack>
