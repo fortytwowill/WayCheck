@@ -60,7 +60,7 @@ Both fonts load through `next/font/google` in `app/layout.tsx`. On a touch scree
 ## Buttons, fields, cards and menus
 
 - **Buttons.** One filled primary action per form or dialog. Cancel is the `default` variant. Destructive actions are red. Row actions are `compact-sm`.
-- **Fields.** A visible label always, with help text under it when needed. Saved secrets are never shown; the field says that a value is saved and can be replaced.
+- **Fields.** A visible label always, with help text under it when needed. Saved secrets are never shown; the field says that a value is saved and can be replaced. Field, checkbox and radio edges measure 3:1 (`fieldEdge` and `checkEdge` in `surfaces.module.css`, applied through the theme).
 - **Cards.** Bordered. A `glass` variant exists in `src/components/ui/surfaces.module.css`; no page uses it today.
 - **Tables.** From 768 px up, an ordinary table. Below that, each row becomes a block of label and value lines (`.waycheck-rows` in `app/globals.css`).
 - **Menus.** Open from their top-right corner in 150 ms.
@@ -135,7 +135,7 @@ Shared by iCTRL, Waycheck, WrenchIO and SafeOps. A difference from a rule is lis
 
 ### Not yet met
 
-13, 17
+13
 
 ### Deliberate differences
 

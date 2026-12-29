@@ -54,3 +54,21 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+/* Field edges at 3:1 (WCAG 1.4.11). Focus, error, success and disabled keep Mantine's colours. */
+.fieldEdge:not(:focus):not(:focus-within):not([data-error]):not([data-success]):not(:disabled):not([data-disabled]) {
+  border-color: var(--mantine-color-gray-6);
+}
+
+[data-mantine-color-scheme="dark"]
+  .fieldEdge:not(:focus):not(:focus-within):not([data-error]):not([data-success]):not(:disabled):not([data-disabled]) {
+  border-color: var(--mantine-color-dark-2);
+}
+
+.checkEdge:not(:checked):not([data-indeterminate]):not([data-error]):not(:disabled) {
+  border-color: var(--mantine-color-gray-6);
+}
+
+[data-mantine-color-scheme="dark"] .checkEdge:not(:checked):not([data-indeterminate]):not([data-error]):not(:disabled) {
+  border-color: var(--mantine-color-dark-2);
+}
