@@ -1,19 +1,14 @@
 import "@mantine/core/styles.css";
 import "@mantine/notifications/styles.css";
+import "allo-font/allo-friendly.css";
 import "./globals.css";
 
 import { ColorSchemeScript, mantineHtmlProps } from "@mantine/core";
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono, Outfit } from "next/font/google";
+import { JetBrains_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 import { BugReportFooter } from "@/components/bug-report-footer";
 import { Providers } from "./providers";
-
-const outfit = Outfit({
-  subsets: ["latin"],
-  variable: "--font-outfit",
-  display: "swap",
-});
 
 const jetBrainsMono = JetBrains_Mono({
   subsets: ["latin"],
@@ -51,7 +46,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
       {/* Grammarly and similar extensions add attributes to <body> before React
           loads; the mismatch is theirs, so it is silenced on this element only. */}
       <body
-        className={`${outfit.variable} ${jetBrainsMono.variable}`}
+        className={jetBrainsMono.variable}
         suppressHydrationWarning
       >
         <Providers>

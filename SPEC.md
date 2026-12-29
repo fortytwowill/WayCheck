@@ -58,7 +58,7 @@ Better Auth with the organization plugin. A Company is an organisation. Roles ar
 
 ## UI
 
-- **Library and theme.** Mantine v9 under the Next.js App Router (confirmed in Mantine 9.0.0 docs). The root layout sets `mantineHtmlProps` on `<html>` and `ColorSchemeScript` in `<head>`. Reuse iCTRL's `src/theme.ts`: blue primary, Outfit and JetBrains Mono, medium radius, glass Card variant. That theme holds a function, so create `MantineProvider` inside a `'use client'` wrapper, since a server layout cannot pass functions to client components.
+- **Library and theme.** Mantine v9 under the Next.js App Router (confirmed in Mantine 9.0.0 docs). The root layout sets `mantineHtmlProps` on `<html>` and `ColorSchemeScript` in `<head>`. Reuse iCTRL's `src/theme.ts`: blue primary, Allo and JetBrains Mono, medium radius, glass Card variant. That theme holds a function, so create `MantineProvider` inside a `'use client'` wrapper, since a server layout cannot pass functions to client components.
 - **Theme toggle.** iCTRL's three-way control for light, auto and dark. Mantine stores the choice in the browser. Add `ColorSchemeScript` so the Next.js page doesn't flash.
 - **Live Board.** A console page for Monitors, Approvers and Admins, described under Reliability.
 - **Footer.** Every page ends with a centred, small, muted "Bug Report" link with a bug icon, copied from Grapplr's `bug-widget.tsx`. It opens a dialog with description, optional screenshot, current route and user agent. The API route is `POST /api/bug-reports`, rate-limited to 5 per 10 minutes, and notifies admins.

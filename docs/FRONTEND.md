@@ -19,7 +19,7 @@ Icons come from `lucide-react`. Build mobile-first: Monitors use phones.
 
 ## Root layout
 
-Mantine v9 documents this setup for the App Router, and `app/layout.tsx` already follows it: import the styles in the layout, set `mantineHtmlProps` on `<html>`, and put `ColorSchemeScript` in `<head>`. The shipped layout also imports `@mantine/notifications/styles.css`, loads the two fonts with `next/font/google`, and leaves `defaultColorScheme="auto"` on `MantineProvider` alone:
+Mantine v9 documents this setup for the App Router, and `app/layout.tsx` already follows it: import the styles in the layout, set `mantineHtmlProps` on `<html>`, and put `ColorSchemeScript` in `<head>`. The shipped layout also imports `@mantine/notifications/styles.css`, imports Allo from the `allo-font` package, loads JetBrains Mono with `next/font/google`, and leaves `defaultColorScheme="auto"` on `MantineProvider` alone:
 
 ```tsx
 // app/layout.tsx  (server component)
