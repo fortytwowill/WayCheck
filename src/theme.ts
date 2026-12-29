@@ -1,9 +1,12 @@
 import {
   Card,
+  Checkbox,
   createTheme,
   type CSSVariablesResolver,
+  Input,
   Modal,
   Notification,
+  Radio,
   rem,
 } from "@mantine/core";
 import motion from "./components/ui/motion.module.css";
@@ -109,6 +112,16 @@ export const theme = createTheme({
     }),
     Notification: Notification.extend({
       defaultProps: { closeButtonProps },
+    }),
+    // Mantine's resting field edge measures 1.49:1; the class lifts it to 3:1.
+    Input: Input.extend({
+      classNames: { input: surfaces.fieldEdge },
+    }),
+    Checkbox: Checkbox.extend({
+      classNames: { input: surfaces.checkEdge },
+    }),
+    Radio: Radio.extend({
+      classNames: { radio: surfaces.checkEdge },
     }),
   },
 });
