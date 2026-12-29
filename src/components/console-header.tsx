@@ -3,6 +3,7 @@
 import {
   ActionIcon,
   Anchor,
+  Box,
   Button,
   Group,
   Menu,
@@ -11,7 +12,7 @@ import {
   Title,
   useMantineColorScheme,
 } from "@mantine/core";
-import { Check, LogOut, Menu as MenuIcon } from "lucide-react";
+import { Activity, Check, FileSearch, LogOut, Menu as MenuIcon, Route, Settings, Users } from "lucide-react";
 import NextImage from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -26,11 +27,12 @@ import { THEME_OPTIONS, ThemeToggle } from "@/components/theme-toggle";
  * change between pages: the same four links, in the same order, on every page.
  *
  * From Mantine's `sm` breakpoint up, the links, Sign out and the theme toggle
- * sit in a row beside the title. Below it (phones) the same things are in one
- * menu. On a touch screen every control is at least 44px, which makes that row
- * up to 441px wide, and a phone has 288 to 398px for it. A row wider than the
- * screen makes the whole page wider, and the browser then draws every dialog
- * for that wider page, with its buttons off the screen.
+ * sit in a row beside the title. Below it (phones) the same four pages are a
+ * fixed tab bar on the bottom edge, and the menu holds Theme and Sign out. On
+ * a touch screen every control is at least 44px, which makes that row up to
+ * 441px wide, and a phone has 288 to 398px for it. A row wider than the screen
+ * makes the whole page wider, and the browser then draws every dialog for that
+ * wider page, with its buttons off the screen.
  *
  * Both versions are in the markup and CSS shows one of them (`visibleFrom`,
  * `hiddenFrom`), so the server and the browser render the same thing.
@@ -45,12 +47,13 @@ import { THEME_OPTIONS, ThemeToggle } from "@/components/theme-toggle";
 const PAGES: readonly {
   readonly href: string;
   readonly label: string;
+  readonly icon: typeof Activity;
   readonly adminOnly?: true;
 }[] = [
-  { href: "/console/live-board", label: "Live Board" },
-  { href: "/console/reports", label: "Reports" },
-  { href: "/console/travellers", label: "Travellers" },
-  { href: "/console/settings", label: "Settings", adminOnly: true },
+  { href: "/console/live-board", label: "Live Board", icon: Activity },
+  { href: "/console/reports", label: "Reports", icon: FileSearch },
+  { href: "/console/travellers", label: "Travellers", icon: Users },
+  { href: "/console/settings", label: "Settings", icon: Settings, adminOnly: true },
 ];
 
 interface ConsoleHeaderProps {
@@ -95,8 +98,30 @@ export function ConsoleHeader({ title, canManage }: ConsoleHeaderProps) {
           <SignOutButton />
           <ThemeToggle />
         </Group>
-        <PhoneMenu pages={pages} pathname={pathname} />
+        <PhoneMenu />
       </Group>
+      <Box
+        component="nav"
+        hiddenFrom="sm"
+        className="console-tabbar"
+        aria-label="Console pages"
+      >
+        {pages.map((page) => {
+          const active = pathname === page.href;
+          const Icon = page.icon;
+          return (
+            <Link
+              key={page.href}
+              href={page.href}
+              className="console-tabbar-link"
+              aria-current={active ? "page" : undefined}
+            >
+              <Icon size={20} aria-hidden="true" />
+              <span>{page.label}</span>
+            </Link>
+          );
+        })}
+      </Box>
       {signedOut && (
         <Group gap="xs" role="status">
           <Text size="sm" c="red">
@@ -111,14 +136,8 @@ export function ConsoleHeader({ title, canManage }: ConsoleHeaderProps) {
   );
 }
 
-/** The page links, the theme choice and Sign out behind one button. */
-function PhoneMenu({
-  pages,
-  pathname,
-}: {
-  readonly pages: typeof PAGES;
-  readonly pathname: string;
-}) {
+/** Theme and Sign out behind one button. Pages live in the phone tab bar. */
+function PhoneMenu() {
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const { busy, signOut } = useSignOut();
 
@@ -135,22 +154,8 @@ function PhoneMenu({
           <MenuIcon size={18} />
         </ActionIcon>
       </Menu.Target>
-      {/* A phone held sideways is about 360px tall, less than the seven entries: the list scrolls instead of running off the screen. */}
+      {/* A phone held sideways is short: the list scrolls instead of running off the screen. */}
       <Menu.Dropdown mah="calc(100dvh - 6rem)" style={{ overflowY: "auto" }}>
-        {pages.map((page) => (
-          <Menu.Item
-            key={page.href}
-            component={Link}
-            href={page.href}
-            aria-current={page.href === pathname ? "page" : undefined}
-            rightSection={
-              page.href === pathname ? <Check size={14} /> : undefined
-            }
-          >
-            {page.label}
-          </Menu.Item>
-        ))}
-        <Menu.Divider />
         <Menu.Label>Theme</Menu.Label>
         <Menu.RadioGroup
           value={colorScheme}

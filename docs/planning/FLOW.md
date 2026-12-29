@@ -34,7 +34,7 @@ From the `app/` directory. "Console roles" means Admin, Monitor and Approver.
 
 Dialogs, not routes: Timeline, Risk evaluation, Add time, Close Journey, Resolve Incident, Edit Traveller, confirmations for reject, remove and cancel, and Report a bug.
 
-Every Console page has the same header: Live Board, Reports, Travellers, Settings (Admin only), Sign out, and the theme choice. Below 768 px these sit in one menu (`src/components/console-header.tsx`).
+Every Console page has the same header: Live Board, Reports, Travellers, Settings (Admin only), Sign out, and the theme choice. Below 768 px the four pages sit in a fixed tab bar on the bottom edge and Theme/Sign out sit in one menu (`src/components/console-header.tsx`).
 
 There is no Approvals screen, no screen for Journeys that have not started, and no Traveller login.
 
