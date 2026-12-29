@@ -1,7 +1,7 @@
 "use client";
 
 import { ActionIcon, Popover, Tooltip } from "@mantine/core";
-import { IconPhone } from "@tabler/icons-react";
+import { Phone } from "lucide-react";
 import { useState } from "react";
 
 import { formatPhone } from "@/server/domain/phone";
@@ -33,7 +33,7 @@ export function PhoneDisclosure({
             aria-label={`Show phone number for ${name}`}
             onClick={() => setOpened((open) => !open)}
           >
-            <IconPhone size={16} aria-hidden="true" />
+            <Phone size={16} aria-hidden="true" />
           </ActionIcon>
         </Popover.Target>
       </Tooltip>

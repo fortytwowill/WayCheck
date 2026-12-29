@@ -13,7 +13,7 @@ import {
   Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconArrowDown, IconArrowUp } from "@tabler/icons-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useState } from "react";
 
@@ -200,7 +200,7 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
                               )
                             }
                           >
-                            <IconArrowUp size={14} />
+                            <ArrowUp size={14} />
                           </Button>
                           <Button
                             variant="default"
@@ -217,7 +217,7 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
                               )
                             }
                           >
-                            <IconArrowDown size={14} />
+                            <ArrowDown size={14} />
                           </Button>
                         </Group>
                       </Table.Td>

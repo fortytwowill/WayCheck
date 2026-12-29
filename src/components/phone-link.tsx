@@ -1,5 +1,5 @@
 import { Anchor, Button } from "@mantine/core";
-import { IconPhone } from "@tabler/icons-react";
+import { Phone } from "lucide-react";
 
 import { E164, formatPhone } from "@/server/domain/phone";
 
@@ -34,7 +34,7 @@ export function CallButton({
 }) {
   if (!E164.test(phone)) {
     return (
-      <Button variant="light" leftSection={<IconPhone size={16} />} disabled>
+      <Button variant="light" leftSection={<Phone size={16} />} disabled>
         Call {name}
       </Button>
     );
@@ -44,7 +44,7 @@ export function CallButton({
       component="a"
       href={`tel:${phone}`}
       variant="light"
-      leftSection={<IconPhone size={16} />}
+      leftSection={<Phone size={16} />}
     >
       Call {name}
     </Button>

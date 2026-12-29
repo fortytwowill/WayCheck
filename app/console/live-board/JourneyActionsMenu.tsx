@@ -1,12 +1,12 @@
 import { ActionIcon, Menu } from "@mantine/core";
 import {
-  IconAlertTriangle,
-  IconCircleCheck,
-  IconClockPlus,
-  IconDotsVertical,
-  IconPhoneCall,
-  IconTimeline,
-} from "@tabler/icons-react";
+  TriangleAlert,
+  CircleCheck,
+  ClockPlus,
+  EllipsisVertical,
+  PhoneCall,
+  Route,
+} from "lucide-react";
 
 import type { Json } from "@/components/json-types";
 import type { BoardMonitorAlert } from "@/server/db/repo/live-board";
@@ -56,12 +56,12 @@ export function JourneyActionsMenu({
           size="sm"
           aria-label={`Journey actions for ${travellerName}`}
         >
-          <IconDotsVertical size={16} />
+          <EllipsisVertical size={16} />
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Item
-          leftSection={<IconTimeline size={14} />}
+          leftSection={<Route size={14} />}
           onClick={onTimeline}
         >
           Timeline
@@ -70,7 +70,7 @@ export function JourneyActionsMenu({
           <>
             {canAcknowledge && (
               <Menu.Item
-                leftSection={<IconPhoneCall size={14} />}
+                leftSection={<PhoneCall size={14} />}
                 onClick={onAcknowledge}
               >
                 Acknowledge all flagged Check-ins
@@ -80,7 +80,7 @@ export function JourneyActionsMenu({
               <Menu.Item
                 key={alert.id}
                 {...(alert.exhaustionReason === null ? {} : { color: "red" })}
-                leftSection={<IconPhoneCall size={14} />}
+                leftSection={<PhoneCall size={14} />}
                 onClick={() => onAcknowledgeAlert(alert)}
               >
                 Acknowledge {monitorAlertLabel(alert.purpose)} #{alert.id} (I am
@@ -90,21 +90,21 @@ export function JourneyActionsMenu({
             {canResolveIncident && (
               <Menu.Item
                 color="red"
-                leftSection={<IconAlertTriangle size={14} />}
+                leftSection={<TriangleAlert size={14} />}
                 onClick={onResolveIncident}
               >
                 Resolve Incident
               </Menu.Item>
             )}
             <Menu.Item
-              leftSection={<IconClockPlus size={14} />}
+              leftSection={<ClockPlus size={14} />}
               onClick={onExtend}
             >
               Add time
             </Menu.Item>
             <Menu.Item
               color="red"
-              leftSection={<IconCircleCheck size={14} />}
+              leftSection={<CircleCheck size={14} />}
               onClick={onClose}
             >
               Close Journey

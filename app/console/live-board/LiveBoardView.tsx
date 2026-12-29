@@ -16,10 +16,10 @@ import {
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import {
-  IconBellRingingFilled,
-  IconRefresh,
-  IconReportSearch,
-} from "@tabler/icons-react";
+  BellRing,
+  RefreshCw,
+  FileSearch,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { clockTime } from "@/components/clock-time";
@@ -387,7 +387,7 @@ export function LiveBoardView({
                 loading={refreshing}
                 onClick={() => void refresh("manual")}
               >
-                <IconRefresh size={14} />
+                <RefreshCw size={14} />
               </Button>
             </Tooltip>
           </Group>
@@ -417,12 +417,12 @@ export function LiveBoardView({
                           <Group gap="xs" justify="space-between" wrap="nowrap">
                             <Group gap={6} wrap="nowrap">
                               {attentionRank(row) === 0 && (
-                                <IconBellRingingFilled
+                                <BellRing
                                   size={16}
+                                  strokeWidth={2.5}
                                   color="var(--mantine-color-red-6)"
                                   role="img"
                                   aria-label={NEEDS_ATTENTION}
-                                  title={NEEDS_ATTENTION}
                                   style={{ flex: "none" }}
                                 />
                               )}
@@ -441,7 +441,7 @@ export function LiveBoardView({
                                     })
                                   }
                                 >
-                                  <IconReportSearch size={16} />
+                                  <FileSearch size={16} />
                                 </ActionIcon>
                               </Tooltip>
                               <JourneyActionsMenu

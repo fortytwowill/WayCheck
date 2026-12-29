@@ -1,8 +1,8 @@
 import {
-  IconAlertTriangleFilled,
-  IconCircleCheckFilled,
-  IconCircleXFilled,
-} from "@tabler/icons-react";
+  TriangleAlert,
+  CircleCheck,
+  CircleX,
+} from "lucide-react";
 
 import type { BoardStatus } from "@/server/domain/live-board";
 
@@ -10,20 +10,20 @@ import type { BoardStatus } from "@/server/domain/live-board";
 // are the lightest Mantine ones that stay near 3:1 against both page backgrounds.
 const STATUS_ICON: Record<
   BoardStatus,
-  { Icon: typeof IconCircleXFilled; color: string; label: string }
+  { Icon: typeof CircleX; color: string; label: string }
 > = {
   ok: {
-    Icon: IconCircleCheckFilled,
+    Icon: CircleCheck,
     color: "var(--mantine-color-green-8)",
     label: "Monitoring is healthy",
   },
   warning: {
-    Icon: IconAlertTriangleFilled,
+    Icon: TriangleAlert,
     color: "var(--mantine-color-yellow-9)",
     label: "Monitoring cannot be confirmed",
   },
   critical: {
-    Icon: IconCircleXFilled,
+    Icon: CircleX,
     color: "var(--mantine-color-red-6)",
     label: "Monitoring is interrupted",
   },
@@ -32,6 +32,12 @@ const STATUS_ICON: Record<
 export function BoardStatusIcon({ status }: { readonly status: BoardStatus }) {
   const { Icon, color, label } = STATUS_ICON[status];
   return (
-    <Icon size={16} color={color} title={label} role="img" aria-label={label} />
+    <Icon
+      size={16}
+      strokeWidth={2.5}
+      color={color}
+      role="img"
+      aria-label={label}
+    />
   );
 }

@@ -15,7 +15,7 @@ Conventions for writing web code. This file does not own the product's look or i
 | `src/components/` | Components used by more than one page |
 | `src/theme.ts`, `app/globals.css` | Theme and global rules |
 
-Icons come from `@tabler/icons-react`. Build mobile-first: Monitors use phones.
+Icons come from `lucide-react`. Build mobile-first: Monitors use phones.
 
 ## Root layout
 

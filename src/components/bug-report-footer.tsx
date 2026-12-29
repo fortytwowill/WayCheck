@@ -15,7 +15,7 @@ import {
   Textarea,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconBug } from "@tabler/icons-react";
+import { Bug } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 
@@ -119,7 +119,7 @@ export function BugReportFooter() {
             textDecoration: "none",
           }}
         >
-          <IconBug
+          <Bug
             size={12}
             style={{ verticalAlign: "-2px", marginRight: 4 }}
           />

@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Tooltip } from "@mantine/core";
-import { IconDeviceLaptop, IconMoon, IconSun } from "@tabler/icons-react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import { useMantineColorScheme, type MantineColorScheme } from "@mantine/core";
 import { useSyncExternalStore, type ReactNode } from "react";
 
@@ -17,9 +17,9 @@ export const THEME_OPTIONS: ReadonlyArray<{
   label: string;
   icon: ReactNode;
 }> = [
-  { value: "light", label: "Light", icon: <IconSun size={14} /> },
-  { value: "auto", label: "System", icon: <IconDeviceLaptop size={14} /> },
-  { value: "dark", label: "Dark", icon: <IconMoon size={14} /> },
+  { value: "light", label: "Light", icon: <Sun size={14} /> },
+  { value: "auto", label: "System", icon: <Monitor size={14} /> },
+  { value: "dark", label: "Dark", icon: <Moon size={14} /> },
 ];
 
 // False while the server renders and while the browser hydrates, true after:

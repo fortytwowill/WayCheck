@@ -11,7 +11,7 @@ import {
   Title,
   useMantineColorScheme,
 } from "@mantine/core";
-import { IconCheck, IconLogout, IconMenu2 } from "@tabler/icons-react";
+import { Check, LogOut, Menu as MenuIcon } from "lucide-react";
 import NextImage from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -132,7 +132,7 @@ function PhoneMenu({
           hiddenFrom="sm"
           aria-label="Menu"
         >
-          <IconMenu2 size={18} />
+          <MenuIcon size={18} />
         </ActionIcon>
       </Menu.Target>
       {/* A phone held sideways is about 360px tall, less than the seven entries: the list scrolls instead of running off the screen. */}
@@ -144,7 +144,7 @@ function PhoneMenu({
             href={page.href}
             aria-current={page.href === pathname ? "page" : undefined}
             rightSection={
-              page.href === pathname ? <IconCheck size={14} /> : undefined
+              page.href === pathname ? <Check size={14} /> : undefined
             }
           >
             {page.label}
@@ -174,7 +174,7 @@ function PhoneMenu({
         <Menu.Divider />
         {/* Stays open while the request is out, so the greyed entry shows the tap was taken. */}
         <Menu.Item
-          leftSection={<IconLogout size={14} />}
+          leftSection={<LogOut size={14} />}
           closeMenuOnClick={false}
           disabled={busy}
           onClick={() => void signOut()}
