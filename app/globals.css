@@ -105,6 +105,13 @@ body {
     min-width: 44px;
   }
 
+  /* Text buttons such as "Forgot password?" are Anchors; links stay inline. */
+  button.mantine-Anchor-root {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+
   /* A phone number is what a Monitor presses most, so its link is a full-height target too. */
   .phone-link {
     display: inline-flex;
