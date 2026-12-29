@@ -10,7 +10,7 @@ import {
   Table,
   Text,
 } from "@mantine/core";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { failureMessage, sendJson } from "@/components/send-json";
@@ -154,7 +154,7 @@ export function RiskEvaluationDialog({
                             <Badge
                               color="orange"
                               variant="light"
-                              leftSection={<IconAlertTriangle size={12} />}
+                              leftSection={<TriangleAlert size={12} />}
                             >
                               {row.flag}
                             </Badge>

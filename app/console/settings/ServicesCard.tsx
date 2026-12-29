@@ -12,7 +12,7 @@ import {
   Title,
 } from "@mantine/core";
 import { failureMessage, saveSetting, sendJson } from "@/components/send-json";
-import { IconCircleCheckFilled, IconCircleXFilled } from "@tabler/icons-react";
+import { CircleCheck, CircleX } from "lucide-react";
 import { useCallback, useState } from "react";
 
 import type { ProbeSource } from "@/server/sources/probes";
@@ -79,14 +79,16 @@ export function SourceTestButton({
       {result && (
         <Group gap={6} wrap="nowrap" align="flex-start" role="status">
           {result.ok ? (
-            <IconCircleCheckFilled
+            <CircleCheck
               size={18}
+              strokeWidth={2.5}
               color="var(--mantine-color-green-8)"
               aria-label="Worked"
             />
           ) : (
-            <IconCircleXFilled
+            <CircleX
               size={18}
+              strokeWidth={2.5}
               color="var(--mantine-color-red-8)"
               aria-label="Failed"
             />

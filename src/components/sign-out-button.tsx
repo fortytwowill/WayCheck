@@ -2,7 +2,7 @@
 
 import { ActionIcon, Tooltip } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconLogout } from "@tabler/icons-react";
+import { LogOut } from "lucide-react";
 import { createAuthClient } from "better-auth/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -60,7 +60,7 @@ export function SignOutButton() {
         loading={busy}
         onClick={() => void signOut()}
       >
-        <IconLogout size={14} />
+        <LogOut size={14} />
       </ActionIcon>
     </Tooltip>
   );

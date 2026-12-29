@@ -42,7 +42,7 @@ Versions are from `package.json`, `docker-compose.yml`, `Dockerfile` and `mobile
 | Web framework | Next.js, App Router | 16.5.3 |
 | UI library | React | 19.3.1 |
 | Components | Mantine core and notifications | 9.9.1 |
-| Icons | `@tabler/icons-react` | ^3.60.0 |
+| Icons | `lucide-react` | ^1.94.0 |
 | Database | PostgreSQL | 19.0 (`postgres:19.0-alpine`) |
 | ORM and migrations | Drizzle ORM, drizzle-kit | 0.45.4, 0.31.11 |
 | Postgres driver | `postgres` | 4.3.0 |

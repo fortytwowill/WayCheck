@@ -16,7 +16,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconFileSpreadsheet, IconTimeline } from "@tabler/icons-react";
+import { FileSpreadsheet, Route } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
 import { LoadFailed } from "@/components/load-failed";
@@ -200,7 +200,7 @@ export function ReportsView({ canManage }: { readonly canManage: boolean }) {
             <Button
               loading={downloading}
               onClick={() => void downloadWorkbook()}
-              leftSection={<IconFileSpreadsheet size={16} />}
+              leftSection={<FileSpreadsheet size={16} />}
             >
               Download workbook
             </Button>
@@ -355,7 +355,7 @@ export function ReportsView({ canManage }: { readonly canManage: boolean }) {
                                     })
                                   }
                                 >
-                                  <IconTimeline size={16} />
+                                  <Route size={16} />
                                 </ActionIcon>
                               </Tooltip>
                             </Table.Td>
