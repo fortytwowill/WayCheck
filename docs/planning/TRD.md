@@ -41,18 +41,18 @@ Versions are from `package.json`, `docker-compose.yml`, `Dockerfile` and `mobile
 | Coverage runs only | Node.js | 22 in CI |
 | Web framework | Next.js, App Router | 16.5.3 |
 | UI library | React | 19.3.1 |
-| Components | Mantine core and notifications | 9.9.1 |
-| Icons | `lucide-react` | ^1.94.0 |
+| Components | Mantine core and notifications | 9.9.2 |
+| Icons | `lucide-react` | ^1.96.0 |
 | Database | PostgreSQL | 19.0 (`postgres:19.0-alpine`) |
 | ORM and migrations | Drizzle ORM, drizzle-kit | 0.45.4, 0.31.11 |
-| Postgres driver | `postgres` | 4.3.0 |
+| Postgres driver | `postgres` | 4.4.0 |
 | Jobs | pg-boss | 12.43.0 |
 | Validation | zod | 4.6.7 |
-| Login | Better Auth | 1.7.31 |
+| Login | Better Auth | 1.7.32 |
 | SMS and voice | `twilio` | 6.4.1 |
-| Email | nodemailer | 10.6.8 |
-| Workbook | `write-excel-file` | 4.1.20 |
-| Errors | `@sentry/node` | 11.28.0 |
+| Email | nodemailer | 11.4.1 |
+| Workbook | `write-excel-file` | 4.1.24 |
+| Errors | `@sentry/node` | 11.29.0 |
 | Traces | OpenTelemetry SDK | 0.303.0 |
 | Tests | Vitest | 5.1.2 |
 | Lint | ESLint | 10.17.0 |

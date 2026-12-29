@@ -20,7 +20,7 @@ async function plainTextServer(): Promise<number> {
       const text = chunk.toString();
       received += text;
       if (inData) {
-        if (!text.endsWith("\r\n.\r\n")) return;
+        if (!received.endsWith("\r\n.\r\n")) return;
         inData = false;
         socket.write("250 queued\r\n");
       } else if (text.startsWith("EHLO")) {
@@ -43,14 +43,14 @@ afterEach(() => {
   server?.close();
 });
 
-const send = (host: string, port: number) =>
+const send = (host: string, port: number, from = "waycheck@example.com") =>
   new SmtpMailer({
     host,
     port,
     secure: false,
     user: "resend",
     password: "smtp-password",
-    from: "waycheck@example.com",
+    from,
     log: createLogger({ level: "error", now: () => new Date(0) }),
   }).send({
     to: "admin@example.com",
@@ -79,4 +79,16 @@ it("still sends in clear text on the loopback address", async () => {
   await send("127.0.0.1", port);
 
   expect(received).toContain("sign-in-link");
+});
+
+// protects: a Company whose From name itself holds an address, such as "ops@acme.com <alerts@acme.com>", still has its mail sent, from the address in the brackets
+// fails_when: the From setting reaches the mail library as one string, which nodemailer 11 refuses as an invalid sender
+// no_claim: does not check how a mail program shows the name
+it("sends from the bracketed address when the name holds an address", async () => {
+  const port = await plainTextServer();
+
+  await send("127.0.0.1", port, "ops@acme.com <alerts@acme.com>");
+
+  expect(received).toContain("MAIL FROM:<alerts@acme.com>");
+  expect(received).toContain('From: "ops@acme.com" <alerts@acme.com>');
 });

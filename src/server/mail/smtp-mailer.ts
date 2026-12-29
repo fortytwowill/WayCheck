@@ -1,5 +1,6 @@
 import { createTransport, type Transporter } from "nodemailer";
 
+import { splitFromAddress, type FromAddress } from "../domain/email-address";
 import type { Logger } from "../log";
 import { withSpan } from "../tracing";
 import { MailFailedError, type Mailer, type SendMailInput } from "./mailer";
@@ -32,14 +33,14 @@ export interface SmtpMailerOptions {
   readonly secure: boolean;
   readonly user?: string | undefined;
   readonly password?: string | undefined;
-  /** The envelope sender, for example `waycheck@example.com`. */
+  /** The sender, as `waycheck@example.com` or `Waycheck <waycheck@example.com>`. */
   readonly from: string;
   readonly log: Logger;
 }
 
 export class SmtpMailer implements Mailer {
   readonly #transport: Transporter;
-  readonly #from: string;
+  readonly #from: FromAddress;
   readonly #log: Logger;
 
   constructor(options: SmtpMailerOptions) {
@@ -61,7 +62,7 @@ export class SmtpMailer implements Mailer {
         ? { auth: { user: options.user, pass: options.password } }
         : {}),
     });
-    this.#from = options.from;
+    this.#from = splitFromAddress(options.from);
     this.#log = options.log;
   }
 
