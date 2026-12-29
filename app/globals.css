@@ -280,3 +280,45 @@ body:has(.waycheck-loading-screen) .bug-report-link {
     font-weight: 600;
   }
 }
+
+/* Phones: the Console pages are a bar on the bottom edge, where the thumb is. */
+.console-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100;
+  display: flex;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--mantine-color-body);
+  border-top: 1px solid var(--mantine-color-default-border);
+}
+
+.console-tabbar-link {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 60px;
+  color: var(--mantine-color-dimmed);
+  text-decoration: none;
+  font-size: var(--mantine-font-size-xs);
+}
+
+.console-tabbar-link[aria-current="page"] {
+  color: var(--mantine-primary-color-light-color);
+  font-weight: 600;
+}
+
+/* The page and its toasts end above the bar. Same breakpoint as hiddenFrom="sm". */
+@media (max-width: 47.99375em) {
+  body:has(.console-tabbar) {
+    padding-bottom: calc(60px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body:has(.console-tabbar) .mantine-Notifications-root[data-position="bottom-right"] {
+    bottom: calc(60px + var(--mantine-spacing-md) + env(safe-area-inset-bottom, 0px));
+  }
+}

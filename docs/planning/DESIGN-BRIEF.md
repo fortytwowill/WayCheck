@@ -135,7 +135,7 @@ Shared by iCTRL, Waycheck, WrenchIO and SafeOps. A difference from a rule is lis
 
 ### Not yet met
 
-11, 13, 17
+13, 17
 
 ### Deliberate differences
 
