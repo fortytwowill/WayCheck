@@ -38,6 +38,8 @@ export function BoardStatusIcon({ status }: { readonly status: BoardStatus }) {
       color={color}
       role="img"
       aria-label={label}
-    />
+    >
+      <title>{label}</title>
+    </Icon>
   );
 }
