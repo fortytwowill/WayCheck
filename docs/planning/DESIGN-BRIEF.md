@@ -28,7 +28,7 @@ The audience is Monitors, Approvers and Admins, often on a phone and sometimes u
 | Text | `#000000` | `#c9c9c9` | Mantine; repeated in `app/global-error.tsx` |
 | Secondary text | `#5c636a` | `#b8b8b8` | `src/theme.ts` (6.09:1 on white; 6.85:1 on `#2e2e2e`) |
 | Placeholder | `#5c636a` | `#969696` | `src/theme.ts` (4.59:1 on `#2e2e2e`) |
-| Error text | `#af2525` | `#ff6b6b` | `src/theme.ts` (4.51:1 light; 4.89:1 dark) |
+| Error text | `#af2525` | `#ff6b6b` | `src/theme.ts` (6.74:1 on white; 4.89:1 dark) |
 | Destructive button | `#e03131` | `#e03131` | `red`, shade 8 |
 | Success button and healthy icon | `#2f9e44` | `#2f9e44` | `green`, shade 8 |
 | Warning icon | `#e67700` | `#e67700` | `yellow`, shade 9, `src/components/board-status-icon.tsx` |
