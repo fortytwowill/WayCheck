@@ -49,7 +49,7 @@ export function JourneyActionsMenu({
   onResolveIncident,
 }: Props) {
   return (
-    <Menu position="bottom-end" withinPortal>
+    <Menu withinPortal>
       <Menu.Target>
         <ActionIcon
           variant="subtle"

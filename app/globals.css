@@ -28,11 +28,8 @@ body {
 }
 
 /*
- * Control sizes the Console must meet: Monitors use phones.
- * Mouse: nothing smaller than 24px (WCAG 2.5.8). Touch: 44px (WCAG 2.5.5),
- * including the compact buttons, the theme toggle and text inputs, which
- * Mantine sizes at 22-36px, and menu entries, the segmented control, switch
- * rows and checkbox labels, which it sizes at 20-40px.
+ * Control sizes. Mouse: nothing smaller than 24px (WCAG 2.5.8). Touch: 44px (WCAG 2.5.5).
+ * The same block is in iCTRL, WrenchIO and Waycheck; change all three together.
  */
 .mantine-Button-root {
   min-height: 24px;
@@ -97,11 +94,22 @@ body {
   .mantine-Button-root,
   .mantine-ActionIcon-root,
   .mantine-CloseButton-root,
+  .mantine-Burger-root,
+  .mantine-Pagination-control,
   .mantine-Input-input,
+  .mantine-PasswordInput-innerInput,
+  .mantine-NumberInput-control,
   .bug-report-link,
   .phone-link {
     min-height: 44px;
     min-width: 44px;
+  }
+
+  /* Text buttons such as "Forgot password?" are Anchors; links stay inline. */
+  button.mantine-Anchor-root {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
   }
 
   /* A phone number is what a Monitor presses most, so its link is a full-height target too. */
@@ -117,31 +125,41 @@ body {
   }
 
   .mantine-Menu-item,
+  .mantine-Select-option,
+  .mantine-MultiSelect-option,
+  .mantine-Tabs-tab,
+  .mantine-NavLink-root,
   .mantine-Switch-body,
   .mantine-SegmentedControl-root .mantine-SegmentedControl-label {
     min-height: 44px;
   }
 
-  /* Mantine draws the label as a block, so the taller label needs its text centred. */
+  /* These draw their text as a block, so the taller box needs it centred. */
+  .mantine-Select-option,
+  .mantine-MultiSelect-option,
   .mantine-SegmentedControl-root .mantine-SegmentedControl-label {
     display: flex;
     align-items: center;
+  }
+
+  .mantine-SegmentedControl-root .mantine-SegmentedControl-label {
     justify-content: center;
   }
 
-  /* A checkbox is tapped on its label, so the label is the 44px target and the box sits level with it. */
-  .mantine-Checkbox-body {
+  /* A checkbox or radio is tapped on its label, so the label is the 44px target. */
+  .mantine-Checkbox-body,
+  .mantine-Radio-body {
     align-items: center;
   }
 
-  .mantine-Checkbox-body .mantine-Checkbox-label {
+  .mantine-Checkbox-body .mantine-Checkbox-label,
+  .mantine-Radio-body .mantine-Radio-label {
     display: flex;
     align-items: center;
     min-height: 44px;
   }
 
-  /* iOS Safari zooms the page in when the text of a focused field is under
-     16px, and does not zoom back out. Mantine's fields are 14px. */
+  /* iOS Safari zooms in when a focused field's text is under 16px, and does not zoom back. */
   input.mantine-Input-input,
   textarea.mantine-Input-input,
   select.mantine-Input-input,

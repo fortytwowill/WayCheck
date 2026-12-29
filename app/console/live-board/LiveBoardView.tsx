@@ -23,6 +23,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { clockTime } from "@/components/clock-time";
+import { LoadingRows } from "@/components/loading-rows";
 import {
   failureMessage,
   noteSession,
@@ -561,13 +562,15 @@ export function LiveBoardView({
               <RiskScoreLegend />
             </Stack>
           ) : (
-            <Text c="dimmed">
-              {board
-                ? "No Journey is underway right now."
-                : lastRefreshFailed
-                  ? "The board could not be loaded."
-                  : "Loading the board…"}
-            </Text>
+            lastRefreshFailed || board ? (
+              <Text c="dimmed">
+                {board
+                  ? "No Journey is underway right now."
+                  : "The board could not be loaded."}
+              </Text>
+            ) : (
+              <LoadingRows label="Loading the board" />
+            )
           )}
         </Card>
 

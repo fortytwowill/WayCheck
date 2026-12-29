@@ -268,6 +268,7 @@ export function ContactListCard({ ladder, rows, onChanged }: Props) {
         opened={removing !== null}
         onClose={() => setRemoving(null)}
         title={`Remove ${removing?.name ?? ""} from the ${ROLE[ladder]} list?`}
+        variant="sheet"
       >
         <Stack gap="sm">
           <Text size="sm">{REMOVE_WARNING[ladder]}</Text>

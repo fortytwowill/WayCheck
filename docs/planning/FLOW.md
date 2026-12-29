@@ -248,7 +248,7 @@ Every failure shows the server's sentence when there is one. No connection shows
 | Messaging check failing                                   | "messaging is down: Journeys cannot start" with the reason | Same file                                                                          |
 | Session ended                                             | "Signed out" and "Sign in again" in the header             | `src/components/console-header.tsx`                                                |
 | Role not allowed                                          | "Not allowed" or "Admins only", with a way back            | `src/components/forbidden-view.tsx`                                                |
-| Page data failed                                          | Red alert with Retry                                       | `src/components/load-failed.tsx`                                                   |
+| Page data failed                                          | Red alert with Try again                                   | `src/components/load-failed.tsx`                                                   |
 | No Travellers, invitations, reviews or finished Journeys  | One plain sentence in the card                             | `app/console/travellers/TravellersView.tsx`, `app/console/reports/ReportsView.tsx` |
 | Enrolment link invalid, expired, already sent or approved | One sentence for each case                                 | `app/enrol/[token]/page.tsx`                                                       |
 | Declaration link invalid, used or expired                 | One sentence for each case                                 | `app/journey/[token]/page.tsx`                                                     |

@@ -1,4 +1,12 @@
-import { Card, createTheme, type CSSVariablesResolver } from "@mantine/core";
+import {
+  Card,
+  createTheme,
+  type CSSVariablesResolver,
+  Modal,
+  Notification,
+  rem,
+} from "@mantine/core";
+import motion from "./components/ui/motion.module.css";
 import surfaces from "./components/ui/surfaces.module.css";
 
 /**
@@ -24,12 +32,23 @@ export const BRAND_GRADIENT = {
   deg: 105,
 };
 
+/** The close button of every dialog and toast is named, since its icon alone is silent. */
+const closeButtonProps = { "aria-label": "Close" };
+
 export const theme = createTheme({
   primaryColor: "blue",
   // Mantine's default light shade (6) puts white button text at 3.56:1; 8 is 5.02:1.
   primaryShade: { light: 8, dark: 8 },
+  // Black text on the light fills (green, teal, orange, yellow): Mantine's default
+  // threshold of 0.3 keeps white text on green at 3.45:1. 0.2 gives 4.5:1 or more.
+  autoContrast: true,
+  luminanceThreshold: 0.2,
   // Mantine ignores the device's "reduce motion" setting unless the theme asks.
   respectReducedMotion: true,
+  // Family spacing 8, 12, 16, 24, 32 px: Mantine supplies sm 12, md 16 and xl 32.
+  spacing: { xs: rem(8), lg: rem(24) },
+  // Buttons, icon buttons and close buttons press in (.press in motion.module.css).
+  activeClassName: motion.press as string,
   fontFamily: FONT_SANS,
   fontFamilyMonospace: FONT_MONO,
   headings: {
@@ -62,10 +81,11 @@ export const theme = createTheme({
         radius: "md",
       },
     },
-    // Both menus hang from the right edge of their button (position="bottom-end"),
-    // so they grow out of that corner. A menu placed elsewhere sets its own transition.
+    // Menus hang from the right edge of their button, so they grow out of that
+    // corner. A menu placed elsewhere sets its own position.
     Menu: {
       defaultProps: {
+        position: "bottom-end",
         transitionProps: {
           transition: "pop-top-right",
           duration: 150,
@@ -76,30 +96,58 @@ export const theme = createTheme({
     // A dialog's entrance is the keyframe in app/globals.css, which also plays for
     // the dialogs that are mounted already open. Mantine's own transition is off
     // so the two never run together; closing is instant for every dialog.
-    Modal: {
+    // variant="sheet" moves a dialog with no text field to the bottom edge on phones.
+    Modal: Modal.extend({
       defaultProps: {
         transitionProps: { duration: 0 },
+        closeButtonProps,
       },
-    },
+      classNames: (_theme, props: { variant?: string }) =>
+        props.variant === "sheet"
+          ? { inner: surfaces.sheetInner, content: surfaces.sheetContent }
+          : {},
+    }),
+    Notification: Notification.extend({
+      defaultProps: { closeButtonProps },
+    }),
   },
 });
 
 /**
- * Text colours Mantine ships below 4.5:1 on the Console's real backgrounds.
- * They are CSS variables used by every `c="dimmed"`, `c="red"` and required
- * asterisk, so one fix here covers all of them. Measured against #fff (light)
- * and #242424 / #2e2e2e (dark page / card): dimmed 3.32 -> 4.69 and 3.53 -> 6.85,
- * red text 3.28 -> 4.51, error asterisk 3.44 (dark) -> 5.59.
+ * Coloured words Mantine ships below 4.5:1. Each value holds 4.5:1 on white, on
+ * the grey panels and on the colour's own light tint (badges, alerts, light buttons).
+ */
+const READABLE = {
+  red: "#af2525",
+  orange: "#ab390c",
+  yellow: "#9f5200",
+  green: "#237133",
+  teal: "#077050",
+  blue: "#165a9a",
+};
+
+/**
+ * Text colours the Console measures at 4.5:1 or more. They are CSS variables
+ * used by every `c="dimmed"`, `c="red"`, coloured word and required asterisk,
+ * so one edit here covers all of them. Measured ratios are in DESIGN-BRIEF.md.
  */
 export const cssVariablesResolver: CSSVariablesResolver = () => ({
   variables: {},
   light: {
-    "--mantine-color-dimmed": "#6c757d",
-    "--mantine-color-red-text": "var(--mantine-color-red-8)",
-    "--mantine-color-error": "var(--mantine-color-red-8)",
+    "--mantine-color-dimmed": "#5c636a",
+    "--mantine-color-placeholder": "#5c636a",
+    "--mantine-color-error": READABLE.red,
+    ...Object.fromEntries(
+      Object.entries(READABLE).flatMap(([name, hex]) => [
+        [`--mantine-color-${name}-text`, hex],
+        [`--mantine-color-${name}-light-color`, hex],
+        [`--mantine-color-${name}-outline`, hex],
+      ]),
+    ),
   },
   dark: {
     "--mantine-color-dimmed": "var(--mantine-color-dark-1)",
+    "--mantine-color-placeholder": "#969696",
     "--mantine-color-error": "var(--mantine-color-red-5)",
   },
 });

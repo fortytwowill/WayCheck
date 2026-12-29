@@ -17,7 +17,7 @@ export function LoadFailed({
       <Group gap="sm">
         <Text size="sm">{message}</Text>
         <Button size="compact-sm" variant="light" onClick={onRetry}>
-          Retry
+          Try again
         </Button>
       </Group>
     </Alert>

@@ -123,7 +123,7 @@ function PhoneMenu({
   const { busy, signOut } = useSignOut();
 
   return (
-    <Menu position="bottom-end" width={200}>
+    <Menu width={200}>
       <Menu.Target>
         <ActionIcon
           variant="default"
