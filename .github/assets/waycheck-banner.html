@@ -9,8 +9,8 @@
   drawn 1440 wide against the right edge, so the highway shows past the scrim, and a sixth of its
   height is cropped, mostly from the bottom. The scrim is the pale surface colour the sibling
   banners use (WrenchIO, SafeOps, iCTRL) and keeps the left clear for the logo and the headline.
-  The typeface is Outfit, the app's own (app/layout.tsx), from a pinned address, so the render
-  needs the network.
+  The typeface is Allo, the app's own (app/layout.tsx), read from node_modules, so run
+  `bun install` first; the render needs no network.
 -->
 <html lang="en-CA">
   <head>
@@ -18,14 +18,9 @@
     <title>Waycheck banner</title>
     <style>
       @font-face {
-        font-family: "Outfit";
-        font-weight: 400;
-        src: url("https://cdn.jsdelivr.net/fontsource/fonts/outfit@5.3.1/latin-400-normal.woff2") format("woff2");
-      }
-      @font-face {
-        font-family: "Outfit";
-        font-weight: 700;
-        src: url("https://cdn.jsdelivr.net/fontsource/fonts/outfit@5.3.1/latin-700-normal.woff2") format("woff2");
+        font-family: "Allo";
+        font-weight: 100 900;
+        src: url("../../node_modules/allo-font/fonts/webfonts/AlloVariableFriendly.woff2") format("woff2");
       }
       html,
       body {
@@ -64,7 +59,7 @@
   </head>
   <body>
     <img class="scene" src="waycheck-banner-scene.webp" alt="" />
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" font-family="Outfit, sans-serif">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 800" font-family="Allo, sans-serif">
       <defs>
         <linearGradient id="scrim" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1600" y2="0">
           <stop offset="0.46" stop-color="#F5F7FB" />
