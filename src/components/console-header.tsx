@@ -12,7 +12,7 @@ import {
   Title,
   useMantineColorScheme,
 } from "@mantine/core";
-import { Activity, Check, FileSearch, LogOut, Menu as MenuIcon, Route, Settings, Users } from "lucide-react";
+import { Activity, FileSearch, LogOut, Menu as MenuIcon, Settings, Users } from "lucide-react";
 import NextImage from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
