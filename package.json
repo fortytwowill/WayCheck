@@ -36,6 +36,7 @@
     "@opentelemetry/exporter-trace-otlp-http": "0.303.0",
     "@opentelemetry/sdk-node": "0.303.0",
     "@sentry/node": "11.28.0",
+    "allo-font": "1.2.5",
     "better-auth": "1.7.31",
     "drizzle-orm": "0.45.4",
     "lucide-react": "^1.94.0",

@@ -21,7 +21,7 @@ import surfaces from "./components/ui/surfaces.module.css";
  * eye across rows on the Live Board, and even character widths are what make
  * that possible.
  */
-const FONT_SANS = '"Outfit", system-ui, -apple-system, "Segoe UI", sans-serif';
+const FONT_SANS = '"Allo", system-ui, -apple-system, "Segoe UI", sans-serif';
 const FONT_MONO =
   '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
