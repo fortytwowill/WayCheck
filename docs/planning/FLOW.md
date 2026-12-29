@@ -6,13 +6,13 @@ This file owns the screens and the steps people take, on both surfaces: the Trav
 
 ## How people arrive
 
-| Person                                 | Way in                                                                            |
-| -------------------------------------- | --------------------------------------------------------------------------------- |
-| Invited Traveller, Monitor or Approver | A link by text, email or both to `/enrol/<token>`, valid for 7 days               |
-| Enrolled Traveller                     | Texts `JOURNEY` to the Company's number, then opens the temporary link to `/journey/<token>`                                           |
-| Monitor or Approver                    | A text or call from Waycheck, or the Console after sign-in                        |
-| Admin                                  | `/`, which redirects to `/console/live-board`, then to `/sign-in` when signed out |
-| Unknown phone number                   | That a text came is recorded, without its words. No reply is sent                 |
+| Person                                 | Way in                                                                                       |
+| -------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Invited Traveller, Monitor or Approver | A link by text, email or both to `/enrol/<token>`, valid for 7 days                          |
+| Enrolled Traveller                     | Texts `JOURNEY` to the Company's number, then opens the temporary link to `/journey/<token>` |
+| Monitor or Approver                    | A text or call from Waycheck, or the Console after sign-in                                   |
+| Admin                                  | `/`, which redirects to `/console/live-board`, then to `/sign-in` when signed out            |
+| Unknown phone number                   | That a text came is recorded, without its words. No reply is sent                            |
 
 ## Screens
 
@@ -22,7 +22,7 @@ From the `app/` directory. "Console roles" means Admin, Monitor and Approver.
 | --------------------- | ------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | `/`                   | None                | Redirects to `/console/live-board`                                                       | Everyone                                            |
 | `/sign-in`            | Sign in to Waycheck | Ask for a sign-in link by email                                                          | Everyone                                            |
-| `/sign-in/confirm` | Sign in to Waycheck | Names the account of a sign-in link opened in a browser that did not ask for it | Anyone with the link |
+| `/sign-in/confirm`    | Sign in to Waycheck | Names the account of a sign-in link opened in a browser that did not ask for it          | Anyone with the link                                |
 | `/enrol/[token]`      | Enrolment form      | Details and consent; emergency contact for a Traveller; duties for a Monitor or Approver | Anyone with the link                                |
 | `/journey/[token]`    | Declaration form    | Places and departure, then the Route and every other answer                              | Anyone with the link, while the declaration is open |
 | `/console/live-board` | Live Board          | Journeys underway, health, actions                                                       | Console roles; Approver reads only                  |
@@ -173,22 +173,22 @@ Every failure shows the server's sentence when there is one. No connection shows
 
 ### Sign-in and Enrolment
 
-| Action                              | Checked                                                                                       | While loading           | Success                                                           | Error                              | Next screen                              |
-| ----------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------- | ---------------------------------- | ---------------------------------------- |
-| Email me a sign-in link             | Email format; 3 links per email address and client, 10 per email address in all, in 5 minutes | Button spinner          | "Check your inbox", whether or not the address has Console access | "Sign-in problem" in red           | Same page; the link opens the Live Board |
-| Use a different email               | None                                                                                          | None                    | Form returns                                                      | None                               | Same page                                |
-| Open a sign-in link in another browser or on another device | Link | Logo screen | "This link signs you in as ..." with a Sign in button | None | Live Board |
-| Open a used or expired sign-in link | Link                                                                                          | Logo screen             | Live Board                                                        | "That sign-in link did not work"   | `/sign-in`                               |
-| Send for review (Enrolment)         | Name, number, email, consent; emergency contact with a different number, or duties accepted   | Button spinner          | "Your details are with your Admin for review"                     | Sentence for the first wrong field | Same page                                |
-| Sign out                            | None                                                                                          | Spinner or greyed entry | Session deleted                                                   | "Could not sign out. Try again."   | `/sign-in`                               |
+| Action                                                      | Checked                                                                                       | While loading           | Success                                                           | Error                              | Next screen                              |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------- | ---------------------------------- | ---------------------------------------- |
+| Email me a sign-in link                                     | Email format; 3 links per email address and client, 10 per email address in all, in 5 minutes | Button spinner          | "Check your inbox", whether or not the address has Console access | "Sign-in problem" in red           | Same page; the link opens the Live Board |
+| Use a different email                                       | None                                                                                          | None                    | Form returns                                                      | None                               | Same page                                |
+| Open a sign-in link in another browser or on another device | Link                                                                                          | Logo screen             | "This link signs you in as ..." with a Sign in button             | None                               | Live Board                               |
+| Open a used or expired sign-in link                         | Link                                                                                          | Logo screen             | Live Board                                                        | "That sign-in link did not work"   | `/sign-in`                               |
+| Send for review (Enrolment)                                 | Name, number, email, consent; emergency contact with a different number, or duties accepted   | Button spinner          | "Your details are with your Admin for review"                     | Sentence for the first wrong field | Same page                                |
+| Sign out                                                    | None                                                                                          | Spinner or greyed entry | Session deleted                                                   | "Could not sign out. Try again."   | `/sign-in`                               |
 
 ### Declaration form
 
-| Action | Checked | While loading | Success | Error | Next screen |
-| --- | --- | --- | --- | --- | --- |
-| Show Routes | Start, destination, departure; a limit on tries | Button spinner | Route list and remaining questions | The server's sentence | Same page |
-| Send | Every answer | Button spinner | "Done. Reply START to the Waycheck text when you set off." | The server's sentence | Same page |
-| Open a used or expired link | Link | None | None | "This link has been used or has expired. Text JOURNEY to start again." | None |
+| Action                      | Checked                                         | While loading  | Success                                                    | Error                                                                  | Next screen |
+| --------------------------- | ----------------------------------------------- | -------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------- | ----------- |
+| Show Routes                 | Start, destination, departure; a limit on tries | Button spinner | Route list and remaining questions                         | The server's sentence                                                  | Same page   |
+| Send                        | Every answer                                    | Button spinner | "Done. Reply START to the Waycheck text when you set off." | The server's sentence                                                  | Same page   |
+| Open a used or expired link | Link                                            | None           | None                                                       | "This link has been used or has expired. Text JOURNEY to start again." | None        |
 
 ### Live Board
 
@@ -206,36 +206,36 @@ Every failure shows the server's sentence when there is one. No connection shows
 
 ### Travellers
 
-| Action              | Checked                                                                  | While loading  | Success                                                     | Error                                            | Next screen  |
-| ------------------- | ------------------------------------------------------------------------ | -------------- | ----------------------------------------------------------- | ------------------------------------------------ | ------------ |
-| Send enrolment link | Admin; number or email; not already enrolled or invited for another role | Button spinner | "Enrolment link sent."                                      | Red notice; a warning when only the email failed | List reloads |
-| Resend link         | Admin                                                                    | Button spinner | "A new enrolment link was sent." The old link stops working | Red notice                                       | List reloads |
-| Cancel invitation   | Admin; confirmation                                                      | Button spinner | Row disappears                                              | Red notice                                       | List reloads |
-| Approve             | Admin; number still free                                                 | Button spinner | Person enrolled and sent instructions                       | Red notice                                       | List reloads |
-| Reject              | Admin; confirmation                                                      | Button spinner | Row disappears; nothing is sent                             | Red notice                                       | List reloads |
-| Edit                | Admin; valid number; all or none of the emergency contact                | Button spinner | "Traveller saved."                                          | Red alert in the dialog                          | List reloads |
-| Remove              | Admin; confirmation; no Journey in progress                              | Button spinner | Consent revoked; past Journeys stay in Reports              | Red alert in the dialog                          | List reloads |
+| Action              | Checked                                                                  | While loading  | Success                                                     | Error                                                                                                                          | Next screen  |
+| ------------------- | ------------------------------------------------------------------------ | -------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| Send enrolment link | Admin; number or email; not already enrolled or invited for another role | Button spinner | "Enrolment link sent."                                      | A wrong number or email: red field edge and the reason under the form. Else a red notice; a warning when only the email failed | List reloads |
+| Resend link         | Admin                                                                    | Button spinner | "A new enrolment link was sent." The old link stops working | Red notice                                                                                                                     | List reloads |
+| Cancel invitation   | Admin; confirmation                                                      | Button spinner | Row disappears                                              | Red notice                                                                                                                     | List reloads |
+| Approve             | Admin; number still free                                                 | Button spinner | Person enrolled and sent instructions                       | Red notice                                                                                                                     | List reloads |
+| Reject              | Admin; confirmation                                                      | Button spinner | Row disappears; nothing is sent                             | Red notice                                                                                                                     | List reloads |
+| Edit                | Admin; valid number; all or none of the emergency contact                | Button spinner | "Traveller saved."                                          | Red alert in the dialog                                                                                                        | List reloads |
+| Remove              | Admin; confirmation; no Journey in progress                              | Button spinner | Consent revoked; past Journeys stay in Reports              | Red alert in the dialog                                                                                                        | List reloads |
 
 ### Settings
 
-| Action                    | Checked                                                                 | While loading  | Success                                                                                          | Error                          | Next screen |
-| ------------------------- | ----------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------ | ------------------------------ | ----------- |
+| Action                    | Checked                                                                                                              | While loading  | Success                                                                                          | Error                          | Next screen |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------ | ------------------------------ | ----------- |
 | Save credentials (Twilio) | Admin; SID, token and number format; number not used by another Company; a new number must be in that Twilio account | Button spinner | Saved on the button for 2 s. A messaging check is queued                                         | Red notice                     | Same page   |
-| Save email (Resend)       | Admin; key starts with `re_`; From address                              | Button spinner | Saved on the button for 2 s                                                                      | Red notice or field error      | Same page   |
-| Save services             | Admin; key 8 to 200 characters, no spaces                               | Button spinner | Saved on the button for 2 s                                                                      | Red notice                     | Same page   |
-| Test, or Send test email  | Admin; a saved value                                                    | Button spinner | Icon and sentence beside the button                                                              | Icon and sentence              | Same page   |
-| Move up or down           | Admin; list not changed by someone else                                 | Shown at once  | Order saved                                                                                      | Order returns and a red notice | Same page   |
-| Remove from list          | Admin; confirmation; not the last Monitor                               | Button spinner | Removed, and Console access ends. An Approval waiting on a removed Approver goes to the next one | Red alert in the dialog        | Same page   |
-| Save Watchdog interval    | Platform operator; 15 to 300 seconds                                    | Button spinner | Saved on the button for 2 s                                                                      | Field disabled for others      | Same page   |
-| Save acknowledgement wait | Admin; 1 to 60 minutes                                                  | Button spinner | Saved on the button for 2 s                                                                      | Red notice                     | Same page   |
+| Save email (Resend)       | Admin; key starts with `re_`; From address                                                                           | Button spinner | Saved on the button for 2 s                                                                      | Red notice or field error      | Same page   |
+| Save services             | Admin; key 8 to 200 characters, no spaces                                                                            | Button spinner | Saved on the button for 2 s                                                                      | Red notice                     | Same page   |
+| Test, or Send test email  | Admin; a saved value                                                                                                 | Button spinner | Icon and sentence beside the button                                                              | Icon and sentence              | Same page   |
+| Move up or down           | Admin; list not changed by someone else                                                                              | Shown at once  | Order saved                                                                                      | Order returns and a red notice | Same page   |
+| Remove from list          | Admin; confirmation; not the last Monitor                                                                            | Button spinner | Removed, and Console access ends. An Approval waiting on a removed Approver goes to the next one | Red alert in the dialog        | Same page   |
+| Save Watchdog interval    | Platform operator; 15 to 300 seconds                                                                                 | Button spinner | Saved on the button for 2 s                                                                      | Field disabled for others      | Same page   |
+| Save acknowledgement wait | Admin; 1 to 60 minutes                                                                                               | Button spinner | Saved on the button for 2 s                                                                      | Red notice                     | Same page   |
 
 ### Reports and bug reports
 
-| Action                          | Checked                                                                            | While loading    | Success                         | Error                                  | Next screen   |
-| ------------------------------- | ---------------------------------------------------------------------------------- | ---------------- | ------------------------------- | -------------------------------------- | ------------- |
-| Change From or To, or All dates | Start not after end                                                                | Old Report dims  | New totals and rows, newest 200 | "The Report could not load" with Retry | Same page     |
-| Download workbook               | Session, Company                                                                   | Browser download | Excel file with every row, or a refusal: too large a period, one already being made, or more than 10 in 10 minutes | The reason, as a notice                          | Same page     |
-| Send report (bug)               | Text of 1 to 2,000 characters; PNG or JPEG up to 2 MB; 5 per address in 10 minutes | Button spinner   | Thank-you notice                | Red notice                             | Dialog closes |
+| Action                          | Checked                                                                            | While loading    | Success                                                                                                            | Error                                  | Next screen   |
+| ------------------------------- | ---------------------------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------- | ------------- |
+| Change From or To, or All dates | Start not after end                                                                | Old Report dims  | New totals and rows, newest 200                                                                                    | "The Report could not load" with Retry | Same page     |
+| Download workbook               | Session, Company                                                                   | Browser download | Excel file with every row, or a refusal: too large a period, one already being made, or more than 10 in 10 minutes | The reason, as a notice                | Same page     |
+| Send report (bug)               | Text of 1 to 2,000 characters; PNG or JPEG up to 2 MB; 5 per address in 10 minutes | Button spinner   | Thank-you notice                                                                                                   | Red notice                             | Dialog closes |
 
 ## Empty, offline and error screens
 

@@ -192,6 +192,21 @@ export function parseTravellerEdit(
   });
 }
 
+const INVITE_MSG = {
+  contact: "Enter a mobile number, an email, or both.",
+  phone:
+    "Enter the mobile number with its area code, for example 403 555 0123.",
+};
+
+/** Which invitation fields a `parseInvite` message is about. */
+export function inviteFieldErrors(message: string | undefined) {
+  const contact = message === INVITE_MSG.contact;
+  return {
+    phone: contact || message === INVITE_MSG.phone,
+    email: contact || message === MSG.email,
+  };
+}
+
 export function parseInvite(
   raw: unknown,
 ): Result<
@@ -204,16 +219,12 @@ export function parseInvite(
     return err(MSG.inviteRole);
   const rawPhone = text(r, "phone");
   const rawEmail = text(r, "email");
-  if (rawPhone === "" && rawEmail === "")
-    return err("Enter a mobile number, an email, or both.");
+  if (rawPhone === "" && rawEmail === "") return err(INVITE_MSG.contact);
 
   let phone: string | null = null;
   if (rawPhone !== "") {
     const parsed = parsePhone(rawPhone);
-    if (!parsed.ok)
-      return err(
-        "Enter the mobile number with its area code, for example 403 555 0123.",
-      );
+    if (!parsed.ok) return err(INVITE_MSG.phone);
     phone = parsed.value;
   }
   let mail: string | null = null;

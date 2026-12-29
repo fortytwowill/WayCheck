@@ -28,7 +28,7 @@ import { LoadingRows } from "@/components/loading-rows";
 import { failureMessage, sendJson } from "@/components/send-json";
 import { useRowActions } from "@/components/use-row-actions";
 import type { PersonRole } from "@/server/db/schema";
-import { ROLE_NAME } from "@/server/domain/enrolment";
+import { inviteFieldErrors, ROLE_NAME } from "@/server/domain/enrolment";
 import { formatPhone } from "@/server/domain/phone";
 
 import { EditTravellerDialog } from "./EditTravellerDialog";
@@ -77,6 +77,7 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [inviting, setInviting] = useState(false);
+  const [inviteError, setInviteError] = useState<string>();
   const [role, setRole] = useState<PersonRole>("traveller");
   const [rejecting, setRejecting] = useState<SubmittedJson | null>(null);
   const [cancelling, setCancelling] = useState<InvitedJson | null>(null);
@@ -116,9 +117,12 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
     return () => clearTimeout(first);
   }, [load]);
 
+  const invalid = inviteFieldErrors(inviteError);
+
   const invite = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setInviting(true);
+    setInviteError(undefined);
     try {
       const { ok, status, body } = await sendJson<Body>(
         "/api/console/travellers",
@@ -130,6 +134,11 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
         },
       );
       if (!ok) {
+        const fields = inviteFieldErrors(body?.error);
+        if (fields.phone || fields.email) {
+          setInviteError(body?.error);
+          return;
+        }
         notifications.show({
           color: "red",
           message: failureMessage(
@@ -381,19 +390,36 @@ export function TravellersView({ manage }: { readonly manage: boolean }) {
                     type="tel"
                     placeholder="403 555 0123"
                     value={phone}
-                    onChange={(e) => setPhone(e.currentTarget.value)}
+                    onChange={(e) => {
+                      setPhone(e.currentTarget.value);
+                      setInviteError(undefined);
+                    }}
+                    error={invalid.phone}
                   />
                   <TextInput
                     label="Email"
                     type="email"
                     placeholder="name@example.com"
                     value={email}
-                    onChange={(e) => setEmail(e.currentTarget.value)}
+                    onChange={(e) => {
+                      setEmail(e.currentTarget.value);
+                      setInviteError(undefined);
+                    }}
+                    error={invalid.email}
                   />
                   <Button type="submit" loading={inviting}>
                     Send enrolment link
                   </Button>
                 </Flex>
+                {inviteError && (
+                  <Text
+                    role="alert"
+                    size="sm"
+                    c="var(--mantine-color-error)"
+                  >
+                    {inviteError}
+                  </Text>
+                )}
               </Stack>
             </form>
           </Card>
