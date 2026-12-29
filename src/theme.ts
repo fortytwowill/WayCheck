@@ -43,7 +43,8 @@ export const theme = createTheme({
   // Mantine's default light shade (6) puts white button text at 3.56:1; 8 is 5.02:1.
   primaryShade: { light: 8, dark: 8 },
   // Black text on the light fills (green, teal, orange, yellow): Mantine's default
-  // threshold of 0.3 keeps white text on green at 3.45:1. 0.2 gives 4.5:1 or more.
+  // threshold of 0.3 keeps white text on green at 3.45:1. 0.2 only guarantees 4.2:1;
+  // the fills the app uses measure 4.5:1 or more (tests/unit/theme-contrast.test.ts).
   autoContrast: true,
   luminanceThreshold: 0.2,
   // Mantine ignores the device's "reduce motion" setting unless the theme asks.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   enrolmentUrl,
+  inviteFieldErrors,
   parseEnrolmentSubmission,
   parseInvite,
   parseTravellerEdit,
@@ -235,6 +236,24 @@ describe("parseEnrolmentSubmission for a Monitor or an Approver", () => {
 });
 
 describe("parseInvite", () => {
+  it.each([
+    [
+      { phone: "", email: "" },
+      { phone: true, email: true },
+    ],
+    [
+      { phone: "12", email: "" },
+      { phone: true, email: false },
+    ],
+    [
+      { phone: "", email: "nope" },
+      { phone: false, email: true },
+    ],
+  ])("says which fields %j is about", (input, fields) => {
+    const result = parseInvite({ role: "traveller", ...input });
+    expect(result.ok ? null : inviteFieldErrors(result.error)).toEqual(fields);
+  });
+
   it("needs a phone or an email", () => {
     expect(parseInvite({ role: "traveller", phone: "", email: "" })).toEqual({
       ok: false,
