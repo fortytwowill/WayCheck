@@ -38,6 +38,7 @@ it("flags an unanswered Check-in once", async () => {
 - Use fictional numbers only: `+1403555010x`.
 - Truncate tables in `beforeEach`, never rely on test order.
 - Coverage target: 80% lines on `src/server/domain`. Report the observed number.
+  The self-hosted gate (`.woodpecker/ci.yaml`) measures it from `tests/unit` alone; GitHub CI measures the whole suite.
 
 ## Required tests
 
