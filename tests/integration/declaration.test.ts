@@ -99,6 +99,8 @@ function queued(queue: string): readonly unknown[] {
 
 async function declareFully(): Promise<void> {
   await text("JOURNEY");
+  // Filling in the form takes time: without this the summary ties with the link reply and their order is random.
+  harness.clock.advanceSeconds(1);
   await fillForm(harness, (await soleJourney()).id);
 }
 
