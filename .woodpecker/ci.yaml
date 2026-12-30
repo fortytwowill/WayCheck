@@ -8,7 +8,6 @@ matrix:
   include:
     - TASK: checks
     - TASK: test
-    - TASK: coverage
 services:
   - name: postgres
     image: postgres:19.0-alpine
@@ -45,13 +44,13 @@ steps:
           checks)
             bun run typecheck
             bun run lint
+            # The 80% domain floor, from unit tests only: `test` already runs the whole
+            # suite (under Bun), and v8 coverage needs Node.
+            bunx vitest run tests/unit --coverage
             NODE_ENV=production bun run build
             ;;
           test)
             bun run test
-            ;;
-          coverage)
-            bunx vitest run --coverage
             ;;
           *)
             echo "unknown TASK ${TASK}"
