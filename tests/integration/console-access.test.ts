@@ -5,7 +5,11 @@ import { DrizzleQueryError } from "drizzle-orm";
 import { z } from "zod";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
-import { resetConfigCache } from "@/server/config";
+import {
+  ASK_AI_MAX_MESSAGE_CHARS,
+  ASK_AI_MAX_MESSAGES,
+  resetConfigCache,
+} from "@/server/config";
 import { resolveBoardAccess } from "@/server/console/access";
 import { recordBeat, WATCHDOG_PROCESS } from "@/server/db/repo/watchdog";
 import {
@@ -509,7 +513,11 @@ describe("Ask AI route boundary", () => {
     });
     const response = await askAi(askAiRequest("ask-monitor-token"));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ enabled: false });
+    expect(await response.json()).toEqual({
+      enabled: false,
+      maxMessages: ASK_AI_MAX_MESSAGES,
+      maxMessageChars: ASK_AI_MAX_MESSAGE_CHARS,
+    });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 

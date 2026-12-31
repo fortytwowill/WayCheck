@@ -9,7 +9,7 @@ import { assertPublicAiUrl, guardedFetch } from "@/server/ai/model";
  * card:
  *   protects: Company-configured OpenAI-compatible endpoints cannot target known non-public network ranges
  *   fails_when: a private, reserved, mixed, credentialed, or non-HTTPS endpoint passes validation
- *   no_claim: does not retry other validated DNS addresses when the selected address is unavailable
+ *   no_claim: does not retry a request after a possible connection or transmission
  */
 
 describe("assertPublicAiUrl", () => {
@@ -47,6 +47,41 @@ describe("assertPublicAiUrl", () => {
     });
   });
 
+  it("tries the next public address after a connection refusal", async () => {
+    vi.mocked(lookup).mockResolvedValue([
+      { address: "8.8.8.8", family: 4 },
+      { address: "1.1.1.1", family: 4 },
+    ] as never);
+    const refusal = Object.assign(new Error("connection refused"), { code: "ECONNREFUSED" });
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError("fetch failed", { cause: refusal }))
+      .mockResolvedValueOnce(new Response("ok"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(guardedFetch("https://api.example.test/v1", { method: "POST", body: '{"question":"safe"}' }))
+      .resolves.toMatchObject({ status: 200 });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1]?.[0])).toBe("https://1.1.1.1/v1");
+  });
+
+  it("does not retry after an ambiguous connection reset", async () => {
+    vi.mocked(lookup).mockResolvedValue([
+      { address: "8.8.8.8", family: 4 },
+      { address: "1.1.1.1", family: 4 },
+    ] as never);
+    const reset = Object.assign(new Error("connection reset"), { code: "ECONNRESET" });
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockRejectedValueOnce(new TypeError("fetch failed", { cause: reset }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(guardedFetch("https://api.example.test/v1", { method: "POST", body: '{"question":"safe"}' }))
+      .rejects.toThrow("fetch failed");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("pins an IPv6 DNS result as a literal URL host", async () => *** End Patch
   it("pins an IPv6 DNS result as a literal URL host", async () => {
     vi.mocked(lookup).mockResolvedValue([{ address: "2606:4700:4700::1111", family: 6 }] as never);
     const fetchMock = vi.fn<typeof fetch>(async () => new Response("ok"));

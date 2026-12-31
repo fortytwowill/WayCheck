@@ -47,7 +47,7 @@ function publicAddress(address: string): boolean {
   );
 }
 
-async function resolvePublicAiUrl(raw: string): Promise<{ url: URL; address: string }> {
+async function resolvePublicAiUrl(raw: string): Promise<{ url: URL; addresses: string[] }> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -70,31 +70,59 @@ async function resolvePublicAiUrl(raw: string): Promise<{ url: URL; address: str
   if (addresses.length === 0 || addresses.some(({ address }) => !publicAddress(address))) {
     throw new Error("AI endpoint must resolve only to public addresses.");
   }
-  return { url, address: addresses[0]!.address };
+  return { url, addresses: addresses.map(({ address }) => address) };
 }
 
 export async function assertPublicAiUrl(raw: string): Promise<URL> {
   return (await resolvePublicAiUrl(raw)).url;
 }
 
+const PRE_SEND_NETWORK_ERRORS = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH"]);
+
+function isPreSendNetworkError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const cause = error.cause;
+  const causeCode = typeof cause === "object" && cause !== null && "code" in cause
+    ? cause.code
+    : undefined;
+  const code = typeof causeCode === "string"
+    ? causeCode
+    : "code" in error && typeof (error as Error & { code?: unknown }).code === "string"
+      ? (error as Error & { code: string }).code
+      : undefined;
+  return code !== undefined && PRE_SEND_NETWORK_ERRORS.has(code);
+}
+
 export async function guardedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const request = input instanceof Request ? input : undefined;
   const url = new URL(request?.url ?? String(input));
-  const { address } = await resolvePublicAiUrl(url.href);
-  const pinnedUrl = new URL(url);
-  pinnedUrl.hostname = address.includes(":") ? `[${address}]` : address;
+  const { addresses } = await resolvePublicAiUrl(url.href);
+  const body = init?.body ?? request?.body;
+  const replayableBody = body === null || body === undefined || typeof body === "string";
   const headers = new Headers(request?.headers);
   new Headers(init?.headers).forEach((value, name) => headers.set(name, value));
   headers.set("host", url.host);
-  return fetch(pinnedUrl, {
-    ...init,
-    ...(request ? { method: init?.method ?? request.method } : {}),
-    ...(request?.body && init?.body === undefined ? { body: request.body } : {}),
-    headers,
-    redirect: "error",
-    proxy: false,
-    tls: { serverName: url.hostname },
-  } as RequestInit);
+
+  for (let index = 0; index < addresses.length; index += 1) {
+    const address = addresses[index]!;
+    const pinnedUrl = new URL(url);
+    pinnedUrl.hostname = address.includes(":") ? `[${address}]` : address;
+    try {
+      return await fetch(pinnedUrl, {
+        ...init,
+        ...(request ? { method: init?.method ?? request.method } : {}),
+        ...(request?.body && init?.body === undefined ? { body: request.body } : {}),
+        headers,
+        redirect: "error",
+        proxy: false,
+        tls: { serverName: url.hostname },
+      } as RequestInit);
+    } catch (error) {
+      if (!replayableBody || index === addresses.length - 1 || !isPreSendNetworkError(error)) throw error;
+    }
+  }
+
+  throw new Error("AI endpoint has no usable addresses.");
 }
 
 export function createAiModel(settings: {

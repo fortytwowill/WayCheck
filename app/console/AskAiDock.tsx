@@ -1,34 +1,52 @@
 "use client";
 
-import { DefaultChatTransport } from "ai";
+import { APICallError, DefaultChatTransport } from "ai";
 import { useChat } from "@ai-sdk/react";
 import { Button, Drawer, Group, Stack, Text, Textarea } from "@mantine/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { sendJson } from "@/components/send-json";
 
 export function AskAiDock() {
-  const [available, setAvailable] = useState(false);
+  const [limits, setLimits] = useState<{ maxMessages: number; maxMessageChars: number } | null>(null);
   const [opened, setOpened] = useState(false);
   const [input, setInput] = useState("");
   const transport = useMemo(
     () => new DefaultChatTransport({ api: "/api/console/ask-ai" }),
     [],
   );
-  const chat = useChat({ transport });
+  const chat = useChat({ transport, onFinish: () => setInput("") });
   const busy = chat.status === "submitted" || chat.status === "streaming";
+  const handledError = useRef<Error | undefined>(undefined);
 
   useEffect(() => {
     let active = true;
-    void sendJson<{ enabled: boolean }>("/api/console/ask-ai", "GET").then((sent) => {
-      if (active && sent.ok && sent.body?.enabled) setAvailable(true);
+    void sendJson<{ enabled: boolean; maxMessages: number; maxMessageChars: number }>("/api/console/ask-ai", "GET").then((sent) => {
+      if (active && sent.ok && sent.body?.enabled) {
+        setLimits({ maxMessages: sent.body.maxMessages, maxMessageChars: sent.body.maxMessageChars });
+      }
     });
     return () => {
       active = false;
     };
   }, []);
 
-  if (!available) return null;
+  useEffect(() => {
+    if (!chat.error) {
+      handledError.current = undefined;
+      return;
+    }
+    if (handledError.current === chat.error) return;
+    handledError.current = chat.error;
+    chat.setMessages((messages) => {
+      for (let index = messages.length - 1; index >= 0; index -= 1) {
+        if (messages[index]?.role === "user") return messages.slice(0, index);
+      }
+      return messages;
+    });
+  }, [chat.error, chat.setMessages]);
+
+  if (!limits) return null;
 
   return (
     <>
@@ -56,14 +74,23 @@ export function AskAiDock() {
                 </Text>
               ) : null;
             })}
-            {chat.error && <Text c="red">Ask AI could not finish that response. Try again.</Text>}
+            {chat.error && (
+              <Text c="red">
+                {APICallError.isInstance(chat.error) && chat.error.statusCode === 413
+                  ? "Conversation or question is too long. Clear chat or shorten question."
+                  : APICallError.isInstance(chat.error) && chat.error.statusCode === 429
+                    ? "Too many questions. Try again shortly."
+                    : "Ask AI could not finish that response. Try again."}
+              </Text>
+            )}
           </Stack>
           <Stack gap="xs">
             <Textarea
               label="Question"
               value={input}
               onChange={(event) => setInput(event.currentTarget.value)}
-              maxLength={4_000}
+              maxLength={limits.maxMessageChars}
+              disabled={busy}
               autosize
               minRows={2}
               maxRows={5}
@@ -75,12 +102,11 @@ export function AskAiDock() {
               <Button
                 onClick={() => {
                   const text = input.trim();
-                  if (!text || busy) return;
-                  setInput("");
+                  if (!text || busy || chat.messages.length >= limits.maxMessages) return;
                   void chat.sendMessage({ text });
                 }}
                 loading={busy}
-                disabled={!input.trim()}
+                disabled={!input.trim() || busy || chat.messages.length >= limits.maxMessages}
               >
                 Send
               </Button>

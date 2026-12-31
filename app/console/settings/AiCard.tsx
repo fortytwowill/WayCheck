@@ -24,6 +24,11 @@ export function AiCard({ ai, onSaved }: Props) {
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [saved, flash] = useSavedFlash();
+  const changed = enabled !== ai.enabled ||
+    provider !== (ai.provider ?? "anthropic") ||
+    model.trim() !== (ai.model ?? "claude-sonnet-4-5") ||
+    baseUrl.trim() !== (ai.baseUrl ?? "") ||
+    Boolean(apiKey.trim());
 
   const save = useCallback(async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -66,7 +71,7 @@ export function AiCard({ ai, onSaved }: Props) {
             <PasswordInput label="API key" description={ai.hasKey ? "A key is saved. Leave blank to keep it while the provider and endpoint stay unchanged." : "Saved encrypted for this Company."} autoComplete="new-password" value={apiKey} onChange={(event) => setApiKey(event.currentTarget.value)} />
             <Switch label="Enable Ask AI" checked={enabled} onChange={(event) => setEnabled(event.currentTarget.checked)} />
             <Group justify="space-between">
-              <Button type="button" variant="light" loading={testing} disabled={!ai.ready} onClick={() => void test()}>Test connection</Button>
+              <Button type="button" variant="light" loading={testing} disabled={!ai.ready || changed} onClick={() => void test()}>Test connection</Button>
               <SaveButton type="submit" loading={saving} saved={saved}>Save AI settings</SaveButton>
             </Group>
           </Stack>

@@ -43,7 +43,11 @@ async function handleGet(request: Request): Promise<Response> {
   const gate = await consoleGate(request, db, systemClock.now(), { refusal });
   if (gate instanceof Response) return gate;
   const credential = await findCredential(db, gate.companyId);
-  return noStoreJson({ enabled: credential?.aiEnabled === true && Boolean(credential.aiApiKeyEncrypted) });
+  return noStoreJson({
+    enabled: credential?.aiEnabled === true && Boolean(credential.aiApiKeyEncrypted),
+    maxMessages: ASK_AI_MAX_MESSAGES,
+    maxMessageChars: ASK_AI_MAX_MESSAGE_CHARS,
+  });
 }
 
 async function handlePost(request: Request): Promise<Response> {
