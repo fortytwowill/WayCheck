@@ -1,12 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { ConfigError, resetConfigCache } from "@/server/config";
 
 import { register } from "../../instrumentation";
-
-vi.mock("../../src/server/tz-guard", () => ({
-  assertTimeZoneAgreement: vi.fn().mockResolvedValue(undefined),
-}));
 
 /**
  * card:
@@ -16,9 +12,8 @@ vi.mock("../../src/server/tz-guard", () => ({
  *   fails_when: `register` stops reading the config, or reads it without the
  *     production guard, which would let `/dev` reach production
  *   no_claim: does not prove Next.js calls `register` (that is the framework's
- *     contract, verified by hand against a built server), does not check
- *     database/time-zone readiness (covered by `tests/integration/tz-guard.test.ts`),
- *     and says nothing about the worker, which validates in `src/worker.ts`
+ *     contract, verified by hand against a built server), and says nothing about
+ *     the worker, which validates in `src/worker.ts`
  */
 
 /**
