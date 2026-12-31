@@ -13,6 +13,7 @@ import {
   WEATHER_TEXT,
 } from "@/server/domain/risk-evaluation";
 import { webContext } from "@/server/web-context";
+import { findCredential } from "@/server/db/repo/credential";
 import { JourneyForm } from "./JourneyForm";
 
 /**
@@ -34,7 +35,11 @@ export default async function JourneyPage({
 }) {
   enterCompanyScope();
   const { token } = await params;
-  const found = await findWebDeclaration(webContext(), token);
+  const context = webContext();
+  const found = await findWebDeclaration(context, token);
+  const aiDisclosure =
+    found.kind === "open" &&
+    (await findCredential(context.db, found.parties.company.id))?.aiEnabled === true;
 
   return (
     <Container size="xs" py="xl">
@@ -53,6 +58,7 @@ export default async function JourneyPage({
               mental={MENTAL}
               weather={weatherCondition.enumValues.map((v) => WEATHER_TEXT[v])}
               roads={roadCondition.enumValues.map((v) => ROAD_TEXT[v])}
+              aiDisclosure={aiDisclosure}
             />
           ) : (
             <Alert color="red">

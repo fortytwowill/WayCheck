@@ -30,12 +30,16 @@
     "dev:tools": "kiri compose --profile dev-tools up -d"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.129",
+    "@ai-sdk/openai-compatible": "3.0.112",
+    "@ai-sdk/react": "4.0.217",
     "@mantine/core": "9.9.2",
     "@mantine/notifications": "9.9.2",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/exporter-trace-otlp-http": "0.303.0",
     "@opentelemetry/sdk-node": "0.303.0",
     "@sentry/node": "11.29.0",
+    "ai": "7.1.21",
     "allo-font": "1.2.5",
     "better-auth": "1.7.32",
     "drizzle-orm": "0.45.4",
@@ -46,6 +50,8 @@
     "postgres": "4.4.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "twilio": "6.4.1",
     "write-excel-file": "4.1.24",
     "zod": "4.6.7"

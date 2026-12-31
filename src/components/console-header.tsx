@@ -12,7 +12,7 @@ import {
   Title,
   useMantineColorScheme,
 } from "@mantine/core";
-import { Activity, FileSearch, LogOut, Menu as MenuIcon, Settings, Users } from "lucide-react";
+import { Activity, FileSearch, LogOut, Menu as MenuIcon, Settings, Sparkles, Users } from "lucide-react";
 import NextImage from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -24,10 +24,10 @@ import { THEME_OPTIONS, ThemeToggle } from "@/components/theme-toggle";
 /**
  * The Console's page header: logo, page title, links to the other pages, Sign
  * out and the theme choice. Every signed-in page uses it so the shell does not
- * change between pages: the same four links, in the same order, on every page.
+ * change between pages: the same five pages, in the same order, on every page.
  *
  * From Mantine's `sm` breakpoint up, the links, Sign out and the theme toggle
- * sit in a row beside the title. Below it (phones) the same four pages are a
+ * sit in a row beside the title. Below it (phones) the same five pages are a
  * fixed tab bar on the bottom edge, and the menu holds Theme and Sign out. On
  * a touch screen every control is at least 44px, which makes that row up to
  * 441px wide, and a phone has 288 to 398px for it. A row wider than the screen
@@ -53,6 +53,7 @@ const PAGES: readonly {
   { href: "/console/live-board", label: "Live Board", icon: Activity },
   { href: "/console/reports", label: "Reports", icon: FileSearch },
   { href: "/console/travellers", label: "Travellers", icon: Users },
+  { href: "/console/assistant", label: "Ask AI", icon: Sparkles },
   { href: "/console/settings", label: "Settings", icon: Settings, adminOnly: true },
 ];
 
@@ -65,6 +66,8 @@ interface ConsoleHeaderProps {
 export function ConsoleHeader({ title, canManage }: ConsoleHeaderProps) {
   const pathname = usePathname();
   const pages = PAGES.filter((page) => canManage || !page.adminOnly);
+  const activePage = (href: string) =>
+    pathname === href || pathname.startsWith(`${href}/`);
 
   const signedOut = useSignedOut();
   return (
@@ -86,11 +89,11 @@ export function ConsoleHeader({ title, canManage }: ConsoleHeaderProps) {
           {pages.map((page) => (
             <Button
               key={page.href}
-              variant={page.href === pathname ? "filled" : "light"}
+              variant={activePage(page.href) ? "filled" : "light"}
               size="compact-sm"
               component={Link}
               href={page.href}
-              aria-current={page.href === pathname ? "page" : undefined}
+              aria-current={activePage(page.href) ? "page" : undefined}
             >
               {page.label}
             </Button>
@@ -107,7 +110,7 @@ export function ConsoleHeader({ title, canManage }: ConsoleHeaderProps) {
         aria-label="Console pages"
       >
         {pages.map((page) => {
-          const active = pathname === page.href;
+          const active = activePage(page.href);
           const Icon = page.icon;
           return (
             <Link

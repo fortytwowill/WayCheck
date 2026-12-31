@@ -63,6 +63,7 @@ interface Reply {
   readonly error?: string;
   readonly routes?: readonly string[];
   readonly blocked?: string;
+  readonly disclosureRequired?: boolean;
 }
 
 /**
@@ -78,6 +79,7 @@ export function JourneyForm(props: {
   readonly mental: readonly string[];
   readonly weather: readonly string[];
   readonly roads: readonly string[];
+  readonly aiDisclosure: boolean;
 }) {
   const [places, setPlaces] = useState({
     startPoint: props.startPoint,
@@ -86,6 +88,7 @@ export function JourneyForm(props: {
   });
   const [answers, setAnswers] = useState(EMPTY_ANSWERS);
   const [routes, setRoutes] = useState<readonly string[] | null>(null);
+  const [aiDisclosure, setAiDisclosure] = useState(props.aiDisclosure);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -107,12 +110,18 @@ export function JourneyForm(props: {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(routes ? answers : places),
+          body: JSON.stringify(
+            routes
+              ? { ...answers, aiDisclosureAcknowledged: aiDisclosure }
+              : places,
+          ),
         },
       );
       const body = (await response.json().catch(() => ({}))) as Reply;
       if (response.status === 201) {
         setOutcome("Done. Reply START to the Waycheck text when you set off.");
+      } else if (body.disclosureRequired) {
+        setAiDisclosure(true);
       } else if (body.blocked) {
         setOutcome(body.blocked);
       } else if (body.routes) {
@@ -136,6 +145,11 @@ export function JourneyForm(props: {
         <Title order={1} size="h2">
           Declare a Journey
         </Title>
+        {aiDisclosure && (
+          <Alert color="gray">
+            When Company staff use Ask AI, your name, route and Journey status may be shared with the AI provider configured by your Company. Ask AI cannot change Journey records. Ask AI conversations that include this information are saved for the Company.
+          </Alert>
+        )}
         <TextInput
           label="Where are you starting from?"
           required

@@ -18,3 +18,19 @@ export function emailSummary(row: CompanyCredential | undefined) {
     from: row?.resendFrom ?? null,
   };
 }
+
+export function hasAiSettings(row: CompanyCredential | undefined): boolean {
+  if (!row?.aiProvider || !row.aiApiKeyEncrypted) return false;
+  return row.aiProvider === "anthropic" || Boolean(row.aiModel && row.aiBaseUrl);
+}
+
+export function aiSummary(row: CompanyCredential | undefined) {
+  return {
+    enabled: row?.aiEnabled ?? false,
+    ready: Boolean(row?.aiEnabled) && hasAiSettings(row),
+    provider: row?.aiProvider ?? null,
+    model: row?.aiModel ?? null,
+    baseUrl: row?.aiBaseUrl ?? null,
+    hasKey: Boolean(row?.aiApiKeyEncrypted),
+  };
+}

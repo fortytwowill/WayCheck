@@ -8,6 +8,7 @@ import { journeyIdFromDeclarationToken } from "../crypto/declaration-token";
 import { authSecret } from "../crypto/session-token";
 import { setCompanyContext, type Executor } from "../db/client";
 import { companyIdByJourneyId } from "../db/repo/company-scope";
+import { findCredential } from "../db/repo/credential";
 import {
   findJourneyParties,
   lockJourney,
@@ -57,7 +58,8 @@ export type SubmitOutcome =
   | Refused
   | Invalid
   | { readonly kind: "declared" }
-  | { readonly kind: "blocked"; readonly message: string };
+  | { readonly kind: "blocked"; readonly message: string }
+  | { readonly kind: "disclosure_required" };
 
 const field = z.string().max(200);
 const PlanSchema = z.object({
@@ -67,6 +69,7 @@ const PlanSchema = z.object({
 });
 const AnswersSchema = z.object({
   route: field,
+  aiDisclosureAcknowledged: z.boolean().optional(),
   hoursSlept: field,
   physical: field,
   mental: field,
@@ -288,6 +291,10 @@ export async function submitWebDeclaration(
     async (ctx, { journey, company }) => {
       if (!journey.routeOffer) {
         return { kind: "invalid", message: "Show the Routes first." };
+      }
+      const credential = await findCredential(ctx.exec, company.id);
+      if (credential?.aiEnabled && !answers.aiDisclosureAcknowledged) {
+        return { kind: "disclosure_required" };
       }
       const outcome = answerAll(
         [

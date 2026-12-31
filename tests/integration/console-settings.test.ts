@@ -9,9 +9,10 @@ import {
   vi,
 } from "vitest";
 
+import { lookup } from "node:dns/promises";
 import { requestDepartureApproval } from "@/server/approval-flow";
 import { getConfig, resetConfigCache } from "@/server/config";
-import { openCredential } from "@/server/crypto/credentials";
+import { openCredential, sealCredential } from "@/server/crypto/credentials";
 import { appendToList } from "@/server/db/repo/person";
 import {
   approval,
@@ -39,6 +40,7 @@ import {
 } from "../../app/api/console/contacts/route";
 import { PUT as watchdogPut } from "../../app/api/console/settings/watchdog/route";
 import { PUT as emailPut } from "../../app/api/console/settings/email/route";
+import { PUT as aiPut } from "../../app/api/console/settings/ai/route";
 import { PUT as sourcesPut } from "../../app/api/console/settings/sources/route";
 import { PUT as monitorAckPut } from "../../app/api/console/settings/monitor-acknowledgement/route";
 import { POST as testPost } from "../../app/api/console/settings/test/route";
@@ -50,6 +52,9 @@ import {
   type Harness,
 } from "./support/harness";
 import { insertSession, sessionCookie } from "./support/session";
+vi.mock("node:dns/promises", () => ({
+  lookup: vi.fn(async () => [{ address: "8.8.8.8", family: 4 }]),
+}));
 
 /**
  * card:
@@ -244,6 +249,92 @@ describe("the settings API", () => {
       singletonKey: fixture.company.id,
       debounceSeconds: 60,
     });
+  });
+
+  it("clears a saved AI key when the provider changes without a replacement", async () => {
+    const sealed = sealCredential(getConfig(), fixture.company.id, "old-ai-key");
+    await harness.db.insert(companyCredential).values({
+      companyId: fixture.company.id,
+      aiEnabled: false,
+      aiProvider: "openai_compatible",
+      aiModel: "model",
+      aiBaseUrl: "https://api.example.test/v1",
+      aiApiKeyEncrypted: sealed,
+      updatedBy: "user-admin",
+      updatedAt: now,
+    });
+
+    const response = await aiPut(settingsRequest("PUT", {
+      enabled: false,
+      provider: "anthropic",
+      model: "claude-sonnet-4-5",
+      baseUrl: "",
+    }));
+    expect(response.status).toBe(200);
+
+    const [row] = await harness.db.select().from(companyCredential);
+    expect(row?.aiApiKeyEncrypted).toBeNull();
+  });
+
+  it("can disable Ask AI without resolving its endpoint", async () => {
+    vi.mocked(lookup).mockClear().mockRejectedValueOnce(new Error("DNS unavailable"));
+    const response = await aiPut(settingsRequest("PUT", {
+      enabled: false,
+      provider: "openai_compatible",
+      model: "model",
+      baseUrl: "https://api.example.test/v1",
+    }));
+    expect(response.status).toBe(200);
+    expect(lookup).not.toHaveBeenCalled();
+  });
+
+  it("clears a saved AI key when the endpoint changes without a replacement", async () => {
+    const sealed = sealCredential(getConfig(), fixture.company.id, "old-ai-key");
+    await harness.db.insert(companyCredential).values({
+      companyId: fixture.company.id,
+      aiEnabled: false,
+      aiProvider: "openai_compatible",
+      aiModel: "model",
+      aiBaseUrl: "https://old.example.test/v1",
+      aiApiKeyEncrypted: sealed,
+      updatedBy: "user-admin",
+      updatedAt: now,
+    });
+
+    const response = await aiPut(settingsRequest("PUT", {
+      enabled: false,
+      provider: "openai_compatible",
+      model: "model",
+      baseUrl: "https://new.example.test/v1",
+    }));
+    expect(response.status).toBe(200);
+
+    const [row] = await harness.db.select().from(companyCredential);
+    expect(row?.aiApiKeyEncrypted).toBeNull();
+  });
+
+  it("keeps a saved AI key when provider and endpoint stay unchanged", async () => {
+    const sealed = sealCredential(getConfig(), fixture.company.id, "saved-ai-key");
+    await harness.db.insert(companyCredential).values({
+      companyId: fixture.company.id,
+      aiEnabled: false,
+      aiProvider: "anthropic",
+      aiModel: "claude-sonnet-4-5",
+      aiApiKeyEncrypted: sealed,
+      updatedBy: "user-admin",
+      updatedAt: now,
+    });
+
+    const response = await aiPut(settingsRequest("PUT", {
+      enabled: false,
+      provider: "anthropic",
+      model: "claude-sonnet-4-5",
+      baseUrl: "",
+    }));
+    expect(response.status).toBe(200);
+
+    const [row] = await harness.db.select().from(companyCredential);
+    expect(row?.aiApiKeyEncrypted).toBe(sealed);
   });
 
   it("never renders the token back in the settings payload", async () => {

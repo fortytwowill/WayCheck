@@ -9,6 +9,7 @@ import { LoadFailed } from "@/components/load-failed";
 import { LoadingRows } from "@/components/loading-rows";
 import { failureMessage, sendJson } from "@/components/send-json";
 
+import { AiCard } from "./AiCard";
 import { ContactListCard } from "./ContactListCard";
 import { EmailCard } from "./EmailCard";
 import { MessagingCard } from "./MessagingCard";
@@ -99,6 +100,8 @@ export function SettingsView() {
             email={data.email}
             onSaved={load}
           />
+
+          <AiCard ai={data.ai} onSaved={load} />
 
           <ServicesCard
             sources={data.sources}

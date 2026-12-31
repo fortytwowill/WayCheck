@@ -42,6 +42,8 @@ async function handlePost(
       return noStoreJson({ declared: true }, 201);
     case "blocked":
       return noStoreJson({ blocked: outcome.message }, 200);
+    case "disclosure_required":
+      return noStoreJson({ disclosureRequired: true }, 409);
     case "invalid":
       return noStoreJson({ error: outcome.message }, 400);
     case "not_found":

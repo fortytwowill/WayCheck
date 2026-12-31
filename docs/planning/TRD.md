@@ -54,6 +54,7 @@ Versions are from `package.json`, `docker-compose.yml`, `Dockerfile` and `mobile
 | Workbook | `write-excel-file` | 4.1.24 |
 | Errors | `@sentry/node` | 11.29.0 |
 | Traces | OpenTelemetry SDK | 0.303.0 |
+| AI assistant | Vercel AI SDK (`ai`, `@ai-sdk/react`), Anthropic and OpenAI-compatible providers | Pinned in `package.json` |
 | Tests | Vitest | 5.1.2 |
 | Lint | ESLint | 10.17.0 |
 | Mobile shell | Capacitor | ^8.7.1 |
@@ -110,6 +111,7 @@ Production refuses to start without `BUG_REPORT_PROXY_SECRET`, or with `DEV_TOOL
 | Resend, Company key | Invitations, welcome email and the Settings test email | Each Company | Optional; the operator's SMTP is used otherwise |
 | Dead-man URL | An outside service that notices when the Watchdog's pings stop | Platform operator, `DEADMAN_URL` | Optional; the Watchdog warns when it is unset |
 | Sentry | Error reports | Platform operator, `SENTRY_DSN` | Optional |
+| Anthropic or OpenAI-compatible AI provider | Company-configured, read-only Console assistant; receives each submitted question and only the data returned by its read-only tools | Each Company, encrypted provider key | Optional; only used when Ask AI is enabled |
 | OpenTelemetry collector | Traces with ids only | Platform operator, `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional |
 
 Outside sources never change the Risk Score. They are stored for audit (`docs/adr/0011-risk-score-from-traveller-answers.md`). Sun times do decide whether Approval is needed.

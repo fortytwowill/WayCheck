@@ -5,7 +5,11 @@ import { DrizzleQueryError } from "drizzle-orm";
 import { z } from "zod";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
-import { resetConfigCache } from "@/server/config";
+import {
+  ASK_AI_MAX_MESSAGE_CHARS,
+  ASK_AI_MAX_MESSAGES,
+  resetConfigCache,
+} from "@/server/config";
 import { resolveBoardAccess } from "@/server/console/access";
 import { recordBeat, WATCHDOG_PROCESS } from "@/server/db/repo/watchdog";
 import {
@@ -21,6 +25,10 @@ import {
   GET as board,
   POST as boardRefresh,
 } from "../../app/api/console/live-board/route";
+import {
+  GET as askAi,
+  POST as askAiPost,
+} from "../../app/api/console/ask-ai/route";
 import {
   createHarness,
   seedFixture,
@@ -138,6 +146,25 @@ async function enrol(options: {
 function boardRequest(sessionToken?: string): Request {
   return new Request("http://localhost/api/console/live-board", {
     headers: sessionToken ? { cookie: sessionCookie(sessionToken) } : {},
+  });
+}
+
+function askAiRequest(
+  sessionToken?: string,
+  method = "GET",
+  body?: unknown,
+): Request {
+  const requestBody = method === "POST" && typeof body === "object" && body !== null
+    ? { companyId: fixture.company.id, ...body }
+    : body;
+  return new Request("http://localhost/api/console/ask-ai", {
+    method,
+    headers: {
+      ...(sessionToken ? { cookie: sessionCookie(sessionToken) } : {}),
+      ...(method === "POST" ? { origin: "http://localhost" } : {}),
+      ...(requestBody === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(requestBody === undefined ? {} : { body: JSON.stringify(requestBody) }),
   });
 }
 
@@ -470,6 +497,86 @@ describe("the Live Board refresh (POST)", () => {
       expect(await response.json()).toMatchObject({ reason: "cross_origin" });
     },
   );
+});
+
+/**
+ * card:
+ *   protects: Ask AI's Console role gate and bounded question text
+ *   fails_when: an owner can read AI availability, a non-Console session can
+ *     invoke Ask AI, or oversized/empty questions reach the provider
+ *   no_claim: does not call an external AI provider or prove streamed answers
+ */
+
+describe("Ask AI route boundary", () => {
+  it("allows a Monitor to read availability without exposing credentials", async () => {
+    await enrol({
+      email: "ask-monitor@example.com",
+      role: "monitor",
+      session: { token: "ask-monitor-token" },
+    });
+    const response = await askAi(askAiRequest("ask-monitor-token"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      companyId: fixture.company.id,
+      enabled: false,
+      maxMessages: ASK_AI_MAX_MESSAGES,
+      maxMessageChars: ASK_AI_MAX_MESSAGE_CHARS,
+    });
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("refuses an owner role", async () => {
+    await enrol({
+      email: "ask-owner@example.com",
+      role: "owner",
+      session: { token: "ask-owner-token" },
+    });
+    const response = await askAi(askAiRequest("ask-owner-token"));
+    expect(response.status).toBe(403);
+  });
+
+  it("rejects a prompt for another Company", async () => {
+    await enrol({
+      email: "ask-mismatched-company@example.com",
+      role: "monitor",
+      session: { token: "ask-mismatched-company-token" },
+    });
+    const response = await askAiPost(
+      askAiRequest("ask-mismatched-company-token", "POST", {
+        companyId: "another-company",
+        prompt: "Sensitive conversation",
+      }),
+    );
+    expect(response.status).toBe(409);
+  });
+
+  it("rejects an oversized question before contacting a provider", async () => {
+    await enrol({
+      email: "ask-oversized@example.com",
+      role: "monitor",
+      session: { token: "ask-oversized-token" },
+    });
+    const response = await askAiPost(
+      askAiRequest("ask-oversized-token", "POST", {
+        prompt: "x".repeat(4_001),
+      }),
+    );
+    expect(response.status).toBe(413);
+  });
+
+  it("rejects a chat without question text", async () => {
+    await enrol({
+      email: "ask-empty@example.com",
+      role: "monitor",
+      session: { token: "ask-empty-token" },
+    });
+    const response = await askAiPost(
+      askAiRequest("ask-empty-token", "POST", {
+        prompt: "   ",
+      }),
+    );
+    expect(response.status).toBe(400);
+  });
 });
 
 describe("organization-management API exposure", () => {

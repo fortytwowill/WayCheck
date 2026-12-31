@@ -218,6 +218,28 @@ export const APPROVAL_CHOICE_MAX = 5;
 export const ROUTE_DESCRIPTION_MAX_CHARS = 100;
 /** Rows the Reports screen shows; the workbook always has every row. */
 export const REPORT_TABLE_MAX_ROWS = 200;
+/** Ask AI (`docs/adr/0017`). */
+export const ASK_AI_DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-6";
+export const ANTHROPIC_API_URL = "https://api.anthropic.com/v1";
+export const ASK_AI_MAX_MESSAGES = 20;
+export const ASK_AI_MAX_REQUEST_BYTES = 400_000;
+export const ASK_AI_MAX_MESSAGE_CHARS = 4_000;
+export const ASK_AI_MAX_STEPS = 8;
+export const ASK_AI_MAX_OUTPUT_TOKENS = 4_000;
+export const ASK_AI_TIMEOUT_MS = 90_000;
+export const ASK_AI_TEST_TIMEOUT_MS = 20_000;
+export const ASK_AI_QUESTIONS_PER_WINDOW = 10;
+export const ASK_AI_WINDOW_MS = 60_000;
+export const ASK_AI_TOOL_TEXT_MAX_CHARS = 500;
+export const ASK_AI_TIMELINE_MAX_ENTRIES = 150;
+export const ASK_AI_JOURNEYS_MAX = 50;
+export const ASK_AI_OUTAGES_MAX = 50;
+export const ASK_AI_CONVERSATION_TITLE_MAX_CHARS = 100;
+export const ASK_AI_CONVERSATION_SEARCH_MAX_CHARS = 100;
+export const ASK_AI_CONVERSATION_PAGE_SIZE = 20;
+export const ASK_AI_MESSAGE_PAGE_SIZE = 20;
+export const AI_IDLE_TIMEOUT_MS = 60_000;
+export const AI_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
 /**
  * The largest Report built as a workbook. It is built in the memory of the web
  * process every Company shares: 50,000 texts take about 190 MB and 5 seconds. A
