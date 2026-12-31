@@ -407,6 +407,13 @@
       "when": 1798709457175,
       "tag": "0057_clear_paper_doll",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1798741224290,
+      "tag": "0058_new_quentin_quire",
+      "breakpoints": true
     }
   ]
 }

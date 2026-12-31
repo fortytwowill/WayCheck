@@ -1,7 +1,15 @@
 import { z } from "zod";
-import { convertToModelMessages, stepCountIs, streamText, tool, type UIMessage } from "ai";
+import {
+  convertToModelMessages,
+  stepCountIs,
+  streamText,
+  tool,
+  type ModelMessage,
+  type UIMessage,
+} from "ai";
 
 import {
+  ASK_AI_CONVERSATION_TITLE_MAX_CHARS,
   ASK_AI_JOURNEYS_MAX,
   ASK_AI_MAX_MESSAGE_CHARS,
   ASK_AI_MAX_MESSAGES,
@@ -15,6 +23,14 @@ import {
 import { systemClock } from "@/server/clock";
 import { consoleGate, readJson } from "@/server/console/api";
 import { openCredential } from "@/server/crypto/credentials";
+import {
+  appendMessage,
+  createConversationWithMessage,
+  findOwnedConversation,
+  readRecentConversationMessages,
+  touchConversation,
+  type AiStoredMessage,
+} from "@/server/db/repo/ask-ai-conversation";
 import { findCredential } from "@/server/db/repo/credential";
 import { readLiveBoard } from "@/server/db/repo/live-board";
 import { readReportTotals } from "@/server/db/repo/report";
@@ -22,7 +38,7 @@ import { createAiModel } from "@/server/ai/model";
 import { createRateLimiter } from "@/server/rate-limit";
 import { noStoreJson } from "@/server/web-response";
 import { webContext } from "@/server/web-context";
-import { withCompanyScope } from "@/server/db/client";
+import { runWithCompanyContext, withCompanyScope } from "@/server/db/client";
 
 export const dynamic = "force-dynamic";
 
@@ -31,14 +47,10 @@ const perCompany = createRateLimiter({
   max: ASK_AI_QUESTIONS_PER_WINDOW,
   windowMs: ASK_AI_WINDOW_MS,
 });
-const Message = z.object({
-  id: z.string().optional(),
-  role: z.enum(["user", "assistant"]),
-  parts: z.array(z.unknown()).max(100),
-});
 const ChatBody = z.object({
   companyId: z.string().min(1),
-  messages: z.array(Message).min(1).max(ASK_AI_MAX_MESSAGES),
+  conversationId: z.string().uuid().optional(),
+  prompt: z.string(),
 });
 
 async function handleGet(request: Request): Promise<Response> {
@@ -54,6 +66,39 @@ async function handleGet(request: Request): Promise<Response> {
   });
 }
 
+function toUiMessages(rows: readonly AiStoredMessage[]): UIMessage[] {
+  return rows.map((row) => ({
+    id: row.id,
+    role: row.role,
+    parts: (Array.isArray(row.parts)
+      ? row.parts
+      : [{ type: "text", text: row.content }]) as UIMessage["parts"],
+  }));
+}
+
+function isTextPart(part: unknown): part is { type: "text"; text: string } {
+  return (
+    typeof part === "object" &&
+    part !== null &&
+    "type" in part &&
+    part.type === "text" &&
+    "text" in part &&
+    typeof part.text === "string"
+  );
+}
+
+function isStepOrToolPart(part: unknown): boolean {
+  if (typeof part !== "object" || part === null || !("type" in part) || typeof part.type !== "string") {
+    return true;
+  }
+  return (
+    part.type === "step-start" ||
+    part.type === "reasoning" ||
+    part.type === "dynamic-tool" ||
+    part.type.startsWith("tool-")
+  );
+}
+
 async function handlePost(request: Request): Promise<Response> {
   const { config, db, clock, log } = webContext();
   const now = clock.now();
@@ -64,28 +109,67 @@ async function handlePost(request: Request): Promise<Response> {
   if (body.companyId !== gate.companyId) {
     return noStoreJson({ error: "This Ask AI conversation belongs to another Company." }, 409);
   }
+  if (body.prompt.trim() === "") {
+    return noStoreJson({ error: "Enter a question first." }, 400);
+  }
+  if (body.prompt.length > ASK_AI_MAX_MESSAGE_CHARS) {
+    return noStoreJson(
+      { error: `Each question must be ${ASK_AI_MAX_MESSAGE_CHARS} characters or fewer.` },
+      413,
+    );
+  }
   if (!perCompany.take(gate.companyId, now)) {
     return noStoreJson({ error: "Ask AI is receiving too many questions. Try again shortly." }, 429);
   }
-  let userChars = 0;
-  for (const message of body.messages) {
-    if (message.role !== "user") continue;
-    let messageChars = 0;
-    for (const part of message.parts) {
-      if (typeof part !== "object" || part === null || !("type" in part) || part.type !== "text" || !("text" in part) || typeof part.text !== "string") continue;
-      messageChars += part.text.length;
-      userChars += part.text.length;
-    }
-    if (messageChars > ASK_AI_MAX_MESSAGE_CHARS) {
-      return noStoreJson({ error: `Each question must be ${ASK_AI_MAX_MESSAGE_CHARS} characters or fewer.` }, 413);
-    }
-  }
-  if (userChars === 0) return noStoreJson({ error: "Enter a question first." }, 400);
 
   const credential = await findCredential(db, gate.companyId);
   if (!credential?.aiEnabled || !credential.aiApiKeyEncrypted || !credential.aiProvider || !credential.aiModel) {
     return noStoreJson({ error: "Ask AI is not configured for this Company." }, 403);
   }
+
+  const parts = [{ type: "text", text: body.prompt }];
+  let conversationId: string;
+  if (body.conversationId) {
+    const owned = await findOwnedConversation(db, gate.companyId, gate.userId, body.conversationId);
+    if (!owned) return noStoreJson({ error: "Conversation not found." }, 404);
+    conversationId = owned.id;
+    await appendMessage(
+      db,
+      {
+        companyId: gate.companyId,
+        conversationId,
+        role: "user",
+        content: body.prompt,
+        parts,
+      },
+      now,
+    );
+  } else {
+    const title =
+      body.prompt.trim().slice(0, ASK_AI_CONVERSATION_TITLE_MAX_CHARS) || "New chat";
+    const created = await db.transaction((tx) =>
+      createConversationWithMessage(
+        tx,
+        {
+          companyId: gate.companyId,
+          userId: gate.userId,
+          title,
+          content: body.prompt,
+          parts,
+        },
+        now,
+      ),
+    );
+    conversationId = created.conversation.id;
+  }
+
+  const rows = await readRecentConversationMessages(
+    db,
+    gate.companyId,
+    conversationId,
+    ASK_AI_MAX_MESSAGES,
+  );
+  const history = toUiMessages(rows);
 
   try {
     const apiKey = openCredential(config, gate.companyId, credential.aiApiKeyEncrypted);
@@ -127,14 +211,24 @@ async function handlePost(request: Request): Promise<Response> {
         execute: () => readReportTotals(db, gate.companyId, { from: null, to: null }),
       }),
     };
-    const messages = body.messages.map(({ id, role, parts }) => ({
-      ...(id ? { id } : {}),
-      role,
-      parts: parts.filter((part): part is { type: "text"; text: string } =>
-        typeof part === "object" && part !== null && "type" in part && part.type === "text" && "text" in part && typeof part.text === "string",
-      ),
-    })) as UIMessage[];
-    const modelMessages = await convertToModelMessages(messages, { tools });
+    let modelMessages: ModelMessage[];
+    try {
+      modelMessages = await convertToModelMessages(history, {
+        tools,
+        ignoreIncompleteToolCalls: true,
+      });
+    } catch {
+      const plain = toUiMessages(
+        rows.map((row) => ({
+          ...row,
+          parts: [{ type: "text", text: row.content }],
+        })),
+      );
+      modelMessages = await convertToModelMessages(plain, {
+        tools,
+        ignoreIncompleteToolCalls: true,
+      });
+    }
     const startedAt = clock.now().getTime();
     const result = streamText({
       model,
@@ -165,7 +259,51 @@ async function handlePost(request: Request): Promise<Response> {
         });
       },
     });
-    return result.toUIMessageStreamResponse({ onError: () => "Ask AI could not complete that request." });
+    const companyId = gate.companyId;
+    const userId = gate.userId;
+    return result.toUIMessageStreamResponse({
+      originalMessages: history,
+      generateMessageId: () => crypto.randomUUID(),
+      headers: {
+        "x-conversation-id": conversationId,
+        "cache-control": "no-store",
+      },
+      onError: () => "Ask AI could not complete that request.",
+      onEnd: async ({ responseMessage }) => {
+        const responseParts = Array.isArray(responseMessage?.parts) ? responseMessage.parts : [];
+        const content = responseParts
+          .filter(isTextPart)
+          .map((part) => part.text)
+          .join("");
+        const hasContent =
+          content.length > 0 ||
+          responseParts.some(
+            (part) => !isStepOrToolPart(part) && !isTextPart(part),
+          );
+        try {
+          await runWithCompanyContext(companyId, async () => {
+            const savedAt = clock.now();
+            if (hasContent) {
+              await appendMessage(
+                db,
+                {
+                  companyId,
+                  conversationId,
+                  role: "assistant",
+                  content,
+                  parts: responseParts as unknown[],
+                },
+                savedAt,
+              );
+            } else {
+              await touchConversation(db, companyId, conversationId, savedAt);
+            }
+          });
+        } catch {
+          log.warn("Ask AI answer could not be saved", { userId });
+        }
+      },
+    });
   } catch {
     log.warn("Ask AI request failed", { userId: gate.userId, provider: credential.aiProvider, model: credential.aiModel });
     return noStoreJson({ error: "Ask AI could not complete that request." }, 502);

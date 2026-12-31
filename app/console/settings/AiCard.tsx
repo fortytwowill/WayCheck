@@ -63,7 +63,7 @@ export function AiCard({ ai, onSaved }: Props) {
     <Card withBorder p="lg">
       <Stack gap="sm">
         <Title order={2} size="h4">Ask AI</Title>
-        <Text size="sm" c="dimmed">Company-configured assistant. It can read Console information available to your role, but cannot change records. Conversations are not saved.</Text>
+        <Text size="sm" c="dimmed">Company-configured assistant. It can read Console information available to your role, but cannot change records. Conversations are saved for this Company and visible to the Console user who started them.</Text>
         <form onSubmit={save}>
           <Stack gap="sm">
             <Select label="Provider" data={[{ value: "anthropic", label: "Anthropic" }, { value: "openai_compatible", label: "OpenAI-compatible endpoint" }]} value={provider} onChange={(value) => { if (value === "anthropic" || value === "openai_compatible") setProvider(value); }} />

@@ -203,7 +203,32 @@ The two ordered contact lists. Position 1 is the Monitor or Approver.
 | `road_alberta_key_encrypted`, `road_saskatchewan_key_encrypted`, `road_manitoba_key_encrypted` | text | No | Sealed |
 | `road_bc_enabled` | boolean | Yes | Default false |
 | `resend_api_key_encrypted`, `resend_from` | text | No | The key is sealed; the address is not |
+| `ai_enabled`, `ai_provider`, `ai_model`, `ai_base_url`, `ai_api_key_encrypted` | boolean, enum, text | No | Ask AI (`docs/adr/0017`); the key is sealed |
 | `updated_by` | text | No | |
+
+### ai_conversation
+
+Ask AI conversations (`docs/adr/0017`), private to the Console user who started them in one Company.
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | uuid | Yes | Primary key |
+| `company_id` | uuid | Yes | Cascade delete with the Company |
+| `user_id` | text | Yes | `auth_user.id`; cascade delete |
+| `title` | text | Yes | Default `New chat` |
+| `created_at`, `updated_at` | timestamptz | Yes | `updated_at` orders the sidebar |
+
+### ai_message
+
+| Field | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | uuid | Yes | Primary key |
+| `company_id` | uuid | Yes | Cascade delete with the Company |
+| `conversation_id` | uuid | Yes | Composite FK to `ai_conversation (company_id, id)`; cascade delete |
+| `role` | enum | Yes | `user` or `assistant` |
+| `content` | text | Yes | Joined text of the message |
+| `parts` | jsonb | Yes | Stored UI message parts |
+| `created_at` | timestamptz | Yes | |
 
 ### Other tables
 
@@ -227,6 +252,8 @@ erDiagram
   company ||--o{ fallback : orders
   person ||--o{ fallback : "listed in"
   company ||--o| company_credential : stores
+  company ||--o{ ai_conversation : has
+  ai_conversation ||--o{ ai_message : has
   company ||--o| messaging_health : has
   company ||--o{ enrolment : invites
   enrolment |o--o| person : creates

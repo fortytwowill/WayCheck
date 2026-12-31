@@ -12,7 +12,7 @@ Console roles need a way to ask questions about current Company operations witho
 - Each Company may configure its own Anthropic or OpenAI-compatible provider and encrypted key.
 - Ask AI is optional and available only to authorised Console roles.
 - The assistant may use only read-only, Company-scoped Live Board and Report totals tools. It cannot change operational data.
-- Chat history is held in page memory only. Logs must not contain prompts, answers, credentials or provider error contents.
+- Conversations are stored in Postgres, scoped to one Company and private to the Console user who started them. Owners can list, search, rename and delete their conversations, and deleting a conversation deletes its messages. Logs must not contain prompts, answers, credentials or provider error contents.
 - The Journey declaration form discloses that the configured provider may receive the Traveller's name, route and Journey status when Ask AI is enabled.
 - Requests are bounded and rate-limited per Company.
 
@@ -26,4 +26,3 @@ The endpoint hostname is resolved before each request. All returned addresses mu
 
 - A shared operator key: Company costs and provider choice would be hidden from Companies.
 - Write-capable tools: unnecessary for answering operational questions and increase risk.
-- Stored chat history: not needed for the feature and would retain personal data.

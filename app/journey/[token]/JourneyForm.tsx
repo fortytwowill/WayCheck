@@ -139,7 +139,7 @@ export function JourneyForm(props: {
         </Title>
         {props.aiDisclosure && (
           <Alert color="gray">
-            When Company staff use Ask AI, your name, route and Journey status may be shared with the AI provider configured by your Company. Ask AI cannot change Journey records.
+            When Company staff use Ask AI, your name, route and Journey status may be shared with the AI provider configured by your Company. Ask AI cannot change Journey records. Ask AI conversations that include this information are saved for the Company.
           </Alert>
         )}
         <TextInput

@@ -535,7 +535,7 @@ describe("Ask AI route boundary", () => {
     expect(response.status).toBe(403);
   });
 
-  it("rejects conversation history from another Company", async () => {
+  it("rejects a prompt for another Company", async () => {
     await enrol({
       email: "ask-mismatched-company@example.com",
       role: "monitor",
@@ -544,7 +544,7 @@ describe("Ask AI route boundary", () => {
     const response = await askAiPost(
       askAiRequest("ask-mismatched-company-token", "POST", {
         companyId: "another-company",
-        messages: [{ role: "user", parts: [{ type: "text", text: "Sensitive conversation" }] }],
+        prompt: "Sensitive conversation",
       }),
     );
     expect(response.status).toBe(409);
@@ -558,47 +558,10 @@ describe("Ask AI route boundary", () => {
     });
     const response = await askAiPost(
       askAiRequest("ask-oversized-token", "POST", {
-        messages: [{ role: "user", parts: [{ type: "text", text: "x".repeat(4_001) }] }],
+        prompt: "x".repeat(4_001),
       }),
     );
     expect(response.status).toBe(413);
-  });
-
-  it("sums text parts within each user message", async () => {
-    await enrol({
-      email: "ask-split-too-long@example.com",
-      role: "monitor",
-      session: { token: "ask-split-too-long-token" },
-    });
-    const response = await askAiPost(
-      askAiRequest("ask-split-too-long-token", "POST", {
-        messages: [{
-          role: "user",
-          parts: [
-            { type: "text", text: "x".repeat(2_100) },
-            { type: "text", text: "y".repeat(2_000) },
-          ],
-        }],
-      }),
-    );
-    expect(response.status).toBe(413);
-  });
-
-  it("does not sum separate questions against the per-question limit", async () => {
-    await enrol({
-      email: "ask-two-questions@example.com",
-      role: "monitor",
-      session: { token: "ask-two-questions-token" },
-    });
-    const response = await askAiPost(
-      askAiRequest("ask-two-questions-token", "POST", {
-        messages: [
-          { role: "user", parts: [{ type: "text", text: "x".repeat(3_000) }] },
-          { role: "user", parts: [{ type: "text", text: "y".repeat(3_000) }] },
-        ],
-      }),
-    );
-    expect(response.status).toBe(403);
   });
 
   it("rejects a chat without question text", async () => {
@@ -609,7 +572,7 @@ describe("Ask AI route boundary", () => {
     });
     const response = await askAiPost(
       askAiRequest("ask-empty-token", "POST", {
-        messages: [{ role: "user", parts: [] }],
+        prompt: "   ",
       }),
     );
     expect(response.status).toBe(400);

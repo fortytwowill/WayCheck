@@ -50,6 +50,7 @@ export const fallbackLadder = pgEnum("fallback_ladder", [
 ]);
 export const aiProvider = pgEnum("ai_provider", ["anthropic", "openai_compatible"]);
 export type AiProvider = (typeof aiProvider.enumValues)[number];
+export const aiMessageRole = pgEnum("ai_message_role", ["user", "assistant"]);
 export type FallbackLadder = (typeof fallbackLadder.enumValues)[number];
 
 export const consentStatus = pgEnum("consent_status", [
@@ -1418,36 +1419,6 @@ export const platformSetting = pgTable(
   ],
 ).enableRLS();
 
-/** Every table, for the truncate helper tests use between cases. */
-export const allTables = [
-  monitorAlert,
-  messageLog,
-  enrolment,
-  approval,
-  arrivalExtension,
-  checkIn,
-  declaredCondition,
-  sourceCheck,
-  journey,
-  fallback,
-  person,
-  company,
-  outage,
-  messagingHealth,
-  incident,
-  heartbeat,
-  bugReport,
-  tzBaseline,
-  platformSetting,
-  authSession,
-  authAccount,
-  authVerification,
-  authMember,
-  authOrganization,
-  authInvitation,
-  authUser,
-] as const;
-
 /**
  * Per-Company messaging credentials (`docs/adr/0001`): the Company supplies its
  * own Twilio account, stored encrypted at rest and never rendered back after
@@ -1488,3 +1459,97 @@ export const companyCredential = pgTable(
 ).enableRLS();
 
 export type CompanyCredential = typeof companyCredential.$inferSelect;
+
+/**
+ * Ask AI conversations (`docs/adr/0017`). Private to the Console user who
+ * started them inside one Company.
+ */
+export const aiConversation = pgTable(
+  "ai_conversation",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => company.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default("New chat"),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [
+    uniqueIndex("ai_conversation_company_id_id_uniq").on(t.companyId, t.id),
+    index("ai_conversation_company_user_updated_idx").on(
+      t.companyId,
+      t.userId,
+      t.updatedAt,
+      t.id,
+    ),
+    tenantPolicy(),
+  ],
+).enableRLS();
+export type AiConversation = typeof aiConversation.$inferSelect;
+
+/** One stored message of an Ask AI conversation. */
+export const aiMessage = pgTable(
+  "ai_message",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id")
+      .notNull()
+      .references(() => company.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id").notNull(),
+    role: aiMessageRole("role").notNull(),
+    content: text("content").notNull(),
+    parts: jsonb("parts").$type<readonly unknown[]>().notNull(),
+    createdAt,
+  },
+  (t) => [
+    foreignKey({
+      name: "ai_message_conversation_fk",
+      columns: [t.companyId, t.conversationId],
+      foreignColumns: [aiConversation.companyId, aiConversation.id],
+    }).onDelete("cascade"),
+    index("ai_message_conversation_created_idx").on(
+      t.conversationId,
+      t.createdAt,
+      t.id,
+    ),
+    index("ai_message_company_idx").on(t.companyId),
+    tenantPolicy(),
+  ],
+).enableRLS();
+export type AiMessage = typeof aiMessage.$inferSelect;
+
+/** Every table, for the truncate helper tests use between cases. */
+export const allTables = [
+  monitorAlert,
+  messageLog,
+  enrolment,
+  approval,
+  arrivalExtension,
+  checkIn,
+  declaredCondition,
+  sourceCheck,
+  journey,
+  fallback,
+  person,
+  company,
+  outage,
+  messagingHealth,
+  incident,
+  heartbeat,
+  bugReport,
+  tzBaseline,
+  platformSetting,
+  aiMessage,
+  aiConversation,
+  authSession,
+  authAccount,
+  authVerification,
+  authMember,
+  authOrganization,
+  authInvitation,
+  authUser,
+] as const;
