@@ -164,6 +164,33 @@ describe("declaring a Journey on the web form", () => {
     expect(bodies[1]).toContain("Reply START");
   });
 
+  it("requires the Ask AI disclosure before completing a Journey", async () => {
+    const token = await openLink();
+    await planWebDeclaration(harness.deps, token, PLAN);
+    await upsertCredentialFields(
+      harness.db,
+      fixture.company.id,
+      { aiEnabled: true, updatedBy: "test" },
+      START,
+    );
+
+    expect(await submitWebDeclaration(harness.deps, token, ANSWERS)).toEqual({
+      kind: "disclosure_required",
+    });
+    expect(await soleJourney()).toMatchObject({
+      state: "declaring",
+      routeChoice: null,
+    });
+
+    expect(
+      await submitWebDeclaration(harness.deps, token, {
+        ...ANSWERS,
+        aiDisclosureAcknowledged: true,
+      }),
+    ).toEqual({ kind: "declared" });
+    expect((await soleJourney()).state).toBe("ready");
+  });
+
   it("refuses a link that was already used", async () => {
     const token = await openLink();
     await planWebDeclaration(harness.deps, token, PLAN);

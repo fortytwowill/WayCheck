@@ -38,6 +38,22 @@ describe("assertPublicAiUrl", () => {
     },
   );
 
+  it("aborts promptly when DNS lookup is still pending", async () => {
+    const controller = new AbortController();
+    const reason = new DOMException("Request cancelled", "AbortError");
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response("unexpected"));
+    const dns = Promise.withResolvers<{ address: string; family: number }[]>();
+    vi.stubGlobal("fetch", fetchMock);
+    vi.mocked(lookup).mockReturnValue(dns.promise as never);
+
+    const pending = guardedFetch("https://api.example.test/v1", { signal: controller.signal });
+    controller.abort(reason);
+
+    await expect(pending).rejects.toBe(reason);
+    expect(fetchMock).not.toHaveBeenCalled();
+    dns.resolve([{ address: "8.8.8.8", family: 4 }]);
+  });
+
   it("pins the request to the validated IP and preserves origin details", async () => {
     vi.mocked(lookup).mockResolvedValue([{ address: "8.8.8.8", family: 4 }] as never);
     const fetchMock = vi.fn<typeof fetch>(async () => new Response("ok"));

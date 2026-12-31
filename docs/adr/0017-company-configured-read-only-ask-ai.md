@@ -20,7 +20,7 @@ Console roles need a way to ask questions about current Company operations witho
 
 Companies bear provider costs and control their own key. Enabling Ask AI can send personal Journey information to that Company's selected provider. The UI disclosure makes this visible before declaration.
 
-The endpoint hostname is resolved before each request. All returned addresses must be public, and the connection is pinned to the first validated address while the original hostname remains the HTTP host and TLS server name. The request does not retry other validated addresses if the selected address fails, so this trades some availability for rebinding protection. This is not a complete defence against every network-layer attack; do not treat arbitrary endpoints as safe for untrusted configuration.
+The endpoint hostname is resolved before each request. All returned addresses must be public, and the connection is pinned to the first validated address while the original hostname remains the HTTP host and TLS server name. Replayable requests retry only after classified pre-send network failures; ambiguous failures are not retried, and the request does not retry another validated address. This trades some availability for rebinding protection. This is not a complete defence against every network-layer attack; do not treat arbitrary endpoints as safe for untrusted configuration.
 
 ## Rejected
 

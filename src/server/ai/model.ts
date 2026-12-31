@@ -50,7 +50,7 @@ function publicAddress(address: string): boolean {
   );
 }
 
-async function resolvePublicAiUrl(raw: string): Promise<{ url: URL; addresses: string[] }> {
+async function resolvePublicAiUrl(raw: string, signal?: AbortSignal): Promise<{ url: URL; addresses: string[] }> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -65,10 +65,23 @@ async function resolvePublicAiUrl(raw: string): Promise<{ url: URL; addresses: s
     throw new Error("AI endpoint must use a public hostname.");
   }
   let addresses: { address: string; family: number }[];
+  let onAbort: (() => void) | undefined;
   try {
-    addresses = await lookup(hostname, { all: true, verbatim: true });
+    const dnsLookup = lookup(hostname, { all: true, verbatim: true });
+    if (!signal) {
+      addresses = await dnsLookup;
+    } else {
+      if (signal.aborted) throw signal.reason;
+      const { promise: aborted, reject } = Promise.withResolvers<never>();
+      onAbort = () => reject(signal.reason);
+      signal.addEventListener("abort", onAbort, { once: true });
+      addresses = await Promise.race([dnsLookup, aborted]);
+    }
   } catch {
+    if (signal?.aborted) throw signal.reason;
     throw new Error("AI endpoint hostname could not be resolved.");
+  } finally {
+    if (signal && onAbort) signal.removeEventListener("abort", onAbort);
   }
   if (addresses.length === 0 || addresses.some(({ address }) => !publicAddress(address))) {
     throw new Error("AI endpoint must resolve only to public addresses.");
@@ -99,7 +112,8 @@ function isPreSendNetworkError(error: unknown): boolean {
 export async function guardedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const request = input instanceof Request ? input : undefined;
   const url = new URL(request?.url ?? String(input));
-  const { addresses } = await resolvePublicAiUrl(url.href);
+  const signal = init?.signal ?? request?.signal;
+  const { addresses } = await resolvePublicAiUrl(url.href, signal);
   const body = init?.body ?? request?.body;
   const replayableBody = body === null || body === undefined || typeof body === "string";
   const headers = new Headers(request?.headers);
