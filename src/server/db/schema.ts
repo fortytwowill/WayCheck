@@ -48,6 +48,8 @@ export const fallbackLadder = pgEnum("fallback_ladder", [
   "monitor",
   "approver",
 ]);
+export const aiProvider = pgEnum("ai_provider", ["anthropic", "openai_compatible"]);
+export type AiProvider = (typeof aiProvider.enumValues)[number];
 export type FallbackLadder = (typeof fallbackLadder.enumValues)[number];
 
 export const consentStatus = pgEnum("consent_status", [
@@ -1473,6 +1475,12 @@ export const companyCredential = pgTable(
     /** Company-owned Resend key for mail sent on the Company's behalf (ADR 0010). */
     resendApiKeyEncrypted: text("resend_api_key_encrypted"),
     resendFrom: text("resend_from"),
+    /** Ask AI (`docs/adr/0017`): Company's own model and key. Off until an Admin turns it on. */
+    aiEnabled: boolean("ai_enabled").notNull().default(false),
+    aiProvider: aiProvider("ai_provider"),
+    aiModel: text("ai_model"),
+    aiBaseUrl: text("ai_base_url"),
+    aiApiKeyEncrypted: text("ai_api_key_encrypted"),
     updatedBy: text("updated_by"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },

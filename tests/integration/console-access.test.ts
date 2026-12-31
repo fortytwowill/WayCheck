@@ -22,6 +22,10 @@ import {
   POST as boardRefresh,
 } from "../../app/api/console/live-board/route";
 import {
+  GET as askAi,
+  POST as askAiPost,
+} from "../../app/api/console/ask-ai/route";
+import {
   createHarness,
   seedFixture,
   testDbUrl,
@@ -138,6 +142,22 @@ async function enrol(options: {
 function boardRequest(sessionToken?: string): Request {
   return new Request("http://localhost/api/console/live-board", {
     headers: sessionToken ? { cookie: sessionCookie(sessionToken) } : {},
+  });
+}
+
+function askAiRequest(
+  sessionToken?: string,
+  method = "GET",
+  body?: unknown,
+): Request {
+  return new Request("http://localhost/api/console/ask-ai", {
+    method,
+    headers: {
+      ...(sessionToken ? { cookie: sessionCookie(sessionToken) } : {}),
+      ...(method === "POST" ? { origin: "http://localhost" } : {}),
+      ...(body === undefined ? {} : { "content-type": "application/json" }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 }
 
@@ -470,6 +490,66 @@ describe("the Live Board refresh (POST)", () => {
       expect(await response.json()).toMatchObject({ reason: "cross_origin" });
     },
   );
+});
+
+/**
+ * card:
+ *   protects: Ask AI's Console role gate and bounded question text
+ *   fails_when: an owner can read AI availability, a non-Console session can
+ *     invoke Ask AI, or oversized/empty questions reach the provider
+ *   no_claim: does not call an external AI provider or prove streamed answers
+ */
+
+describe("Ask AI route boundary", () => {
+  it("allows a Monitor to read availability without exposing credentials", async () => {
+    await enrol({
+      email: "ask-monitor@example.com",
+      role: "monitor",
+      session: { token: "ask-monitor-token" },
+    });
+    const response = await askAi(askAiRequest("ask-monitor-token"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ enabled: false });
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("refuses an owner role", async () => {
+    await enrol({
+      email: "ask-owner@example.com",
+      role: "owner",
+      session: { token: "ask-owner-token" },
+    });
+    const response = await askAi(askAiRequest("ask-owner-token"));
+    expect(response.status).toBe(403);
+  });
+
+  it("rejects an oversized question before contacting a provider", async () => {
+    await enrol({
+      email: "ask-oversized@example.com",
+      role: "monitor",
+      session: { token: "ask-oversized-token" },
+    });
+    const response = await askAiPost(
+      askAiRequest("ask-oversized-token", "POST", {
+        messages: [{ role: "user", parts: [{ type: "text", text: "x".repeat(4_001) }] }],
+      }),
+    );
+    expect(response.status).toBe(413);
+  });
+
+  it("rejects a chat without question text", async () => {
+    await enrol({
+      email: "ask-empty@example.com",
+      role: "monitor",
+      session: { token: "ask-empty-token" },
+    });
+    const response = await askAiPost(
+      askAiRequest("ask-empty-token", "POST", {
+        messages: [{ role: "user", parts: [] }],
+      }),
+    );
+    expect(response.status).toBe(400);
+  });
 });
 
 describe("organization-management API exposure", () => {

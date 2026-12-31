@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 
 import type { Executor } from "../client";
-import { companyCredential, type CompanyCredential } from "../schema";
+import { companyCredential, type AiProvider, type CompanyCredential } from "../schema";
 
 /** Queries against `company_credential`. No business rules. */
 
@@ -46,6 +46,11 @@ export interface CredentialFields {
   readonly roadBcEnabled?: boolean;
   readonly resendApiKeyEncrypted?: string;
   readonly resendFrom?: string;
+  readonly aiEnabled?: boolean;
+  readonly aiProvider?: AiProvider;
+  readonly aiModel?: string | null;
+  readonly aiBaseUrl?: string | null;
+  readonly aiApiKeyEncrypted?: string | null;
 }
 
 /** Insert-or-update of only the fields given, leaving every other column as it was. */

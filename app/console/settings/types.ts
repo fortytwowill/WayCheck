@@ -32,6 +32,14 @@ export interface EmailJson {
   readonly configured: boolean;
   readonly from: string | null;
 }
+export interface AiSettingsJson {
+  readonly enabled: boolean;
+  readonly ready: boolean;
+  readonly provider: "anthropic" | "openai_compatible" | null;
+  readonly model: string | null;
+  readonly baseUrl: string | null;
+  readonly hasKey: boolean;
+}
 
 export interface WatchdogJson {
   readonly intervalSec: number;
@@ -53,6 +61,7 @@ export interface SettingsJson {
   readonly monitorAcknowledgement: MonitorAcknowledgementJson;
   readonly sources: SourcesJson;
   readonly email: EmailJson;
+  readonly ai: AiSettingsJson;
   readonly monitorList: readonly ListEntryJson[];
   readonly approverList: readonly ListEntryJson[];
 }

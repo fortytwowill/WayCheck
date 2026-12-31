@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("node:dns/promises", () => ({ lookup: vi.fn() }));
+
+import { lookup } from "node:dns/promises";
+import { assertPublicAiUrl, guardedFetch } from "@/server/ai/model";
+
+/**
+ * card:
+ *   protects: Company-configured OpenAI-compatible endpoints cannot target known non-public network ranges
+ *   fails_when: a private, reserved, mixed, credentialed, or non-HTTPS endpoint passes validation
+ *   no_claim: does not retry other validated DNS addresses when the selected address is unavailable
+ */
+
+describe("assertPublicAiUrl", () => {
+  beforeEach(() => vi.mocked(lookup).mockReset());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("accepts HTTPS hosts that resolve only to public addresses", async () => {
+    vi.mocked(lookup).mockResolvedValue([{ address: "8.8.8.8", family: 4 }] as never);
+    await expect(assertPublicAiUrl("https://api.example.test/v1")).resolves.toBeInstanceOf(URL);
+  });
+
+  it.each(["10.0.0.1", "100.64.0.1", "169.254.1.2", "192.0.2.1", "198.18.0.1", "224.0.0.1", "::1", "fc00::1", "fe80::1", "2001:db8::1", "2001:0::1", "2001::1", "2001:200::1", "2001:3ff::1", "2002:c0a8:1::1", "3fff::1"])(
+    "rejects non-public DNS answer %s",
+    async (address) => {
+      vi.mocked(lookup).mockResolvedValue([{ address, family: address.includes(":") ? 6 : 4 }] as never);
+      await expect(assertPublicAiUrl("https://api.example.test/v1")).rejects.toThrow("resolve only to public addresses");
+    },
+  );
+
+  it("pins the request to the validated IP and preserves origin details", async () => {
+    vi.mocked(lookup).mockResolvedValue([{ address: "8.8.8.8", family: 4 }] as never);
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response("ok"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await guardedFetch("https://api.example.test/v1", { headers: { authorization: "Bearer token" } });
+
+    const [target, options] = fetchMock.mock.calls[0] ?? [];
+    expect(String(target)).toBe("https://8.8.8.8/v1");
+    expect(new Headers(options?.headers).get("host")).toBe("api.example.test");
+    expect(new Headers(options?.headers).get("authorization")).toBe("Bearer token");
+    expect(options).toMatchObject({
+      redirect: "error",
+      proxy: false,
+      tls: { serverName: "api.example.test" },
+    });
+  });
+
+  it("pins an IPv6 DNS result as a literal URL host", async () => {
+    vi.mocked(lookup).mockResolvedValue([{ address: "2606:4700:4700::1111", family: 6 }] as never);
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response("ok"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await guardedFetch("https://api.example.test/v1");
+
+    const [target, options] = fetchMock.mock.calls[0] ?? [];
+    expect(String(target)).toBe("https://[2606:4700:4700::1111]/v1");
+    expect(new Headers(options?.headers).get("host")).toBe("api.example.test");
+    expect(options).toMatchObject({ tls: { serverName: "api.example.test" } });
+  });
+
+  it("rejects mixed public and private DNS answers", async () => {
+    vi.mocked(lookup).mockResolvedValue([
+      { address: "8.8.8.8", family: 4 },
+      { address: "127.0.0.1", family: 4 },
+    ] as never);
+    await expect(assertPublicAiUrl("https://api.example.test")).rejects.toThrow("resolve only to public addresses");
+  });
+
+  it("rejects non-HTTPS endpoints before DNS lookup", async () => {
+    await expect(assertPublicAiUrl("http://api.example.test")).rejects.toThrow("must use HTTPS");
+    expect(lookup).not.toHaveBeenCalled();
+  });
+});

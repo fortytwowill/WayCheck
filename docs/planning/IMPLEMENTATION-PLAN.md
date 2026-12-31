@@ -40,6 +40,7 @@ The whole product loop exists in code and is tested against a fake gateway: decl
 | Reports and Excel workbook | Partly done: no Incidents, and departure Approvals only as counts | `src/server/domain/report-workbook.ts`, `tests/integration/reports.test.ts` |
 | Enrolment | Done | `src/server/console/enrolment.ts`, `tests/integration/enrolment.test.ts` |
 | Settings | Partly done: thresholds and most timers are not editable | `app/console/settings/`, `tests/integration/console-settings.test.ts` |
+| Ask AI | Done: Company-configured read-only assistant; Traveller disclosure shown when enabled | `app/console/AskAiDock.tsx`, `app/api/console/ask-ai/route.ts` |
 | Bug report | Done | `src/components/bug-report-footer.tsx`, `tests/integration/bug-report.test.ts` |
 | Phone shell for testing | Done | `mobile/` |
 | `STOP`, `STATUS` | Not started | No handling in `src/server/domain/reply.ts` |

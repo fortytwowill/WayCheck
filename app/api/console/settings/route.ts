@@ -13,6 +13,7 @@ import {
 } from "@/server/config";
 import { isPlatformOperator } from "@/server/console/access";
 import {
+  aiSummary,
   emailSummary,
   sourcesSummary,
 } from "@/server/console/settings-summary";
@@ -92,6 +93,7 @@ async function handleGet(request: Request): Promise<Response> {
     },
     sources: sourcesSummary(credential),
     email: emailSummary(credential),
+    ai: aiSummary(credential),
     monitorList: await findList(db, access.companyId, "monitor"),
     approverList: await findList(db, access.companyId, "approver"),
   });

@@ -78,6 +78,7 @@ export function JourneyForm(props: {
   readonly mental: readonly string[];
   readonly weather: readonly string[];
   readonly roads: readonly string[];
+  readonly aiDisclosure: boolean;
 }) {
   const [places, setPlaces] = useState({
     startPoint: props.startPoint,
@@ -136,6 +137,11 @@ export function JourneyForm(props: {
         <Title order={1} size="h2">
           Declare a Journey
         </Title>
+        {props.aiDisclosure && (
+          <Alert color="gray">
+            When Company staff use Ask AI, your name, route and Journey status may be shared with the AI provider configured by your Company. Ask AI cannot change Journey records.
+          </Alert>
+        )}
         <TextInput
           label="Where are you starting from?"
           required
