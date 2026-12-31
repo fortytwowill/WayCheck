@@ -81,7 +81,6 @@ describe("assertPublicAiUrl", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("pins an IPv6 DNS result as a literal URL host", async () => *** End Patch
   it("pins an IPv6 DNS result as a literal URL host", async () => {
     vi.mocked(lookup).mockResolvedValue([{ address: "2606:4700:4700::1111", family: 6 }] as never);
     const fetchMock = vi.fn<typeof fetch>(async () => new Response("ok"));
