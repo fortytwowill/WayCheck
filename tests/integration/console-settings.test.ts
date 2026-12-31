@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 
+import { lookup } from "node:dns/promises";
 import { requestDepartureApproval } from "@/server/approval-flow";
 import { getConfig, resetConfigCache } from "@/server/config";
 import { openCredential, sealCredential } from "@/server/crypto/credentials";
@@ -273,6 +274,18 @@ describe("the settings API", () => {
 
     const [row] = await harness.db.select().from(companyCredential);
     expect(row?.aiApiKeyEncrypted).toBeNull();
+  });
+
+  it("can disable Ask AI without resolving its endpoint", async () => {
+    vi.mocked(lookup).mockClear().mockRejectedValueOnce(new Error("DNS unavailable"));
+    const response = await aiPut(settingsRequest("PUT", {
+      enabled: false,
+      provider: "openai_compatible",
+      model: "model",
+      baseUrl: "https://api.example.test/v1",
+    }));
+    expect(response.status).toBe(200);
+    expect(lookup).not.toHaveBeenCalled();
   });
 
   it("clears a saved AI key when the endpoint changes without a replacement", async () => {

@@ -154,14 +154,17 @@ function askAiRequest(
   method = "GET",
   body?: unknown,
 ): Request {
+  const requestBody = method === "POST" && typeof body === "object" && body !== null
+    ? { companyId: fixture.company.id, ...body }
+    : body;
   return new Request("http://localhost/api/console/ask-ai", {
     method,
     headers: {
       ...(sessionToken ? { cookie: sessionCookie(sessionToken) } : {}),
       ...(method === "POST" ? { origin: "http://localhost" } : {}),
-      ...(body === undefined ? {} : { "content-type": "application/json" }),
+      ...(requestBody === undefined ? {} : { "content-type": "application/json" }),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(requestBody === undefined ? {} : { body: JSON.stringify(requestBody) }),
   });
 }
 
@@ -514,6 +517,7 @@ describe("Ask AI route boundary", () => {
     const response = await askAi(askAiRequest("ask-monitor-token"));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
+      companyId: fixture.company.id,
       enabled: false,
       maxMessages: ASK_AI_MAX_MESSAGES,
       maxMessageChars: ASK_AI_MAX_MESSAGE_CHARS,
@@ -531,6 +535,21 @@ describe("Ask AI route boundary", () => {
     expect(response.status).toBe(403);
   });
 
+  it("rejects conversation history from another Company", async () => {
+    await enrol({
+      email: "ask-mismatched-company@example.com",
+      role: "monitor",
+      session: { token: "ask-mismatched-company-token" },
+    });
+    const response = await askAiPost(
+      askAiRequest("ask-mismatched-company-token", "POST", {
+        companyId: "another-company",
+        messages: [{ role: "user", parts: [{ type: "text", text: "Sensitive conversation" }] }],
+      }),
+    );
+    expect(response.status).toBe(409);
+  });
+
   it("rejects an oversized question before contacting a provider", async () => {
     await enrol({
       email: "ask-oversized@example.com",
@@ -543,6 +562,43 @@ describe("Ask AI route boundary", () => {
       }),
     );
     expect(response.status).toBe(413);
+  });
+
+  it("sums text parts within each user message", async () => {
+    await enrol({
+      email: "ask-split-too-long@example.com",
+      role: "monitor",
+      session: { token: "ask-split-too-long-token" },
+    });
+    const response = await askAiPost(
+      askAiRequest("ask-split-too-long-token", "POST", {
+        messages: [{
+          role: "user",
+          parts: [
+            { type: "text", text: "x".repeat(2_100) },
+            { type: "text", text: "y".repeat(2_000) },
+          ],
+        }],
+      }),
+    );
+    expect(response.status).toBe(413);
+  });
+
+  it("does not sum separate questions against the per-question limit", async () => {
+    await enrol({
+      email: "ask-two-questions@example.com",
+      role: "monitor",
+      session: { token: "ask-two-questions-token" },
+    });
+    const response = await askAiPost(
+      askAiRequest("ask-two-questions-token", "POST", {
+        messages: [
+          { role: "user", parts: [{ type: "text", text: "x".repeat(3_000) }] },
+          { role: "user", parts: [{ type: "text", text: "y".repeat(3_000) }] },
+        ],
+      }),
+    );
+    expect(response.status).toBe(403);
   });
 
   it("rejects a chat without question text", async () => {

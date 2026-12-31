@@ -9,42 +9,73 @@ import { sendJson } from "@/components/send-json";
 
 export function AskAiDock() {
   const [limits, setLimits] = useState<{ maxMessages: number; maxMessageChars: number } | null>(null);
+  const [companyId, setCompanyId] = useState<string | null>(null);
   const [opened, setOpened] = useState(false);
   const [input, setInput] = useState("");
   const transport = useMemo(
-    () => new DefaultChatTransport({ api: "/api/console/ask-ai" }),
-    [],
+    () => new DefaultChatTransport({ api: "/api/console/ask-ai", body: { companyId } }),
+    [companyId],
   );
-  const chat = useChat({ transport, onFinish: () => setInput("") });
+  const chat = useChat({
+    transport,
+    onFinish: ({ isAbort, isDisconnect, isError }) => {
+      if (!isAbort && !isDisconnect && !isError) setInput("");
+    },
+  });
   const busy = chat.status === "submitted" || chat.status === "streaming";
   const handledError = useRef<Error | undefined>(undefined);
 
-  useEffect(() => {
-    let active = true;
-    void sendJson<{ enabled: boolean; maxMessages: number; maxMessageChars: number }>("/api/console/ask-ai", "GET").then((sent) => {
-      if (active && sent.ok && sent.body?.enabled) {
-        setLimits({ maxMessages: sent.body.maxMessages, maxMessageChars: sent.body.maxMessageChars });
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const currentCompanyId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!chat.error) {
+    let active = true;
+    let latestRefresh = 0;
+    const refresh = () => {
+      const refreshId = ++latestRefresh;
+      void sendJson<{ companyId: string; enabled: boolean; maxMessages: number; maxMessageChars: number }>("/api/console/ask-ai", "GET").then((sent) => {
+        if (!active || refreshId !== latestRefresh) return;
+        if (sent.ok && sent.body) {
+          if (currentCompanyId.current !== null && currentCompanyId.current !== sent.body.companyId) {
+            chat.setMessages([]);
+            chat.clearError();
+            setInput("");
+          }
+          currentCompanyId.current = sent.body.companyId;
+          setCompanyId(sent.body.companyId);
+        }
+        if (sent.ok && sent.body?.enabled) {
+          setLimits({ maxMessages: sent.body.maxMessages, maxMessageChars: sent.body.maxMessageChars });
+        } else {
+          setLimits(null);
+          setOpened(false);
+        }
+      });
+    };
+    refresh();
+    window.addEventListener("waycheck:ai-settings-saved", refresh);
+    return () => {
+      active = false;
+      window.removeEventListener("waycheck:ai-settings-saved", refresh);
+    };
+  }, [chat.clearError, chat.setMessages]);
+
+  const chatError = chat.error;
+  const setMessages = chat.setMessages;
+
+  useEffect(() => {
+    if (!chatError) {
       handledError.current = undefined;
       return;
     }
-    if (handledError.current === chat.error) return;
-    handledError.current = chat.error;
-    chat.setMessages((messages) => {
+    if (handledError.current === chatError) return;
+    handledError.current = chatError;
+    setMessages((messages) => {
       for (let index = messages.length - 1; index >= 0; index -= 1) {
         if (messages[index]?.role === "user") return messages.slice(0, index);
       }
       return messages;
     });
-  }, [chat.error, chat.setMessages]);
+  }, [chatError, setMessages]);
 
   if (!limits) return null;
 
@@ -53,7 +84,7 @@ export function AskAiDock() {
       <Button
         aria-label="Open Ask AI"
         onClick={() => setOpened(true)}
-        style={{ position: "fixed", right: "var(--mantine-spacing-md)", bottom: "var(--mantine-spacing-md)", zIndex: 100 }}
+        className="ask-ai-launcher"
       >
         Ask AI
       </Button>
@@ -96,7 +127,7 @@ export function AskAiDock() {
               maxRows={5}
             />
             <Group justify="space-between">
-              <Button variant="subtle" onClick={() => chat.setMessages([])} disabled={busy || chat.messages.length === 0}>
+              <Button variant="subtle" onClick={() => { chat.setMessages([]); chat.clearError(); }} disabled={busy || chat.messages.length === 0}>
                 Clear chat
               </Button>
               <Button

@@ -36,7 +36,10 @@ const Message = z.object({
   role: z.enum(["user", "assistant"]),
   parts: z.array(z.unknown()).max(100),
 });
-const ChatBody = z.object({ messages: z.array(Message).min(1).max(ASK_AI_MAX_MESSAGES) });
+const ChatBody = z.object({
+  companyId: z.string().min(1),
+  messages: z.array(Message).min(1).max(ASK_AI_MAX_MESSAGES),
+});
 
 async function handleGet(request: Request): Promise<Response> {
   const { db } = webContext();
@@ -44,6 +47,7 @@ async function handleGet(request: Request): Promise<Response> {
   if (gate instanceof Response) return gate;
   const credential = await findCredential(db, gate.companyId);
   return noStoreJson({
+    companyId: gate.companyId,
     enabled: credential?.aiEnabled === true && Boolean(credential.aiApiKeyEncrypted),
     maxMessages: ASK_AI_MAX_MESSAGES,
     maxMessageChars: ASK_AI_MAX_MESSAGE_CHARS,
@@ -55,21 +59,25 @@ async function handlePost(request: Request): Promise<Response> {
   const now = clock.now();
   const gate = await consoleGate(request, db, now, { refusal });
   if (gate instanceof Response) return gate;
+  const body = await readJson(request, ChatBody, ASK_AI_MAX_REQUEST_BYTES);
+  if (body instanceof Response) return body;
+  if (body.companyId !== gate.companyId) {
+    return noStoreJson({ error: "This Ask AI conversation belongs to another Company." }, 409);
+  }
   if (!perCompany.take(gate.companyId, now)) {
     return noStoreJson({ error: "Ask AI is receiving too many questions. Try again shortly." }, 429);
   }
-
-  const body = await readJson(request, ChatBody, ASK_AI_MAX_REQUEST_BYTES);
-  if (body instanceof Response) return body;
   let userChars = 0;
   for (const message of body.messages) {
     if (message.role !== "user") continue;
+    let messageChars = 0;
     for (const part of message.parts) {
       if (typeof part !== "object" || part === null || !("type" in part) || part.type !== "text" || !("text" in part) || typeof part.text !== "string") continue;
-      if (part.text.length > ASK_AI_MAX_MESSAGE_CHARS) {
-        return noStoreJson({ error: `Each question must be ${ASK_AI_MAX_MESSAGE_CHARS} characters or fewer.` }, 413);
-      }
+      messageChars += part.text.length;
       userChars += part.text.length;
+    }
+    if (messageChars > ASK_AI_MAX_MESSAGE_CHARS) {
+      return noStoreJson({ error: `Each question must be ${ASK_AI_MAX_MESSAGE_CHARS} characters or fewer.` }, 413);
     }
   }
   if (userChars === 0) return noStoreJson({ error: "Enter a question first." }, 400);
@@ -137,6 +145,13 @@ async function handlePost(request: Request): Promise<Response> {
       maxOutputTokens: ASK_AI_MAX_OUTPUT_TOKENS,
       abortSignal: request.signal,
       timeout: ASK_AI_TIMEOUT_MS,
+      onError: () => {
+        log.warn("Ask AI provider stream failed", {
+          userId: gate.userId,
+          provider: credential.aiProvider,
+          model: credential.aiModel,
+        });
+      },
       onFinish: ({ usage, steps }) => {
         log.info("Ask AI request completed", {
           userId: gate.userId,

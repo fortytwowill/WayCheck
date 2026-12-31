@@ -6,6 +6,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel } from "ai";
 
 import {
+  AI_RESPONSE_MAX_BYTES,
   ANTHROPIC_API_URL,
   ASK_AI_DEFAULT_ANTHROPIC_MODEL,
 } from "@/server/config";
@@ -36,10 +37,12 @@ function publicAddress(address: string): boolean {
   }
   if (isIP(address) !== 6) return false;
   const value = address.toLowerCase();
+  const firstHextet = Number.parseInt(value.split(":")[0] || "0", 16);
   const secondHextet = Number.parseInt(value.split(":")[1] || "0", 16);
   return (
-    /^(?:2|3)[0-9a-f]{0,3}:/.test(value) &&
-    !(value.startsWith("2001:") && secondHextet <= 0x3ff) &&
+    firstHextet >= 0x2000 &&
+    firstHextet <= 0x3fff &&
+    !(value.startsWith("2001:") && secondHextet <= 0x1ff) &&
     !value.startsWith("2001:db8:") &&
     !value.startsWith("2001:0db8:") &&
     !value.startsWith("2002:") &&
@@ -108,7 +111,7 @@ export async function guardedFetch(input: RequestInfo | URL, init?: RequestInit)
     const pinnedUrl = new URL(url);
     pinnedUrl.hostname = address.includes(":") ? `[${address}]` : address;
     try {
-      return await fetch(pinnedUrl, {
+      const response = await fetch(pinnedUrl, {
         ...init,
         ...(request ? { method: init?.method ?? request.method } : {}),
         ...(request?.body && init?.body === undefined ? { body: request.body } : {}),
@@ -117,6 +120,23 @@ export async function guardedFetch(input: RequestInfo | URL, init?: RequestInit)
         proxy: false,
         tls: { serverName: url.hostname },
       } as RequestInit);
+      if (!response.body) return response;
+      let receivedBytes = 0;
+      const body = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          receivedBytes += chunk.byteLength;
+          if (receivedBytes > AI_RESPONSE_MAX_BYTES) {
+            controller.error(new Error("AI provider response exceeds the configured limit."));
+            return;
+          }
+          controller.enqueue(chunk);
+        },
+      }));
+      return new Response(body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
     } catch (error) {
       if (!replayableBody || index === addresses.length - 1 || !isPreSendNetworkError(error)) throw error;
     }

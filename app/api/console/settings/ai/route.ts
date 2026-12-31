@@ -36,7 +36,7 @@ async function handlePut(request: Request): Promise<Response> {
   if (body instanceof Response) return body;
 
   const baseUrl = body.baseUrl || null;
-  if (body.provider === "openai_compatible") {
+  if (body.enabled && body.provider === "openai_compatible") {
     if (!baseUrl) return noStoreJson({ error: "Enter an HTTPS endpoint URL." }, 400);
     try {
       await assertPublicAiUrl(baseUrl);

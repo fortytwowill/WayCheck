@@ -282,6 +282,14 @@ body:has(.waycheck-loading-screen) .bug-report-link {
 }
 
 /* Phones: the Console pages are a bar on the bottom edge, where the thumb is. */
+.ask-ai-launcher {
+  position: fixed;
+  right: var(--mantine-spacing-md);
+  bottom: var(--mantine-spacing-md);
+  z-index: 100;
+}
+
+/* Phones: the Console pages are a bar on the bottom edge, where the thumb is. */
 .console-tabbar {
   position: fixed;
   left: 0;
@@ -319,6 +327,9 @@ body:has(.waycheck-loading-screen) .bug-report-link {
   }
 
   body:has(.console-tabbar) .mantine-Notifications-root[data-position="bottom-right"] {
+    bottom: calc(60px + var(--mantine-spacing-md) + env(safe-area-inset-bottom, 0px));
+  }
+  body:has(.console-tabbar) .ask-ai-launcher {
     bottom: calc(60px + var(--mantine-spacing-md) + env(safe-area-inset-bottom, 0px));
   }
 }

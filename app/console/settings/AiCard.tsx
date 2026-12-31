@@ -27,7 +27,7 @@ export function AiCard({ ai, onSaved }: Props) {
   const changed = enabled !== ai.enabled ||
     provider !== (ai.provider ?? "anthropic") ||
     model.trim() !== (ai.model ?? "claude-sonnet-4-5") ||
-    baseUrl.trim() !== (ai.baseUrl ?? "") ||
+    (provider === "openai_compatible" && baseUrl.trim() !== (ai.baseUrl ?? "")) ||
     Boolean(apiKey.trim());
 
   const save = useCallback(async (event: React.FormEvent<HTMLFormElement>) => {
@@ -38,6 +38,7 @@ export function AiCard({ ai, onSaved }: Props) {
       if (await saveSetting("/api/console/settings/ai", body)) {
         setApiKey("");
         flash();
+        window.dispatchEvent(new Event("waycheck:ai-settings-saved"));
         await onSaved();
       }
     } finally {

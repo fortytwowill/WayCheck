@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("node:dns/promises", () => ({ lookup: vi.fn() }));
 
 import { lookup } from "node:dns/promises";
+import { AI_RESPONSE_MAX_BYTES } from "@/server/config";
 import { assertPublicAiUrl, guardedFetch } from "@/server/ai/model";
 
 /**
@@ -21,11 +22,19 @@ describe("assertPublicAiUrl", () => {
     await expect(assertPublicAiUrl("https://api.example.test/v1")).resolves.toBeInstanceOf(URL);
   });
 
-  it.each(["10.0.0.1", "100.64.0.1", "169.254.1.2", "192.0.2.1", "198.18.0.1", "224.0.0.1", "::1", "fc00::1", "fe80::1", "2001:db8::1", "2001:0::1", "2001::1", "2001:200::1", "2001:3ff::1", "2002:c0a8:1::1", "3fff::1"])(
+  it.each(["10.0.0.1", "100.64.0.1", "169.254.1.2", "192.0.2.1", "198.18.0.1", "224.0.0.1", "::1", "fc00::1", "fe80::1", "2001:db8::1", "2001:0::1", "2001::1", "200::1", "2002:c0a8:1::1", "3fff::1"])(
     "rejects non-public DNS answer %s",
     async (address) => {
       vi.mocked(lookup).mockResolvedValue([{ address, family: address.includes(":") ? 6 : 4 }] as never);
       await expect(assertPublicAiUrl("https://api.example.test/v1")).rejects.toThrow("resolve only to public addresses");
+    },
+  );
+
+  it.each(["2001:200::1", "2001:3ff::1"])(
+    "accepts public IPv6 DNS answer %s",
+    async (address) => {
+      vi.mocked(lookup).mockResolvedValue([{ address, family: 6 }] as never);
+      await expect(assertPublicAiUrl("https://api.example.test/v1")).resolves.toBeInstanceOf(URL);
     },
   );
 
@@ -79,6 +88,26 @@ describe("assertPublicAiUrl", () => {
       .rejects.toThrow("fetch failed");
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects IPv6 addresses outside global unicast", async () => {
+    vi.mocked(lookup).mockResolvedValue([{ address: "200::1", family: 6 }] as never);
+    await expect(assertPublicAiUrl("https://api.example.test")).rejects.toThrow("resolve only to public addresses");
+  });
+
+  it("enforces the cumulative provider response byte limit while streaming", async () => {
+    vi.mocked(lookup).mockResolvedValue([{ address: "8.8.8.8", family: 4 }] as never);
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(AI_RESPONSE_MAX_BYTES));
+        controller.enqueue(new Uint8Array(1));
+        controller.close();
+      },
+    })));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await guardedFetch("https://api.example.test/v1");
+    await expect(response.text()).rejects.toThrow("AI provider response exceeds the configured limit.");
   });
 
   it("pins an IPv6 DNS result as a literal URL host", async () => {
