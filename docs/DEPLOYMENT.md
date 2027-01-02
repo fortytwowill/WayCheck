@@ -53,9 +53,19 @@ blank line. The web service publishes port 3000 on
 the host forwards to it. Generate `BUG_REPORT_PROXY_SECRET` with
 `openssl rand -hex 32` and configure that same value in the web environment
 and the HTTPS proxy's secret store. For every request under `/api/`, the proxy
-must overwrite `X-Real-IP` with the connecting client's address and overwrite
-`X-Waycheck-Proxy-Secret` with the shared secret; never pass either
-client-supplied header through. Production rejects bug reports with a missing or
+must overwrite `X-Real-IP` with the connecting client's address (behind a
+Cloudflare Tunnel, see below) and overwrite `X-Waycheck-Proxy-Secret` with the
+shared secret; never pass either client-supplied header through.
+
+Where the proxy sits behind a Cloudflare Tunnel, its TCP peer is `cloudflared`,
+not the visitor. Then set `X-Real-IP` from `CF-Connecting-IP`, which Cloudflare
+sets at its edge, not from the peer address. Trust `CF-Connecting-IP` only when
+the proxy listener is reachable solely by `cloudflared` (loopback or a private
+Docker network). Any other peer must have that header dropped, or a caller could
+forge it. Setting `X-Real-IP` from the peer behind a tunnel gives every visitor
+one rate-limit bucket.
+
+Production rejects bug reports with a missing or
 incorrect proxy secret and refuses to start without the configured secret. Crash
 reports and sign-in requests are accepted without the two headers, but then every
 visitor shares one rate limit instead of having their own. Local development
